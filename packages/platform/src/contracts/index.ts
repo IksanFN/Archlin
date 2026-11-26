@@ -79,3 +79,4 @@ export { LINK_SNIPPET_MAX, LINK_TITLE_MAX, linkKey } from './links';
 export type { InboundLink, LinkKind, LinkRef, LinkTarget, OutboundLink } from './links';
 export { blobKey, STAGING_PREFIX } from './files';
 export type { ExtractionErrorCode, ExtractResult, TextExtractor } from './files';
+export type { EmbeddingStatus } from './embedding';

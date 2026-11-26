@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:int": "vitest run --project integration",
+    "test:search": "vitest run --project search --project spike",
     "db:up": "podman compose -f docker/compose.dev.yml up -d --wait",
     "db:down": "podman compose -f docker/compose.dev.yml down",
     "test:e2e": "pnpm --filter @archlin/web test:e2e",

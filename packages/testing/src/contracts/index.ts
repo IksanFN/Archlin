@@ -1,3 +1,4 @@
 export { fileStorageContract } from './file-storage';
 export { textExtractorContract } from './text-extractor';
 export type { TextExtractorFixtures } from './text-extractor';
+export { embeddingProviderContract } from './embedding-provider';
