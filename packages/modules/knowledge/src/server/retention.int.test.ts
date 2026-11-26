@@ -7,9 +7,11 @@ import {
   createBlobService,
   createEventPublisher,
   createLinkService,
+  createSearchIndexer,
   createSpaceService,
   createTagService,
   createTreeService,
+  platformHandlers,
 } from '@archlin/platform/server';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
 import type { TestDbUrls } from '@archlin/testing/db';
@@ -28,8 +30,9 @@ import { insertVersion } from './version-store';
 
 const NOW = new Date('2026-11-16T00:00:00.000Z');
 
-const registry = buildRegistry([createKnowledgeModule({ ids: systemIds })], PLATFORM_EVENTS);
 const clock = new FakeClock(NOW);
+const registry = buildRegistry([createKnowledgeModule({ ids: systemIds })], PLATFORM_EVENTS, platformHandlers({ clock }));
+const search = createSearchIndexer({ registry, clock });
 const ids = new SequenceIds();
 const publisher = createEventPublisher({ registry, ids: systemIds, clock });
 const spaces = createSpaceService({ registry, ids: systemIds, clock });
@@ -37,7 +40,7 @@ const tree = createTreeService({ registry, publisher, clock, ids: systemIds });
 const tags = createTagService({ tree, ids: systemIds, clock });
 const links = createLinkService({ registry, ids: systemIds, clock });
 const blobs = createBlobService({ registry, files: createInMemoryStorage(clock), clock });
-const api = createKnowledgeApi({ tree, tags, links, blobs, publisher, clock, ids });
+const api = createKnowledgeApi({ tree, tags, links, blobs, publisher, clock, ids, search });
 
 let urls: TestDbUrls;
 let ownerA: string;

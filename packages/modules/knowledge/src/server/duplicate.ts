@@ -1,7 +1,7 @@
 import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import { NotFoundError } from '@archlin/kernel';
 import type { Clock, WriteTx } from '@archlin/kernel';
-import type { BlobService, EntitiesDatabase, LinkService, TagService, TreeService } from '@archlin/platform/server';
+import type { BlobService, EntitiesDatabase, LinkService, SearchIndexer, TagService, TreeService } from '@archlin/platform/server';
 import type { JSONContent } from '@tiptap/core';
 import { sql } from 'kysely';
 import { attachmentUrl } from '../shared/image';
@@ -65,9 +65,10 @@ export function createPageDuplicator(deps: {
   links: LinkService;
   attachments: AttachmentService;
   blobs: BlobService;
+  search: SearchIndexer;
   clock: Clock;
 }) {
-  const { tree, tags, links, attachments, blobs, clock } = deps;
+  const { tree, tags, links, attachments, blobs, search, clock } = deps;
 
   async function requireLiveRoot(tx: WriteTx, entityId: string): Promise<{ spaceId: string }> {
     const { rows } = await sql<{ space_id: string; deleted_at: Date | null }>`
@@ -169,6 +170,7 @@ export function createPageDuplicator(deps: {
           last_snapshot_at: null,
         })
         .execute();
+      await search.index(tx, copyId);
       const refs = documentLinkRefs(doc);
       if (refs.length > 0) {
         await links.sync(tx, { sourceId: copyId, spaceId: row.space_id, refs, inheritFrom: { sourceId: row.id, remap: copies } });

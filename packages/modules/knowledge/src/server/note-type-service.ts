@@ -2,7 +2,7 @@ import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import { ConflictError, NotFoundError, ValidationError } from '@archlin/kernel';
 import type { Clock, EventPublisher, Ids, ReadTx, WriteTx } from '@archlin/kernel';
 import type { ReorderInput } from '@archlin/platform/contracts';
-import type { EntitiesDatabase, LinkService, TreeService } from '@archlin/platform/server';
+import type { EntitiesDatabase, LinkService, SearchIndexer, TreeService } from '@archlin/platform/server';
 import { generateKeyBetween } from 'fractional-indexing';
 import { sql, type Selectable } from 'kysely';
 import { canonicalJson } from '../shared/canonical-json';
@@ -92,10 +92,11 @@ export function createNoteTypeService(deps: {
   tree: TreeService;
   links: LinkService;
   publisher: EventPublisher;
+  search: SearchIndexer;
   clock: Clock;
   ids: Ids;
 }): NoteTypeService {
-  const { tree, links, publisher, clock, ids } = deps;
+  const { tree, links, publisher, search, clock, ids } = deps;
   const writer = createPageWriter({ tree, links, clock, ids });
 
   async function pageCounts(tx: ReadTx, typeIds: readonly string[]): Promise<Map<string, PageCount>> {
@@ -204,6 +205,11 @@ export function createNoteTypeService(deps: {
         .returningAll()
         .executeTakeFirst();
       if (!row) noteTypeNotFound();
+      if (fieldsChanged) {
+        // A weight change moves field text between the context and the body of every page of the type.
+        const pages = await dbOf(tx).selectFrom('kb_pages').select('entity_id').where('note_type_id', '=', input.id).execute();
+        await search.markStale(tx, pages.map((page) => page.entity_id));
+      }
       await publisher.publish(
         {
           definition: noteTypeUpdated,
@@ -293,6 +299,7 @@ export function createNoteTypeService(deps: {
           };
           // Trash pages must not publish entity.updated; writePage skips touch when fields is empty.
           await writer.writePage(tx, locked, next, locked.deletedAt === null ? ['noteType'] : []);
+          if (locked.deletedAt !== null) await search.index(tx, page.entity_id);
         }
       }
       await dbOf(tx).deleteFrom('kb_note_types').where('id', '=', input.id).execute();

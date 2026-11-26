@@ -10,6 +10,7 @@ import {
   createLocalDiskStorage,
   createLogger,
   createTreeService,
+  platformHandlers,
   PLATFORM_EVENTS,
 } from '@archlin/platform/server';
 import { PgBoss } from 'pg-boss';
@@ -42,7 +43,7 @@ async function main(): Promise<void> {
   });
   boss.on('error', (err) => logger.error({ err }, 'pg-boss error'));
 
-  const registry = buildRegistry(moduleDrafts({ ids: systemIds }), PLATFORM_EVENTS);
+  const registry = buildRegistry(moduleDrafts({ ids: systemIds }), PLATFORM_EVENTS, platformHandlers({ clock: systemClock }));
   const publisher = createEventPublisher({ registry, ids: systemIds, clock: systemClock });
   const tree = createTreeService({ registry, publisher, clock: systemClock, ids: systemIds });
   const links = createLinkService({ registry, ids: systemIds, clock: systemClock });

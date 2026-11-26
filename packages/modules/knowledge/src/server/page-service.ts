@@ -1,7 +1,7 @@
 import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import { ConflictError, NotFoundError, ValidationError } from '@archlin/kernel';
 import type { Clock, Ids, ReadTx, WriteTx } from '@archlin/kernel';
-import type { BlobService, EntitiesDatabase, LinkService, TagService, TreeService } from '@archlin/platform/server';
+import type { BlobService, EntitiesDatabase, LinkService, SearchIndexer, TagService, TreeService } from '@archlin/platform/server';
 import { normalizeTitle } from '@archlin/platform/server';
 import { sql } from 'kysely';
 import { fieldSchemaSchema, legacyKeys, missingRequired, validateProperties } from '../shared/field-schema';
@@ -143,10 +143,11 @@ export function createPageService(deps: {
   links: LinkService;
   attachments: AttachmentService;
   blobs: BlobService;
+  search: SearchIndexer;
   clock: Clock;
   ids: Ids;
 }): PageService {
-  const { tree, tags, links, attachments, blobs, clock, ids } = deps;
+  const { tree, tags, links, attachments, blobs, search, clock, ids } = deps;
   const writer = createPageWriter({ tree, links, clock, ids });
 
   async function loadNoteType(tx: ReadTx, noteTypeId: string): Promise<NoteTypeRow> {
@@ -288,6 +289,8 @@ export function createPageService(deps: {
           last_snapshot_at: null,
         })
         .execute();
+      // tree.create already published entity.created, before this row existed, so the page is indexed here.
+      await search.index(tx, entity.id);
       const refs = documentLinkRefs(parseDocument(content));
       if (refs.length > 0) await links.sync(tx, { sourceId: entity.id, spaceId: entity.spaceId, refs });
       if (entity.title !== '') await links.resolvePending(tx, { entityId: entity.id, title: entity.title });
@@ -327,7 +330,7 @@ export function createPageService(deps: {
       });
     },
 
-    duplicatePage: createPageDuplicator({ tree, tags, links, attachments, blobs, clock }),
+    duplicatePage: createPageDuplicator({ tree, tags, links, attachments, blobs, search, clock }),
 
     getPage,
 

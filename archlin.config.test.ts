@@ -1,12 +1,14 @@
-import { buildRegistry, systemIds } from '@archlin/kernel';
-import { PLATFORM_EVENTS } from '@archlin/platform/server';
+import { buildRegistry, systemClock, systemIds } from '@archlin/kernel';
+import { platformHandlers, PLATFORM_EVENTS } from '@archlin/platform/server';
 import { describe, expect, it } from 'vitest';
 import type { PeriodicTask, WorkerModuleDeps } from '@archlin/platform/server';
 import { collectWorkerTasks, migrationSets, moduleDrafts, modules } from './archlin.config';
 
 describe('archlin.config', () => {
   it('builds a valid module registry from the configured modules', () => {
-    expect(() => buildRegistry(moduleDrafts({ ids: systemIds }), PLATFORM_EVENTS)).not.toThrow();
+    expect(() =>
+      buildRegistry(moduleDrafts({ ids: systemIds }), PLATFORM_EVENTS, platformHandlers({ clock: systemClock })),
+    ).not.toThrow();
   });
 
   it('puts platform migrations first', () => {

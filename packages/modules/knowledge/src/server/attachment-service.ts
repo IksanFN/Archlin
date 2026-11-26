@@ -1,7 +1,7 @@
 import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import { ConflictError, NotFoundError } from '@archlin/kernel';
 import type { Clock, Ids, ReadTx, WriteTx } from '@archlin/kernel';
-import type { BlobService, EntitiesDatabase, StagedFile, TreeService } from '@archlin/platform/server';
+import type { BlobService, EntitiesDatabase, SearchIndexer, StagedFile, TreeService } from '@archlin/platform/server';
 import { sql } from 'kysely';
 import { attachmentKindOf } from '../shared/attachment-kind';
 import type { ExtractionStatus } from '../shared/attachment-kind';
@@ -92,8 +92,14 @@ const VIEW_SELECT = sql`
   from kb_attachments a
   inner join entities e on e.owner_id = a.owner_id and e.id = a.entity_id`;
 
-export function createAttachmentService(deps: { tree: TreeService; blobs: BlobService; clock: Clock; ids: Ids }): AttachmentService {
-  const { tree, blobs, clock, ids } = deps;
+export function createAttachmentService(deps: {
+  tree: TreeService;
+  blobs: BlobService;
+  search: SearchIndexer;
+  clock: Clock;
+  ids: Ids;
+}): AttachmentService {
+  const { tree, blobs, search, clock, ids } = deps;
 
   async function viewsOf(tx: ReadTx, attachmentIds: readonly string[]): Promise<AttachmentView[]> {
     const { rows } = await sql<ViewRow>`${VIEW_SELECT} where a.entity_id = any(${[...attachmentIds]}::uuid[])`.execute(dbOf(tx));
@@ -160,6 +166,8 @@ export function createAttachmentService(deps: { tree: TreeService; blobs: BlobSe
           created_at: clock.now(),
         })
         .execute();
+      // tree.create published entity.created before this row existed, so the attachment is indexed here.
+      await search.index(tx, entity.id);
       return { attachment: await viewOf(tx, entity.id), created: true };
     },
 
@@ -244,6 +252,7 @@ export function createAttachmentService(deps: { tree: TreeService; blobs: BlobSe
                     ${ownerOf(tx)}, ${entity.id}, ${source.blob_sha256}, ${ids.uuidv7()}, ${source.filename}, ${source.mime},
                     ${source.size}, ${source.extraction_status}, ${source.extraction_error}, ${source.extracted_text}, 0, null, ${clock.now()}
                   )`.execute(dbOf(tx));
+        await search.index(tx, entity.id);
         copies[sourceId] = entity.id;
       }
       return copies;

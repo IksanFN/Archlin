@@ -7,7 +7,11 @@ function leafText(node: ProseMirrorNode): string {
   return '\n';
 }
 
+export function nodeText(node: ProseMirrorNode): string {
+  return node.textBetween(0, node.content.size, '\n', leafText);
+}
+
 // The server stores this text for versions and search; the editor derives it from the open draft, so both sides share the rule.
 export function documentText(doc: ProseMirrorNode): string {
-  return doc.textBetween(0, doc.content.size, '\n', leafText);
+  return nodeText(doc);
 }

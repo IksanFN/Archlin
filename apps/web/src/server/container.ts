@@ -14,11 +14,13 @@ import {
   createLocalDiskStorage,
   createLogger,
   createPasswordHasher,
+  createSearchIndexer,
   createSecretBox,
   createSpaceService,
   createTagService,
   createTotp,
   createTreeService,
+  platformHandlers,
   PLATFORM_EVENTS,
 } from '@archlin/platform/server';
 import type {
@@ -27,6 +29,7 @@ import type {
   AuthService,
   BlobService,
   FileStorage,
+  SearchIndexer,
   SpaceService,
   TagService,
   TreeService,
@@ -52,6 +55,7 @@ export interface WebContainer {
   tags: TagService;
   files: FileStorage;
   blobs: BlobService;
+  searchIndexer: SearchIndexer;
   knowledge: KnowledgeApi;
   auth: AuthService;
   account: AccountService;
@@ -70,7 +74,7 @@ function buildContainer(): WebContainer {
   const uow = createOwnerUnitOfWork(db);
   const testClock = env.testMode ? createControllableClock(new Date()) : null;
   const clock = testClock ?? systemClock;
-  const registry = buildRegistry(moduleDrafts({ ids: systemIds }), PLATFORM_EVENTS);
+  const registry = buildRegistry(moduleDrafts({ ids: systemIds }), PLATFORM_EVENTS, platformHandlers({ clock }));
   const publisher = createEventPublisher({ registry, ids: systemIds, clock });
   const spaces = createSpaceService({ registry, ids: systemIds, clock });
   const tree = createTreeService({ registry, publisher, clock, ids: systemIds });
@@ -78,7 +82,8 @@ function buildContainer(): WebContainer {
   const files = createLocalDiskStorage(env.filesDir);
   const blobs = createBlobService({ registry, files, clock });
   const links = createLinkService({ registry, ids: systemIds, clock });
-  const knowledge = createKnowledgeApi({ tree, tags, links, blobs, publisher, clock, ids: systemIds });
+  const searchIndexer = createSearchIndexer({ registry, clock });
+  const knowledge = createKnowledgeApi({ tree, tags, links, blobs, search: searchIndexer, publisher, clock, ids: systemIds });
 
   const authDeps: AuthDeps = {
     db,
@@ -108,6 +113,7 @@ function buildContainer(): WebContainer {
     tags,
     files,
     blobs,
+    searchIndexer,
     knowledge,
     auth: createAuthService(authDeps),
     account: createAccountService(authDeps),

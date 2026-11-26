@@ -4,7 +4,7 @@ export type { AttachmentFile, AttachmentService, RegisterAttachmentInput } from 
 export { createKnowledgeApi } from './api';
 export { remapDocument } from './duplicate';
 export type { KnowledgeApi } from './api';
-export { documentText, parseDocument } from './document';
+export { documentSections, documentText, parseDocument } from './document';
 export { pageStateHash } from './hash';
 export { documentLinkRefs } from './links';
 export type { PageState } from './hash';
@@ -17,6 +17,7 @@ export type { NoteTypeService } from './note-type-service';
 export { createPageService } from './page-service';
 export type { PageService } from './page-service';
 export type { KnowledgeDatabase } from './schema';
+export { attachmentSearchProvider, pageSearchFields, pageSearchProvider } from './search-providers';
 export { IDLE_SNAPSHOT_MS, shouldSnapshot } from './snapshot-policy';
 export type { SnapshotDecision } from './snapshot-policy';
 export { seedSystemNoteTypes } from './seed';
