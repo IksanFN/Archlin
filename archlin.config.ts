@@ -3,7 +3,12 @@ import type { ModuleDraft, ModuleServerDeps } from '@archlin/kernel';
 import { knowledgeMigrations } from '@archlin/modules-knowledge/migrations';
 import { createKnowledgeModule, createKnowledgeWorkerTasks } from '@archlin/modules-knowledge/server';
 import { platformMigrations } from '@archlin/platform/migrations';
-import type { PeriodicTask, WorkerModuleDeps } from '@archlin/platform/server';
+import { parseModelManifest } from '@archlin/platform/server';
+import type { ModelManifest, PeriodicTask, WorkerModuleDeps } from '@archlin/platform/server';
+import manifestJson from './models/multilingual-e5-small.json' with { type: 'json' };
+
+// The one model the platform embeds with; apps pick the provider, this pins which files it may load.
+export const embeddingManifest: ModelManifest = parseModelManifest(manifestJson);
 
 export interface ArchlinModuleEntry {
   createServer(deps: ModuleServerDeps): ModuleDraft;

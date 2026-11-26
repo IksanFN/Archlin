@@ -2,7 +2,7 @@ import { buildRegistry, systemClock, systemIds } from '@archlin/kernel';
 import { platformHandlers, PLATFORM_EVENTS } from '@archlin/platform/server';
 import { describe, expect, it } from 'vitest';
 import type { PeriodicTask, WorkerModuleDeps } from '@archlin/platform/server';
-import { collectWorkerTasks, migrationSets, moduleDrafts, modules } from './archlin.config';
+import { collectWorkerTasks, embeddingManifest, migrationSets, moduleDrafts, modules } from './archlin.config';
 
 describe('archlin.config', () => {
   it('builds a valid module registry from the configured modules', () => {
@@ -41,5 +41,9 @@ describe('archlin.config', () => {
     const probe = (id: string): PeriodicTask => ({ id, intervalMs: 1000, run: async () => undefined });
     const tasks = collectWorkerTasks([{ createWorkerTasks: () => [probe('a')] }, {}, { createWorkerTasks: () => [probe('b')] }], deps);
     expect(tasks.map((task) => task.id)).toEqual(['a', 'b']);
+  });
+
+  it('pins the embedding model to a valid manifest with the dimensions the chunk table stores', () => {
+    expect(embeddingManifest).toMatchObject({ name: 'multilingual-e5-small', dtype: 'q8', dimensions: 384 });
   });
 });

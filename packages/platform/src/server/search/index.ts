@@ -23,3 +23,13 @@ export type {
 } from './schema';
 export { boundSearchDocument, CONTEXT_MAX_CHARS, KEYWORD_BODY_MAX_CHARS, stripControlChars } from './text-bounds';
 export type { BoundedDocument } from './text-bounds';
+export {
+  createSearchEmbeddingTask,
+  EMBED_BATCH,
+  EMBED_DEBOUNCE_MS,
+  EMBED_LEASE_MS,
+  EMBED_MAX_ATTEMPTS,
+  EMBED_ROUND_SIZE,
+  EMBED_TASK_INTERVAL_MS,
+} from './embedding-task';
+export { createSearchReconcileTask, RECONCILE_BATCH, RECONCILE_INTERVAL_MS } from './reconcile-task';
