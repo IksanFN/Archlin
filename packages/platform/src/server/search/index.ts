@@ -1,3 +1,15 @@
+export {
+  CHUNK_BODY_TOKENS,
+  CHUNK_OVERLAP_TOKENS,
+  CHUNKER_VERSION,
+  HEADING_PREFIX_TOKENS,
+  MAX_CHUNKS_PER_ENTITY,
+  PREFIX_RESERVE_TOKENS,
+  chunkInputHash,
+  chunkSource,
+  embeddingGeneration,
+} from './chunker';
+export type { Chunk, TokenCounter } from './chunker';
 export * from './embedding';
 export { platformHandlers } from './index-handlers';
 export { createSearchIndexer } from './indexer';
