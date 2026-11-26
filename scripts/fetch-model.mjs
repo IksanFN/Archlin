@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises';
-import { dirname, extname, resolve } from 'node:path';
+import { dirname, extname, isAbsolute, relative, resolve } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
@@ -14,13 +14,30 @@ const manifest = JSON.parse(await readFile(resolve(rootDir, 'models', 'multiling
 
 const ALLOWED_EXTENSIONS = new Set(['.json', '.onnx']);
 
-function assertSafePath(path) {
-  const unsafe =
-    path.includes('..') ||
-    path.startsWith('/') ||
-    path.startsWith('\\') ||
-    !ALLOWED_EXTENSIONS.has(extname(path));
-  if (unsafe) throw new Error(`manifest path not allowed: ${path}`);
+// Same rules as the manifest parser in the platform package: a manifest entry must never address a place outside the
+// models directory, whatever the OS path syntax.
+function isSafeRelativePath(path) {
+  if (typeof path !== 'string' || path.length === 0) return false;
+  if (path.startsWith('/') || path.startsWith('\\') || /^[A-Za-z]:/.test(path)) return false;
+  if (path.includes('..') || path.includes('\\')) return false;
+  return path.split('/').every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
+}
+
+function assertSafeManifest() {
+  if (!isSafeRelativePath(manifest.repo)) throw new Error('manifest repo not allowed');
+  for (const file of manifest.files) {
+    if (!isSafeRelativePath(file.path) || !ALLOWED_EXTENSIONS.has(extname(file.path))) {
+      throw new Error(`manifest path not allowed: ${file.path}`);
+    }
+  }
+}
+
+function destinationOf(file) {
+  const repoDir = resolve(targetDir, manifest.repo);
+  const destination = resolve(repoDir, file.path);
+  const fromRepo = relative(repoDir, destination);
+  if (fromRepo.startsWith('..') || isAbsolute(fromRepo)) throw new Error(`manifest path not allowed: ${file.path}`);
+  return destination;
 }
 
 async function hashFile(path) {
@@ -39,7 +56,8 @@ async function download(file, destination) {
   const response = await fetch(url, { redirect: 'follow' });
   if (!response.ok || response.body === null) throw new Error(`download failed for ${file.path}: HTTP ${response.status}`);
 
-  const partial = `${destination}.partial`;
+  // Unique per download so two concurrent runs never write into the same file.
+  const partial = `${destination}.${process.pid}.${randomUUID()}.partial`;
   const hash = createHash('sha256');
   let size = 0;
   const meter = new Transform({
@@ -64,11 +82,18 @@ async function download(file, destination) {
   return true;
 }
 
-for (const file of manifest.files) assertSafePath(file.path);
+let destinations;
+try {
+  assertSafeManifest();
+  destinations = manifest.files.map(destinationOf);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
 
 let failed = false;
-for (const file of manifest.files) {
-  const destination = resolve(targetDir, manifest.repo, file.path);
+for (const [index, file] of manifest.files.entries()) {
+  const destination = destinations[index];
   if (await isVerified(destination, file)) {
     console.log(`ok ${file.path}`);
   } else if (await download(file, destination)) {
