@@ -33,8 +33,13 @@ export class ModelManifestError extends Error {
   }
 }
 
-const UNSAFE_MODEL_FILE_MARKER = 'unsafe_model_file';
-const REQUIRED_ONNX_FILE = 'onnx/model_quantized.onnx';
+const UNSAFE_MODEL_FILE_REASON = 'unsafe_model_file';
+const REQUIRED_MODEL_FILES = [
+  'config.json',
+  'tokenizer.json',
+  'tokenizer_config.json',
+  'onnx/model_quantized.onnx',
+] as const;
 const ALLOWED_EXTENSIONS = new Set(['.json', '.onnx']);
 
 function isSafeRelativePath(filePath: string): boolean {
@@ -66,7 +71,6 @@ export const modelManifestSchema: z.ZodType<ModelManifest> = z
   })
   .superRefine((data, ctx) => {
     const seen = new Set<string>();
-    let quantizedCount = 0;
 
     for (let i = 0; i < data.files.length; i += 1) {
       const file = data.files[i];
@@ -74,7 +78,8 @@ export const modelManifestSchema: z.ZodType<ModelManifest> = z
       if (!isSafeModelFilePath(file.path)) {
         ctx.addIssue({
           code: 'custom',
-          message: UNSAFE_MODEL_FILE_MARKER,
+          message: 'model file path is not allowed',
+          params: { reason: UNSAFE_MODEL_FILE_REASON },
           path: ['files', i, 'path'],
         });
       }
@@ -86,15 +91,16 @@ export const modelManifestSchema: z.ZodType<ModelManifest> = z
         });
       }
       seen.add(file.path);
-      if (file.path === REQUIRED_ONNX_FILE) quantizedCount += 1;
     }
 
-    if (quantizedCount !== 1) {
-      ctx.addIssue({
-        code: 'custom',
-        message: `manifest must contain exactly one ${REQUIRED_ONNX_FILE}`,
-        path: ['files'],
-      });
+    for (const requiredPath of REQUIRED_MODEL_FILES) {
+      if (!seen.has(requiredPath)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `manifest must contain ${requiredPath}`,
+          path: ['files'],
+        });
+      }
     }
   });
 
@@ -102,9 +108,11 @@ export function parseModelManifest(input: unknown): ModelManifest {
   const parsed = modelManifestSchema.safeParse(input);
   if (parsed.success) return parsed.data;
 
-  const hasUnsafeFile = parsed.error.issues.some(
-    (issue) => issue.code === 'custom' && issue.message === UNSAFE_MODEL_FILE_MARKER,
-  );
+  const hasUnsafeFile = parsed.error.issues.some((issue) => {
+    if (issue.code !== 'custom' || issue.params === undefined) return false;
+    const params: Record<string, unknown> = issue.params;
+    return params['reason'] === UNSAFE_MODEL_FILE_REASON;
+  });
   if (hasUnsafeFile) {
     throw new ModelManifestError('unsafe_model_file', 'Model manifest contains a disallowed file path');
   }

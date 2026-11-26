@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { embeddingProviderContract } from '@archlin/testing/contracts';
 import { noopLogger } from '@archlin/testing/fakes';
+import { env } from '@huggingface/transformers';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createE5LocalEmbeddingProvider } from './e5-local';
 import { parseModelManifest, verifyModelFiles } from './manifest';
@@ -81,11 +82,21 @@ embeddingProviderContract('e5-local', async () => {
 
 describe('e5-local embedding provider', () => {
   it('loads with network access disabled', async () => {
+    // Transformers.js binds globalThis.fetch into env.fetch on first import, so block both.
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network disabled in test'));
-    const p = makeE5();
-    await p.warmUp();
-    expect(p.status()).toBe('ready');
-    expect(fetchSpy).not.toHaveBeenCalled();
+    const envFetchMock = vi.fn(() => Promise.reject(new Error('network disabled in test')));
+    const originalEnvFetch = env.fetch;
+    env.fetch = envFetchMock;
+    try {
+      const p = makeE5();
+      await p.warmUp();
+      expect(p.status()).toBe('ready');
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(envFetchMock).not.toHaveBeenCalled();
+    } finally {
+      env.fetch = originalEnvFetch;
+      fetchSpy.mockRestore();
+    }
   });
 
   it('a file whose sha256 differs puts the provider in error without loading it', async () => {

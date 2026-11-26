@@ -9,6 +9,8 @@ import type { ModelManifest } from './manifest';
 import { EmbeddingUnavailableError } from './provider';
 
 const FIXTURE_CONFIG = Buffer.from('{"model_type":"xlm-roberta"}\n', 'utf8');
+const FIXTURE_TOKENIZER = Buffer.from('{"version":"1.0"}\n', 'utf8');
+const FIXTURE_TOKENIZER_CONFIG = Buffer.from('{"tokenizer_class":"XLMRobertaTokenizer"}\n', 'utf8');
 const FIXTURE_ONNX = Buffer.from([0x08, 0x07, 0x12, 0x04, 0x6f, 0x6e, 0x6e, 0x78]);
 
 function sha256(bytes: Buffer): string {
@@ -24,12 +26,20 @@ const VALID_MANIFEST: ModelManifest = {
   maxInputTokens: 512,
   files: [
     { path: 'config.json', size: FIXTURE_CONFIG.byteLength, sha256: sha256(FIXTURE_CONFIG) },
+    { path: 'tokenizer.json', size: FIXTURE_TOKENIZER.byteLength, sha256: sha256(FIXTURE_TOKENIZER) },
+    {
+      path: 'tokenizer_config.json',
+      size: FIXTURE_TOKENIZER_CONFIG.byteLength,
+      sha256: sha256(FIXTURE_TOKENIZER_CONFIG),
+    },
     { path: 'onnx/model_quantized.onnx', size: FIXTURE_ONNX.byteLength, sha256: sha256(FIXTURE_ONNX) },
   ],
 };
 
 const FIXTURE_BYTES = new Map<string, Buffer>([
   ['config.json', FIXTURE_CONFIG],
+  ['tokenizer.json', FIXTURE_TOKENIZER],
+  ['tokenizer_config.json', FIXTURE_TOKENIZER_CONFIG],
   ['onnx/model_quantized.onnx', FIXTURE_ONNX],
 ]);
 
@@ -100,6 +110,27 @@ describe('model manifest', () => {
         files: [...VALID_MANIFEST.files, { path: 'onnx/model_quantized.onnx', size: 1, sha256: 'b'.repeat(64) }],
       }),
     ).toThrow(expect.objectContaining({ code: 'invalid_manifest' }));
+  });
+
+  it.each(['config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/model_quantized.onnx'])(
+    'rejects a manifest missing %s with invalid_manifest',
+    (missingPath) => {
+      expect(() =>
+        parseModelManifest({
+          ...VALID_MANIFEST,
+          files: VALID_MANIFEST.files.filter((file) => file.path !== missingPath),
+        }),
+      ).toThrow(expect.objectContaining({ code: 'invalid_manifest' }));
+    },
+  );
+
+  it('prefers unsafe_model_file over missing required files', () => {
+    expect(() =>
+      parseModelManifest({
+        ...VALID_MANIFEST,
+        files: [{ path: '../escape.json', size: 1, sha256: 'a'.repeat(64) }],
+      }),
+    ).toThrow(expect.objectContaining({ code: 'unsafe_model_file' }));
   });
 
   it('verifyModelFiles reports the first missing, short or altered file', async () => {
