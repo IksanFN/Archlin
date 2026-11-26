@@ -12,6 +12,7 @@
     "@archlin/kernel": "workspace:*",
     "@archlin/modules-knowledge": "workspace:*",
     "@archlin/platform": "workspace:*",
+    "@huggingface/transformers": "catalog:",
     "kysely": "catalog:",
     "pg-boss": "catalog:",
     "zod": "catalog:"

@@ -10,6 +10,8 @@ export interface WebEnv {
   filesDir: string;
   testMode: boolean;
   logLevel: 'debug' | 'info' | 'warn' | 'error';
+  embedding: 'e5' | 'off';
+  modelsDir: string | null;
 }
 
 export type StartupConfigErrorCode = 'invalid_env' | 'test_mode_in_production' | 'migrator_secret_present';
@@ -33,6 +35,8 @@ const KEYS = [
   'ARCHLIN_FILES_DIR',
   'ARCHLIN_TEST_MODE',
   'LOG_LEVEL',
+  'ARCHLIN_EMBEDDING',
+  'ARCHLIN_MODELS_DIR',
 ] as const;
 
 const isPostgresUrl = (value: string): boolean => {
@@ -57,18 +61,26 @@ const isBareOrigin = (value: string): boolean => {
   }
 };
 
-const envSchema = z.strictObject({
-  // An unset NODE_ENV means production: strict CSP and the test mode guard stay on unless someone opts out.
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
-  DATABASE_URL: z.string().refine(isPostgresUrl),
-  TOTP_ENC_KEY: z.string().refine(isKey32Bytes),
-  ARCHLIN_SETUP_TOKEN: z.string().min(32).optional(),
-  ARCHLIN_PUBLIC_ORIGIN: z.string().refine(isBareOrigin),
-  // Relative paths would resolve against whatever directory the process happens to start in.
-  ARCHLIN_FILES_DIR: z.string().refine(isAbsolute),
-  ARCHLIN_TEST_MODE: z.literal('1').optional(),
-  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
-});
+const envSchema = z
+  .strictObject({
+    // An unset NODE_ENV means production: strict CSP and the test mode guard stay on unless someone opts out.
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
+    DATABASE_URL: z.string().refine(isPostgresUrl),
+    TOTP_ENC_KEY: z.string().refine(isKey32Bytes),
+    ARCHLIN_SETUP_TOKEN: z.string().min(32).optional(),
+    ARCHLIN_PUBLIC_ORIGIN: z.string().refine(isBareOrigin),
+    // Relative paths would resolve against whatever directory the process happens to start in.
+    ARCHLIN_FILES_DIR: z.string().refine(isAbsolute),
+    ARCHLIN_TEST_MODE: z.literal('1').optional(),
+    LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+    ARCHLIN_EMBEDDING: z.enum(['e5', 'off']).default('e5'),
+    ARCHLIN_MODELS_DIR: z.string().refine(isAbsolute).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.ARCHLIN_EMBEDDING === 'e5' && value.ARCHLIN_MODELS_DIR === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['ARCHLIN_MODELS_DIR'], message: 'required when ARCHLIN_EMBEDDING is e5' });
+    }
+  });
 
 // Takes the source as an argument instead of reading process.env: bundlers statically replace process.env.NODE_ENV.
 export function loadWebEnv(source: Readonly<Record<string, string | undefined>>): WebEnv {
@@ -103,5 +115,7 @@ export function loadWebEnv(source: Readonly<Record<string, string | undefined>>)
     filesDir: env.ARCHLIN_FILES_DIR,
     testMode: env.ARCHLIN_TEST_MODE === '1',
     logLevel: env.LOG_LEVEL,
+    embedding: env.ARCHLIN_EMBEDDING,
+    modelsDir: env.ARCHLIN_EMBEDDING === 'off' ? null : (env.ARCHLIN_MODELS_DIR ?? null),
   };
 }

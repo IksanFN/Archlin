@@ -1,16 +1,22 @@
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadWebEnv } from './env';
 
 const filesDir = join(tmpdir(), 'archlin-files');
 
-const base = {
+const absolute = (name: string): string => resolve(tmpdir(), name);
+
+// No embedding settings: the default mode (e5) applies and needs a models directory.
+const withoutEmbedding = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/cortex',
   TOTP_ENC_KEY: Buffer.alloc(32, 1).toString('base64'),
   ARCHLIN_PUBLIC_ORIGIN: 'http://localhost:3000',
   ARCHLIN_FILES_DIR: filesDir,
 };
+
+// Embedding off keeps the tests that are not about it free of a models directory.
+const base = { ...withoutEmbedding, ARCHLIN_EMBEDDING: 'off' };
 
 const failureCode = (source: Record<string, string | undefined>): unknown => {
   try {
@@ -39,6 +45,8 @@ describe('loadWebEnv', () => {
       filesDir,
       testMode: true,
       logLevel: 'debug',
+      embedding: 'off',
+      modelsDir: null,
     });
   });
 
@@ -93,6 +101,23 @@ describe('loadWebEnv', () => {
     );
     expect(failureCode({ ...base, ARCHLIN_FILES_DIR: undefined })).toBe('invalid_env');
     expect(loadWebEnv({ ...base, ARCHLIN_FILES_DIR: filesDir }).filesDir).toBe(filesDir);
+  });
+
+  it('defaults to e5 and requires an absolute models directory', () => {
+    expect(() => loadWebEnv({ ...withoutEmbedding })).toThrow(expect.objectContaining({ code: 'invalid_env' }));
+    expect(loadWebEnv({ ...withoutEmbedding, ARCHLIN_MODELS_DIR: absolute('models') })).toMatchObject({
+      embedding: 'e5',
+      modelsDir: absolute('models'),
+    });
+    expect(() => loadWebEnv({ ...withoutEmbedding, ARCHLIN_MODELS_DIR: 'models' })).toThrow(expect.objectContaining({ code: 'invalid_env' }));
+  });
+
+  it('off needs no models directory', () => {
+    expect(loadWebEnv({ ...withoutEmbedding, ARCHLIN_EMBEDDING: 'off' })).toMatchObject({ embedding: 'off', modelsDir: null });
+  });
+
+  it('rejects an unknown embedding mode', () => {
+    expect(() => loadWebEnv({ ...withoutEmbedding, ARCHLIN_EMBEDDING: 'fake' })).toThrow(expect.objectContaining({ code: 'invalid_env' }));
   });
 
   it('never echoes configuration values in the error message', () => {

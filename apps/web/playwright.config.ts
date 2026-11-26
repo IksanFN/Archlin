@@ -15,7 +15,10 @@ export default defineConfig({
     command: 'node --env-file=e2e/.env.e2e .output/server/index.mjs',
     url: `${ORIGIN}/health`,
     // --env-file never overrides a variable that is already set, so the files directory comes from here.
-    env: { ARCHLIN_FILES_DIR: fileURLToPath(new URL('./e2e/.files', import.meta.url)) },
+    env: {
+      ARCHLIN_FILES_DIR: fileURLToPath(new URL('./e2e/.files', import.meta.url)),
+      ARCHLIN_MODELS_DIR: fileURLToPath(new URL('../../models/cache', import.meta.url)),
+    },
     reuseExistingServer: false,
     timeout: 60_000,
   },

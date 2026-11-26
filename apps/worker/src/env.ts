@@ -17,6 +17,8 @@ export interface WorkerEnv {
   databaseUrl: string;
   filesDir: string;
   logLevel: 'debug' | 'info' | 'warn' | 'error';
+  embedding: 'e5' | 'off';
+  modelsDir: string | null;
 }
 
 const isPostgresUrl = (value: string): boolean => {
@@ -27,11 +29,19 @@ const isPostgresUrl = (value: string): boolean => {
   }
 };
 
-const envSchema = z.strictObject({
-  DATABASE_URL: z.string().refine(isPostgresUrl),
-  ARCHLIN_FILES_DIR: z.string().refine(isAbsolute),
-  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
-});
+const envSchema = z
+  .strictObject({
+    DATABASE_URL: z.string().refine(isPostgresUrl),
+    ARCHLIN_FILES_DIR: z.string().refine(isAbsolute),
+    LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+    ARCHLIN_EMBEDDING: z.enum(['e5', 'off']).default('e5'),
+    ARCHLIN_MODELS_DIR: z.string().refine(isAbsolute).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.ARCHLIN_EMBEDDING === 'e5' && value.ARCHLIN_MODELS_DIR === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['ARCHLIN_MODELS_DIR'], message: 'required when ARCHLIN_EMBEDDING is e5' });
+    }
+  });
 
 // The worker runs as cortex_app. A migrator credential in its environment would defeat the split between the
 // process that changes the schema and the ones that only use it (R04), so its mere presence stops the start.
@@ -43,11 +53,20 @@ export function loadWorkerEnv(source: Readonly<Record<string, string | undefined
     DATABASE_URL: source.DATABASE_URL,
     ARCHLIN_FILES_DIR: source.ARCHLIN_FILES_DIR,
     LOG_LEVEL: source.LOG_LEVEL,
+    ARCHLIN_EMBEDDING: source.ARCHLIN_EMBEDDING,
+    ARCHLIN_MODELS_DIR: source.ARCHLIN_MODELS_DIR,
   });
   if (!result.success) {
     // Names only: the database url carries a password.
     const names = [...new Set(result.error.issues.map((issue) => issue.path.join('.')))];
     throw new WorkerConfigError('invalid_env', `Invalid worker environment: ${names.join(', ')}`);
   }
-  return { databaseUrl: result.data.DATABASE_URL, filesDir: result.data.ARCHLIN_FILES_DIR, logLevel: result.data.LOG_LEVEL };
+  const { data } = result;
+  return {
+    databaseUrl: data.DATABASE_URL,
+    filesDir: data.ARCHLIN_FILES_DIR,
+    logLevel: data.LOG_LEVEL,
+    embedding: data.ARCHLIN_EMBEDDING,
+    modelsDir: data.ARCHLIN_EMBEDDING === 'off' ? null : (data.ARCHLIN_MODELS_DIR ?? null),
+  };
 }

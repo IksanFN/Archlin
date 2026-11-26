@@ -79,10 +79,17 @@ catalog:
   "@floating-ui/dom": 1.8.0
   "@atlaskit/pragmatic-drag-and-drop": 4.0.0
   "@atlaskit/pragmatic-drag-and-drop-hitbox": 3.0.0
+  "@huggingface/transformers": 4.3.2
+
+overrides:
+  # 0.5.13 is five days old; the pin keeps every new dependency at least two weeks out.
+  "@huggingface/jinja": 0.5.11
 
 allowBuilds:
   # Native build scripts pulled in by testcontainers (ssh2 optional crypto binding, cpu-features, protobufjs postinstall). Denied on purpose: the pure JS fallbacks are enough (K9).
   cpu-features: false
+  # postinstall only downloads CUDA binaries for linux/x64; the bundled CPU binary is what the app uses (K9).
+  onnxruntime-node: false
   protobufjs: false
   ssh2: false
 

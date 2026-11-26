@@ -8,6 +8,8 @@ playwright-report/
 .env
 .env.migrate
 .data/
+models/cache/
+**/golden.local.json
 apps/web/e2e/.files/
 *.log
 
