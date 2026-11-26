@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defineEvent } from './events';
 import { buildRegistry, defineHandler, defineModule, RegistryError } from './module';
+import type { SearchProvider } from './search';
 import type { OwnerId, WriteTx } from './uow';
 
 const anySchema = { parse: (value: unknown) => value };
@@ -240,5 +241,60 @@ describe('module registry', () => {
     const registry = buildRegistry([defineModule({ id: 'kb' })]);
     expect(Object.isFrozen(registry)).toBe(true);
     expect(Object.isFrozen(registry.moduleIds)).toBe(true);
+  });
+});
+
+describe('search providers and platform handlers', () => {
+  const platformPinged = eventOf('platform.pinged');
+  const unknownEvent = eventOf('platform.unknown');
+  const provider: SearchProvider = { toSearchDocument: async () => null, toChunkSource: async () => null };
+  const alphaWithSearch = defineModule({
+    id: 'alpha',
+    entityKinds: {
+      page: { label: 'P', icon: 'x', treeable: true, search: provider },
+      file: { label: 'F', icon: 'x', treeable: false },
+    },
+  });
+
+  it('searchableKinds lists kinds that carry a provider', () => {
+    const registry = buildRegistry([alphaWithSearch]);
+    expect(registry.searchableKinds).toEqual(['alpha.page']);
+    expect(registry.searchProviderFor('alpha.page')).toBe(provider);
+    expect(registry.searchProviderFor('alpha.file')).toBeUndefined();
+    expect(Object.isFrozen(registry.searchableKinds)).toBe(true);
+  });
+
+  it('registers platform handlers under the platform namespace with the kind lookup', () => {
+    const seen: string[][] = [];
+    const registry = buildRegistry([alphaWithSearch], [platformPinged], (kinds) => {
+      seen.push([...kinds.searchableKinds]);
+      return [defineHandler({ id: 'indexOnPing', event: platformPinged, mode: 'sync', handle: async () => undefined })];
+    });
+    expect(seen).toEqual([['alpha.page']]);
+    expect(registry.handler('platform.indexOnPing')).toMatchObject({ moduleId: 'platform', mode: 'sync' });
+    expect(registry.syncHandlersFor(platformPinged.type).map((h) => h.id)).toContain('platform.indexOnPing');
+  });
+
+  it('runs platform handlers before module handlers of the same event', () => {
+    const moduleHandler = defineHandler({ id: 'onPing', event: platformPinged, mode: 'sync', handle: async () => undefined });
+    const registry = buildRegistry([defineModule({ id: 'alpha', eventHandlers: [moduleHandler] })], [platformPinged], () => [
+      defineHandler({ id: 'indexOnPing', event: platformPinged, mode: 'sync', handle: async () => undefined }),
+    ]);
+    expect(registry.syncHandlersFor(platformPinged.type).map((h) => h.id)).toEqual(['platform.indexOnPing', 'alpha.onPing']);
+  });
+
+  it('rejects a platform handler for an unregistered event', () => {
+    expect(() =>
+      buildRegistry([], [], () => [defineHandler({ id: 'x', event: unknownEvent, mode: 'sync', handle: async () => undefined })]),
+    ).toThrow(expect.objectContaining({ code: 'unknown_event' }));
+  });
+
+  it('rejects a platform handler with an invalid local name or a duplicate id', () => {
+    expect(() =>
+      buildRegistry([], [platformPinged], () => [handler('Bad-Name', 'sync', platformPinged)]),
+    ).toThrow(expect.objectContaining({ code: 'invalid_local_name' }));
+    expect(() =>
+      buildRegistry([], [platformPinged], () => [handler('dup', 'sync', platformPinged), handler('dup', 'async', platformPinged)]),
+    ).toThrow(expect.objectContaining({ code: 'duplicate_handler_id' }));
   });
 });

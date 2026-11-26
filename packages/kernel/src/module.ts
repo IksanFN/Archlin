@@ -1,5 +1,6 @@
 import type { EventDefinition, EventEnvelope } from './events';
 import type { Ids } from './ids';
+import type { PlatformHandlerFactory, SearchProvider } from './search';
 import type { WriteTx } from './uow';
 
 export interface ModuleServerDeps {
@@ -10,6 +11,7 @@ export interface EntityKindDraft {
   readonly label: string;
   readonly icon: string;
   readonly treeable: boolean;
+  readonly search?: SearchProvider;
 }
 
 export interface EventHandlerDraft<TPayload = unknown> {
@@ -55,8 +57,11 @@ export interface ModuleRegistry {
   readonly moduleIds: readonly string[];
   // Full kind names that appear in the tree, in registration order.
   readonly treeableKinds: readonly string[];
+  // Full kind names that carry a search provider, in registration order.
+  readonly searchableKinds: readonly string[];
   readonly blobReferences: readonly BlobReference[];
   entityKind(kind: string): EntityKindDefinition | undefined;
+  searchProviderFor(kind: string): SearchProvider | undefined;
   event(type: string): EventDefinition<unknown> | undefined;
   syncHandlersFor(type: string): readonly EventHandlerDefinition[];
   asyncHandlersFor(type: string): readonly EventHandlerDefinition[];
@@ -123,10 +128,12 @@ function assertModuleId(id: string, seen: ReadonlySet<string>): void {
 export function buildRegistry(
   modules: readonly ModuleDraft[],
   platformEvents: readonly EventDefinition<unknown>[] = [],
+  platformHandlers?: PlatformHandlerFactory,
 ): ModuleRegistry {
   const moduleIds = new Set<string>();
   const kinds = new Map<string, EntityKindDefinition>();
   const treeableKinds: string[] = [];
+  const searchableKinds: string[] = [];
   const blobReferences: BlobReference[] = [];
   const events = new Map<string, EventDefinition<unknown>>();
   const handlers = new Map<string, EventHandlerDefinition>();
@@ -161,6 +168,7 @@ export function buildRegistry(
       const full = `${draft.id}.${local}`;
       kinds.set(full, Object.freeze({ ...kind, kind: full, module: draft.id }));
       if (kind.treeable) treeableKinds.push(full);
+      if (kind.search !== undefined) searchableKinds.push(full);
     }
 
     // These names become identifiers in the platform's garbage collection query, so they are held to a strict shape.
@@ -186,40 +194,60 @@ export function buildRegistry(
     }
   }
 
-  for (const draft of modules) {
-    for (const handlerDraft of draft.eventHandlers ?? []) {
-      assertLocalName(handlerDraft.id, 'handler', draft.id);
-      const id = `${draft.id}.${handlerDraft.id}`;
-      if (handlers.has(id)) {
-        throw new RegistryError('duplicate_handler_id', `Handler "${id}" is registered twice.`);
-      }
-      if (!events.has(handlerDraft.event.type)) {
-        throw new RegistryError('unknown_event', `Handler "${id}" refers to unregistered event "${handlerDraft.event.type}".`);
-      }
-
-      const definition: EventHandlerDefinition = Object.freeze({
-        id,
-        moduleId: draft.id,
-        event: handlerDraft.event,
-        mode: handlerDraft.mode,
-        handle: (event: EventEnvelope<unknown>, tx: WriteTx) => handlerDraft.handle(event, tx),
-      });
-      handlers.set(id, definition);
-
-      const byEvent = handlerDraft.mode === 'sync' ? syncByEvent : asyncByEvent;
-      const list = byEvent.get(handlerDraft.event.type) ?? [];
-      list.push(definition);
-      byEvent.set(handlerDraft.event.type, list);
+  const registerHandler = (handlerDraft: EventHandlerDraft<unknown>, moduleId: string): void => {
+    assertLocalName(handlerDraft.id, 'handler', moduleId);
+    const id = `${moduleId}.${handlerDraft.id}`;
+    if (handlers.has(id)) {
+      throw new RegistryError('duplicate_handler_id', `Handler "${id}" is registered twice.`);
     }
+    if (!events.has(handlerDraft.event.type)) {
+      throw new RegistryError('unknown_event', `Handler "${id}" refers to unregistered event "${handlerDraft.event.type}".`);
+    }
+
+    const definition: EventHandlerDefinition = Object.freeze({
+      id,
+      moduleId,
+      event: handlerDraft.event,
+      mode: handlerDraft.mode,
+      handle: (event: EventEnvelope<unknown>, tx: WriteTx) => handlerDraft.handle(event, tx),
+    });
+    handlers.set(id, definition);
+
+    const byEvent = handlerDraft.mode === 'sync' ? syncByEvent : asyncByEvent;
+    const list = byEvent.get(handlerDraft.event.type) ?? [];
+    list.push(definition);
+    byEvent.set(handlerDraft.event.type, list);
+  };
+
+  const frozenTreeableKinds = Object.freeze(treeableKinds);
+  const frozenSearchableKinds = Object.freeze(searchableKinds);
+  const entityKind = (kind: string) => kinds.get(kind);
+  const searchProviderFor = (kind: string) => kinds.get(kind)?.search;
+
+  // Platform handlers go first: sync handlers run in registration order, and module handlers
+  // that read the keyword index expect the platform to have updated it already.
+  for (const handlerDraft of platformHandlers?.({
+    entityKind,
+    treeableKinds: frozenTreeableKinds,
+    searchableKinds: frozenSearchableKinds,
+    searchProviderFor,
+  }) ?? []) {
+    registerHandler(handlerDraft, 'platform');
+  }
+
+  for (const draft of modules) {
+    for (const handlerDraft of draft.eventHandlers ?? []) registerHandler(handlerDraft, draft.id);
   }
 
   for (const list of [...syncByEvent.values(), ...asyncByEvent.values()]) Object.freeze(list);
 
   return Object.freeze({
     moduleIds: Object.freeze([...moduleIds]),
-    treeableKinds: Object.freeze(treeableKinds),
+    treeableKinds: frozenTreeableKinds,
+    searchableKinds: frozenSearchableKinds,
     blobReferences: Object.freeze(blobReferences),
-    entityKind: (kind: string) => kinds.get(kind),
+    entityKind,
+    searchProviderFor,
     event: (type: string) => events.get(type),
     syncHandlersFor: (type: string) => syncByEvent.get(type) ?? NO_HANDLERS,
     asyncHandlersFor: (type: string) => asyncByEvent.get(type) ?? NO_HANDLERS,

@@ -33,5 +33,13 @@ export type {
   ModuleServerDeps,
   RegistryErrorCode,
 } from './module';
+export type {
+  ChunkSection,
+  ChunkSource,
+  KindLookup,
+  PlatformHandlerFactory,
+  SearchDocument,
+  SearchProvider,
+} from './search';
 export type { OwnerId, OwnerScope, OwnerUnitOfWork, ReadTx, WriteTx } from './uow';
 export type { Logger } from './logger';

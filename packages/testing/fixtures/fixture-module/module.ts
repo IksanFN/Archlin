@@ -1,5 +1,6 @@
 import { sqlFor } from '@archlin/db/scoped';
 import { defineEvent, defineHandler, defineModule } from '@archlin/kernel';
+import type { ReadTx, SearchDocument, SearchProvider } from '@archlin/kernel';
 import { sql } from 'kysely';
 import { z } from 'zod';
 
@@ -58,10 +59,42 @@ const recordAudit = defineHandler({
   },
 });
 
+// The item kind reads its title from the shared entities row and its text from fixture_item_texts, like a real module would.
+async function loadDocument(entityId: string, tx: ReadTx): Promise<SearchDocument | null> {
+  const { rows } = await sql<{ title: string; aliases: string[] | null; body: string | null }>`
+    select e.title, t.aliases, t.body
+    from public.entities e
+    left join public.fixture_item_texts t on t.owner_id = e.owner_id and t.entity_id = e.id
+    where e.id = ${entityId} and e.kind = 'fixture.item'`.execute(sqlFor(tx));
+  const row = rows[0];
+  if (row === undefined) return null;
+  return {
+    title: row.title,
+    aliases: row.aliases ?? [],
+    contextText: '',
+    bodyText: row.body ?? '',
+    summary: null,
+    noteTypeId: null,
+  };
+}
+
+export const fixtureItemSearchProvider: SearchProvider = {
+  toSearchDocument: loadDocument,
+  async toChunkSource(entityId, tx) {
+    const document = await loadDocument(entityId, tx);
+    if (document === null) return null;
+    return {
+      title: document.title,
+      contextText: document.contextText,
+      sections: [{ headingPath: '', text: document.bodyText }],
+    };
+  },
+};
+
 export const fixtureModule = defineModule({
   id: 'fixture',
   entityKinds: {
-    item: { label: 'Item', icon: 'cube', treeable: true },
+    item: { label: 'Item', icon: 'cube', treeable: true, search: fixtureItemSearchProvider },
     part: { label: 'Part', icon: 'paperclip', treeable: false },
   },
   blobReferences: [{ table: 'fixture_files', column: 'blob_sha256' }],
