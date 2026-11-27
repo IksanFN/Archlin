@@ -24,6 +24,19 @@ describe('fuseRrf', () => {
     expect(fused[0]?.score).toBe(fused[1]?.score);
   });
 
+  it('orders equal scores by the better best rank', () => {
+    const fused = fuseRrf(
+      [
+        { id: 'fulltext', weight: 1, hits: [hit('z'), hit('a')] },
+        { id: 'semantic', weight: 1, hits: [hit('zz'), hit('a')] },
+      ],
+      0,
+    );
+    // z and a both score 1; z ranks first somewhere, so it beats a despite a's smaller id
+    expect(fused.map((h) => h.entityId)).toEqual(['z', 'zz', 'a']);
+    expect(fused[0]?.score).toBe(fused[2]?.score);
+  });
+
   it('ORs the alias flag and collects snippets per strategy', () => {
     const snippet = [{ text: 'hi', mark: true }];
     const fused = fuseRrf([

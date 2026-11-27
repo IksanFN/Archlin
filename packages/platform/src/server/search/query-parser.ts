@@ -20,8 +20,9 @@ export interface TsQueries {
   phrase: string | null;
 }
 
-const WORD_CHAR = /^[\p{L}\p{N}]$/u;
-const WORD_RUN = /[\p{L}\p{N}]+/gu;
+// Modifier letters that unaccent rewrites into tsquery punctuation are separators.
+const WORD_CHAR = /^(?![ʹ-ʽˆˈˋː])[\p{L}\p{N}]$/u;
+const WORD_RUN = /(?:(?![ʹ-ʽˆˈˋː])[\p{L}\p{N}])+/gu;
 
 const isWordChar = (char: string | undefined): boolean => char !== undefined && WORD_CHAR.test(char);
 
@@ -97,7 +98,7 @@ export function parseQuery(input: string): ParsedQuery {
   };
 }
 
-// Tokens hold only letters and digits, so the strings need no escaping.
+// Tokens are letters and digits minus the modifier letters unaccent turns into punctuation, so no escaping is needed.
 export function toTsQueries(query: ParsedQuery): TsQueries {
   const phraseQueries = query.phrases.map((phrase) => `(${phrase.join(' <-> ')})`);
   const positive = [...query.terms.map((term) => `${term}:*`), ...phraseQueries].join(' & ');

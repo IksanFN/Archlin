@@ -44,12 +44,27 @@ describe('parseQuery', () => {
   });
 
   it('counts code points so astral characters are never split', () => {
-    const astral = '\u{1D4D0}';
-    const [term] = parseQuery(astral.repeat(70)).terms;
-    expect(Array.from(term ?? '')).toHaveLength(64);
-    const cut = parseQuery(`${'a'.repeat(199)}${astral}${astral}`).terms[0] ?? '';
-    expect(cut).toHaveLength(64);
-    expect(cut.includes('�')).toBe(false);
+    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    const astral = '\u{20000}';
+    const [term = ''] = parseQuery(astral.repeat(70)).terms;
+    expect(Array.from(term)).toHaveLength(64);
+    expect(lone.test(term)).toBe(false);
+    const odd = parseQuery(`${'a'.repeat(63)}${astral}`).terms[0] ?? '';
+    expect(Array.from(odd)).toHaveLength(64);
+    expect(lone.test(odd)).toBe(false);
+  });
+
+  it('splits on modifier letters that unaccent turns into tsquery syntax', () => {
+    expect(parseQuery('Hawaiʻi').terms).toEqual(['hawai', 'i']);
+    const separators = ['ʹ', 'ʺ', 'ʻ', 'ʼ', 'ʽ', 'ˆ', 'ˈ', 'ˋ', 'ː', 'ŉ'];
+    for (const char of separators) {
+      const parsed = parseQuery(`ab${char}cd "ef${char}gh" -ij${char}kl`);
+      const tokens = [...parsed.terms, ...parsed.phrases.flat(), ...parsed.excluded];
+      expect(tokens.length).toBeGreaterThan(0);
+      for (const token of tokens) expect(token).toMatch(/^[\p{L}\p{N}]+$/u);
+      expect(tokens.join('')).not.toMatch(/[ʹ-ʽˆˈˋːŉ]/u);
+    }
+    expect(parseQuery('ŉ').terms).toEqual(['n']);
   });
 
   it('drops duplicates and reads a hyphen inside a word as a separator', () => {
