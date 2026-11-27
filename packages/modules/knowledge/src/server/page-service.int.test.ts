@@ -726,8 +726,6 @@ describe('PageService links', () => {
     write((tx) => api.pages.renamePage(tx, { entityId: page.entityId, title }));
   const screenOf = (page: { entityId: string }, recordView = false) =>
     write((tx) => api.pages.screen(tx, { entityId: page.entityId, recordView }));
-  const suggest = (q: string, excludeId: string | null = null) =>
-    read((tx) => api.pages.suggestPages(tx, { q, spaceId: defaultSpaceId, excludeId }));
   const pageVersionOf = async (page: { entityId: string }) =>
     (await read((tx) => api.pages.getPage(tx, page.entityId))).version;
   const viewCountOf = async (page: { entityId: string }) =>
@@ -786,7 +784,8 @@ describe('PageService links', () => {
     const linked = await write((tx) => api.pages.createLinkedPage(tx, { sourceEntityId: source.entityId, title: 'rapat' }));
 
     expect(linked.entityId).toBe(target.entityId);
-    expect((await suggest('Rapat')).map((suggestion) => suggestion.entityId)).toEqual([target.entityId]);
+    const roots = await read((tx) => tree.children(tx, { spaceId: defaultSpaceId, parentId: null }));
+    expect(roots.filter((node) => node.title === 'Rapat').map((node) => node.id)).toEqual([target.entityId]);
     expect((await screenOf(source)).linkTargets[0]?.target?.id).toBe(target.entityId);
   });
 

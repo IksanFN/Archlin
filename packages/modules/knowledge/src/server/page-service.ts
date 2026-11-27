@@ -3,7 +3,6 @@ import { ConflictError, NotFoundError, ValidationError } from '@archlin/kernel';
 import type { Clock, Ids, ReadTx, WriteTx } from '@archlin/kernel';
 import type { BlobService, EntitiesDatabase, LinkService, SearchIndexer, TagService, TreeService } from '@archlin/platform/server';
 import { normalizeTitle } from '@archlin/platform/server';
-import { sql } from 'kysely';
 import { legacyKeys, missingRequired, parseFieldSchema, validateProperties } from '../shared/field-schema';
 import type { FieldDefinition } from '../shared/field-schema';
 import type {
@@ -16,9 +15,8 @@ import type {
   PageScreenInput,
   RenamePageInput,
   SavePageInput,
-  SuggestPagesInput,
 } from '../shared/inputs';
-import type { PageScreen, PageSuggestion, PageView, SaveResult } from '../shared/types';
+import type { PageScreen, PageView, SaveResult } from '../shared/types';
 import type { AttachmentService } from './attachment-service';
 import { documentText, normalizeDocument, parseDocument } from './document';
 import { createPageDuplicator } from './duplicate';
@@ -43,7 +41,6 @@ import { insertVersion } from './version-store';
 type PageDatabase = KnowledgeDatabase & EntitiesDatabase;
 
 const CONTEXT_NUDGE_MS = 24 * 60 * 60 * 1000;
-const SUGGESTION_LIMIT = 10;
 
 export interface PageService {
   createPage(tx: WriteTx, input: CreatePageInput): Promise<{ entityId: string; spaceSlug: string }>;
@@ -51,7 +48,6 @@ export interface PageService {
   duplicatePage(tx: WriteTx, input: DuplicatePageInput): Promise<{ entityId: string; spaceSlug: string; count: number }>;
   getPage(tx: ReadTx, entityId: string): Promise<PageView>;
   screen(tx: WriteTx, input: PageScreenInput): Promise<PageScreen>;
-  suggestPages(tx: ReadTx, input: SuggestPagesInput): Promise<PageSuggestion[]>;
   savePage(tx: WriteTx, input: SavePageInput): Promise<SaveResult>;
   renamePage(tx: WriteTx, input: RenamePageInput): Promise<{ version: number }>;
   changeNoteType(tx: WriteTx, input: ChangeNoteTypeInput): Promise<PageView>;
@@ -107,10 +103,6 @@ function pageNotFound(): never {
 
 function noteTypeNotFound(): never {
   throw new NotFoundError('note_type_not_found', 'Tipe catatan tidak ditemukan');
-}
-
-function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, '\\$&');
 }
 
 function isBlank(value: string | null): boolean {
@@ -337,52 +329,6 @@ export function createPageService(deps: {
       if (input.recordView) await tree.recordView(tx, input.entityId);
       const pageAttachments = await attachments.listForPage(tx, input.entityId);
       return { page, breadcrumbs, linkTargets, backlinks, attachments: pageAttachments };
-    },
-
-    async suggestPages(tx, input) {
-      const query = normalizeTitle(input.q);
-      const pattern = escapeLike(query);
-      const hasQuery = query !== '';
-      const { rows } = await sql<{
-        entity_id: string;
-        title: string;
-        icon: string | null;
-        space_id: string;
-        space_slug: string;
-        space_name: string;
-      }>`
-        select e.id as entity_id, e.title, e.icon, e.space_id, s.slug as space_slug, s.name as space_name
-        from kb_pages p
-        inner join entities e on e.owner_id = p.owner_id and e.id = p.entity_id
-        inner join spaces s on s.owner_id = e.owner_id and s.id = e.space_id
-        where e.deleted_at is null
-          and s.archived_at is null
-          and e.id is distinct from ${input.excludeId}::uuid
-          and (
-            not ${hasQuery}::boolean
-            or unaccent(lower(e.title)) like '%' || unaccent(lower(${pattern}::text)) || '%' escape '\\'
-            or exists (
-              select 1 from unnest(p.aliases) as a(alias)
-              where unaccent(lower(a.alias)) like '%' || unaccent(lower(${pattern}::text)) || '%' escape '\\'
-            )
-          )
-        order by
-          -- An exact title is what [[ resolves to, so it must survive the limit wherever it lives.
-          (${hasQuery}::boolean and lower(e.title) = lower(${query}::text)) desc,
-          (e.space_id = ${input.spaceId}::uuid) desc,
-          (${hasQuery}::boolean and unaccent(lower(e.title)) like unaccent(lower(${pattern}::text)) || '%' escape '\\') desc,
-          e.updated_at desc,
-          e.id
-        limit ${SUGGESTION_LIMIT}
-      `.execute(dbOf(tx));
-      return rows.map((row) => ({
-        entityId: row.entity_id,
-        title: row.title,
-        icon: row.icon,
-        spaceId: row.space_id,
-        spaceSlug: row.space_slug,
-        spaceName: row.space_name,
-      }));
     },
 
     async savePage(tx, input) {

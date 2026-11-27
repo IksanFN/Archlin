@@ -1,3 +1,4 @@
+import { PAGE_KIND } from '@archlin/modules-knowledge/server';
 import {
   changeNoteTypeInputSchema,
   createLinkedPageInputSchema,
@@ -59,8 +60,23 @@ export const renamePageFn = authedFn
 export const suggestPagesFn = authedFn
   .validator(strictInput(suggestPagesInputSchema))
   .handler(({ data, context }): Promise<PageSuggestion[]> => {
-    const { uow, knowledge } = getContainer();
-    return uow.read(context.auth.scope, (tx) => knowledge.pages.suggestPages(tx, data));
+    const { uow, search } = getContainer();
+    return uow.read(context.auth.scope, async (tx) => {
+      const suggestions = await search.suggestTitles(tx, {
+        q: data.q,
+        kinds: [PAGE_KIND],
+        activeSpaceId: data.spaceId,
+        excludeId: data.excludeId,
+      });
+      return suggestions.map((row) => ({
+        entityId: row.entityId,
+        title: row.title,
+        icon: row.icon,
+        spaceId: row.spaceId,
+        spaceSlug: row.spaceSlug,
+        spaceName: row.spaceName,
+      }));
+    });
   });
 
 export const createLinkedPageFn = authedFn

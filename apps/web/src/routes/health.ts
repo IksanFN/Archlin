@@ -8,8 +8,13 @@ export const Route = createFileRoute('/health')({
   server: {
     handlers: {
       GET: publicRoute(async () => {
-        const { db, expectedMigrations, logger } = getContainer();
-        const report = await checkHealth({ db, expectedMigrations, logger });
+        const { db, expectedMigrations, embedding, logger } = getContainer();
+        const report = await checkHealth({
+          db,
+          expectedMigrations,
+          embeddingStatus: () => embedding.status(),
+          logger,
+        });
         const healthy = report.db === 'ok' && report.migrations === 'ok';
         return Response.json(report, { status: healthy ? 200 : 503, headers: { 'Cache-Control': 'no-store' } });
       }),
