@@ -805,14 +805,6 @@ describe('PageService links', () => {
     ).rejects.toMatchObject({ code: 'link_target_ambiguous' });
   });
 
-  it('suggestPages puts exact title matches first so they are never cut off by the limit', async () => {
-    const exact = await createPageTitled('Rapat', otherSpaceId);
-    for (let index = 0; index < 10; index += 1) await createPageTitled(`Rapat mingguan ${index}`);
-    const found = await suggest('rapat');
-    expect(found).toHaveLength(10);
-    expect(found[0]?.entityId).toBe(exact.entityId);
-  });
-
   it('createLinkedPage puts a quick note at the root of the source space', async () => {
     const source = await createPageTitled('Indeks', otherSpaceId);
     const created = await write((tx) =>
@@ -864,49 +856,12 @@ describe('PageService links', () => {
     expect((await screenOf(target)).backlinks).toEqual([]);
   });
 
-  it('suggestPages finds by title or alias, current space first, and escapes LIKE characters', async () => {
-    const other = await createPageTitled('Deploy ke production', otherSpaceId);
-    const here = await createPageTitled('Deploy staging');
-    await save(here, docWith(), { aliases: ['rilis'] });
-    await createPageTitled('100% selesai');
-    expect((await suggest('deploy')).map((suggestion) => suggestion.entityId)).toEqual([here.entityId, other.entityId]);
-    expect((await suggest('rilis')).map((suggestion) => suggestion.entityId)).toEqual([here.entityId]);
-    expect((await suggest('0%')).map((suggestion) => suggestion.title)).toEqual(['100% selesai']);
-    expect((await suggest('_')).length).toBe(0);
-  });
-
-  it('suggestPages ignores accents, trashed pages, archived spaces and the excluded page', async () => {
-    const cafe = await createPageTitled('Café harian');
-    const trashed = await createPageTitled('Cafe lama');
-    await write((tx) => tree.trash(tx, trashed.entityId));
-    const archivedSpace = (await uow.write(scopeA(), (tx) => spaces.create(tx, { name: 'Arsip', icon: null }))).id;
-    await createPageTitled('Cafe arsip', archivedSpace);
-    await write((tx) => spaces.archive(tx, archivedSpace));
-    expect((await suggest('cafe')).map((suggestion) => suggestion.entityId)).toEqual([cafe.entityId]);
-    expect(await suggest('cafe', cafe.entityId)).toEqual([]);
-  });
-
-  it('suggestPages with an empty query lists the latest pages, current space first', async () => {
-    const other = await createPageTitled('Di tempat lain', otherSpaceId);
-    const here = await createPageTitled('Di sini');
-    expect((await suggest('')).map((suggestion) => suggestion.entityId)).toEqual([here.entityId, other.entityId]);
-  });
-
   it('createLinkedPage refuses a source that is in trash', async () => {
     const source = await createPageTitled('Indeks');
     await write((tx) => tree.trash(tx, source.entityId));
     await expect(
       write((tx) => api.pages.createLinkedPage(tx, { sourceEntityId: source.entityId, title: 'X' })),
     ).rejects.toMatchObject({ code: 'page_in_trash' });
-  });
-
-  it('owner B cannot suggest pages of owner A', async () => {
-    await createPageTitled('Rahasia A');
-    const spaceB = (await uow.write(scopeB(), (tx) => spaces.create(tx, { name: 'B', icon: null }))).id;
-    const found = await uow.read(scopeB(), (tx) =>
-      api.pages.suggestPages(tx, { q: 'rahasia', spaceId: spaceB, excludeId: null }),
-    );
-    expect(found).toEqual([]);
   });
 });
 

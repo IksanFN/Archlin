@@ -53,3 +53,6 @@ export {
   StrategyUnavailableError,
 } from './strategies';
 export type { SearchStrategy, StrategyContext } from './strategies';
+export { hydrateHits } from './hydrate';
+export { createSearchService } from './search-service';
+export type { SearchService, SuggestTitlesInput } from './search-service';

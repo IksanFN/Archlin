@@ -9,16 +9,17 @@ import {
   createEventPublisher,
   createLinkService,
   createSearchIndexer,
+  createSearchService,
   createSpaceService,
   createTagService,
   createTreeService,
   platformHandlers,
 } from '@archlin/platform/server';
-import type { SearchDatabase, SearchDocumentsTable } from '@archlin/platform/server';
+import type { SearchDatabase, SearchDocumentsTable, SearchService } from '@archlin/platform/server';
 import { searchProviderContract } from '@archlin/testing/contracts';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
 import type { TestDbUrls } from '@archlin/testing/db';
-import { createInMemoryStorage, FakeClock, SequenceIds } from '@archlin/testing/fakes';
+import { createFakeEmbeddingProvider, createInMemoryStorage, FakeClock, noopLogger, SequenceIds } from '@archlin/testing/fakes';
 import { fixtureMigrations } from '@archlin/testing/fixture-module';
 import type { JSONContent } from '@tiptap/core';
 import { sql } from 'kysely';
@@ -29,7 +30,7 @@ import { knowledgeMigrations } from '../migrations';
 import type { FieldDefinition } from '../shared/field-schema';
 import type { ContextFields } from '../shared/inputs';
 import { createKnowledgeApi } from './api';
-import { createKnowledgeModule } from './module';
+import { createKnowledgeModule, PAGE_KIND } from './module';
 import type { KnowledgeDatabase } from './schema';
 import { seedSystemNoteTypes } from './seed';
 
@@ -53,8 +54,10 @@ type DocRow = Selectable<SearchDocumentsTable>;
 
 let urls: TestDbUrls;
 let ownerA: string;
+let ownerB: string;
 let db: ReturnType<typeof createDatabase>;
 let uow: ReturnType<typeof createOwnerUnitOfWork>;
+let searchService: SearchService;
 let spaceId: string;
 let runbookId: string;
 let quickNoteId: string;
@@ -64,9 +67,24 @@ const write = <T>(work: (tx: WriteTx) => Promise<T>) => uow.write(scope(), work)
 const read = <T>(work: (tx: ReadTx) => Promise<T>) => uow.read(scope(), work);
 
 beforeAll(async () => {
-  ({ urls, ownerA } = await createTwoOwnerDatabase({ extraSets: [fixtureMigrations, knowledgeMigrations] }));
+  ({ urls, ownerA, ownerB } = await createTwoOwnerDatabase({ extraSets: [fixtureMigrations, knowledgeMigrations] }));
   db = createDatabase({ connectionString: urls.app, applicationName: 'search-providers-test', max: 4 });
   uow = createOwnerUnitOfWork(db);
+  searchService = createSearchService({
+    uow,
+    registry,
+    provider: createFakeEmbeddingProvider(),
+    settings: {
+      weights: { fulltext: 1, fuzzy: 0.6, semantic: 1 },
+      semanticThreshold: 0.8,
+      fuzzyThreshold: 0.35,
+      strategyTimeoutMs: 300,
+      embedding: { model: 'multilingual-e5-small', dimensions: 384 },
+    },
+    clock,
+    ids: systemIds,
+    logger: noopLogger,
+  });
   await write((tx) => seedSystemNoteTypes(sqlFor<KnowledgeDatabase>(tx), ownerA, systemIds, NOW));
 });
 
@@ -348,5 +366,60 @@ describe('kb chunk source', () => {
     const { attachment } = await register(page.entityId, 'laporan.txt');
     const source = await chunkSourceOf('kb.attachment', attachment.id);
     expect(source).toEqual({ title: 'laporan.txt', contextText: '', sections: [{ headingPath: '', text: '' }] });
+  });
+});
+
+describe('suggestTitles for pages', () => {
+  const suggest = (q: string, excludeId: string | null = null) =>
+    read((tx) => searchService.suggestTitles(tx, { q, kinds: [PAGE_KIND], activeSpaceId: spaceId, excludeId }));
+  const makeSpace = (name: string) => write((tx) => spaces.create(tx, { name, icon: null }));
+
+  it('puts exact title matches first so they are never cut off by the limit', async () => {
+    const otherSpace = await makeSpace('Lain');
+    const exact = await createPage('Rapat', quickNoteId, otherSpace.id);
+    for (let index = 0; index < 10; index += 1) await createPage(`Rapat mingguan ${index}`);
+    const found = await suggest('rapat');
+    expect(found).toHaveLength(10);
+    expect(found[0]?.entityId).toBe(exact.entityId);
+  });
+
+  it('finds by title or alias, current space first, and escapes LIKE characters', async () => {
+    const otherSpace = await makeSpace('Lain');
+    const other = await createPage('Deploy ke production', quickNoteId, otherSpace.id);
+    const here = await createPage('Deploy staging');
+    await savePage(here.entityId, { context: { aliases: ['rilis'] } });
+    await createPage('100% selesai');
+    expect((await suggest('deploy')).map((suggestion) => suggestion.entityId)).toEqual([here.entityId, other.entityId]);
+    expect((await suggest('rilis')).map((suggestion) => suggestion.entityId)).toEqual([here.entityId]);
+    expect((await suggest('0%')).map((suggestion) => suggestion.title)).toEqual(['100% selesai']);
+    expect((await suggest('_')).length).toBe(0);
+  });
+
+  it('ignores accents, trashed pages, archived spaces and the excluded page', async () => {
+    const cafe = await createPage('Café harian');
+    const trashed = await createPage('Cafe lama');
+    await write((tx) => tree.trash(tx, trashed.entityId));
+    const archivedSpace = await makeSpace('Arsip');
+    await createPage('Cafe arsip', quickNoteId, archivedSpace.id);
+    await write((tx) => spaces.archive(tx, archivedSpace.id));
+    expect((await suggest('cafe')).map((suggestion) => suggestion.entityId)).toEqual([cafe.entityId]);
+    expect(await suggest('cafe', cafe.entityId)).toEqual([]);
+  });
+
+  it('with an empty query lists the latest pages, current space first', async () => {
+    const otherSpace = await makeSpace('Lain');
+    const other = await createPage('Di tempat lain', quickNoteId, otherSpace.id);
+    const here = await createPage('Di sini');
+    expect((await suggest('')).map((suggestion) => suggestion.entityId)).toEqual([here.entityId, other.entityId]);
+  });
+
+  it('owner B cannot suggest pages of owner A', async () => {
+    await createPage('Rahasia A');
+    const scopeB = issueOwnerScope(ownerB);
+    const spaceB = (await uow.write(scopeB, (tx) => spaces.create(tx, { name: 'B', icon: null }))).id;
+    const found = await uow.read(scopeB, (tx) =>
+      searchService.suggestTitles(tx, { q: 'rahasia', kinds: [PAGE_KIND], activeSpaceId: spaceB, excludeId: null }),
+    );
+    expect(found).toEqual([]);
   });
 });
