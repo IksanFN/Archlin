@@ -1,7 +1,7 @@
 import { sqlFor } from '@archlin/db/scoped';
 import type { OwnerScope, OwnerUnitOfWork } from '@archlin/kernel';
 import { sql } from 'kysely';
-import type { RawBuilder } from 'kysely';
+import type { QueryExecutorProvider, RawBuilder } from 'kysely';
 import type { SearchStrategyId, SnippetPart } from '../../contracts';
 import type { EntitiesDatabase } from '../entities';
 import { embeddingGeneration } from './chunker';
@@ -21,6 +21,12 @@ export const HEADLINE_INPUT_MAX_CHARS = 50_000;
 
 const FUZZY_MIN_CHARS = 3;
 const FUZZY_BODY_FALLBACK_CHARS = 400;
+
+// Transaction-local pgvector settings; the planner test runs EXPLAIN under the same ones.
+export async function applySemanticSession(db: QueryExecutorProvider): Promise<void> {
+  await sql`select set_config('hnsw.iterative_scan', 'relaxed_order', true)`.execute(db);
+  await sql`select set_config('hnsw.ef_search', '100', true)`.execute(db);
+}
 
 type SearchStrategyDatabase = EntitiesDatabase & SearchDatabase;
 
@@ -244,8 +250,7 @@ export function createSemanticStrategy(deps: {
       return uow.read(ctx.scope, async (tx) => {
         const db = sqlFor<SearchStrategyDatabase>(tx);
         await sql`select set_config('statement_timeout', ${timeout}, true)`.execute(db);
-        await sql`select set_config('hnsw.iterative_scan', 'relaxed_order', true)`.execute(db);
-        await sql`select set_config('hnsw.ef_search', '100', true)`.execute(db);
+        await applySemanticSession(db);
         const { rows } = await semanticSql(ctx, vector, generation, settings.semanticThreshold).execute(db);
 
         return rows.map((row) => ({

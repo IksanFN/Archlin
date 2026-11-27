@@ -11,6 +11,7 @@ import type { EmbeddingProvider } from '@archlin/platform/server';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import type { WebContainer } from './container';
+import type { WebEnv } from './env';
 
 export interface ControllableClock extends Clock {
   advance(ms: number): void;
@@ -89,6 +90,8 @@ const embedBodySchema = z.strictObject({});
 const json = (body: unknown, status: number): Response =>
   Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
+const methodNotAllowed = (): Response => new Response(null, { status: 405, headers: { allow: 'POST' } });
+
 const invalidJson = (): Response =>
   json({ error: { code: 'invalid_input', message: 'Body bukan JSON yang valid', details: null } }, 422);
 
@@ -141,13 +144,18 @@ async function countPendingEmbeddings(uow: OwnerUnitOfWork, scope: OwnerScope, k
 
 // Serves /__test/* for the E2E suite. Everything here is inert unless ARCHLIN_TEST_MODE=1; the boot guard keeps that
 // flag out of production (spec 13.4 K8).
-export async function handleTestRequest(request: Request, container: WebContainer): Promise<Response> {
+export type TestModeContainer = Pick<
+  WebContainer,
+  'testClock' | 'embedding' | 'embeddingSwitch' | 'db' | 'uow' | 'registry' | 'searchIndexer' | 'clock' | 'logger'
+> & { env: Pick<WebEnv, 'testMode'> };
+
+export async function handleTestRequest(request: Request, container: TestModeContainer): Promise<Response> {
   const { testClock } = container;
   if (!container.env.testMode || testClock === null) return new Response(null, { status: 404 });
 
   const { pathname } = new URL(request.url);
   if (pathname === '/__test/clock') {
-    if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
+    if (request.method !== 'POST') return methodNotAllowed();
     const parsed = await parseBody(request, clockBodySchema);
     if (!parsed.ok) return parsed.response;
     if (parsed.data.advanceMs !== undefined) testClock.advance(parsed.data.advanceMs);
@@ -157,7 +165,7 @@ export async function handleTestRequest(request: Request, container: WebContaine
 
   if (pathname === '/__test/embedding') {
     if (container.embeddingSwitch === null) return new Response(null, { status: 404 });
-    if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
+    if (request.method !== 'POST') return methodNotAllowed();
     const parsed = await parseBody(request, embeddingBodySchema);
     if (!parsed.ok) return parsed.response;
     container.embeddingSwitch.setAvailable(parsed.data.available);
@@ -165,10 +173,12 @@ export async function handleTestRequest(request: Request, container: WebContaine
   }
 
   if (pathname === '/__test/search/embed') {
-    if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
+    if (request.method !== 'POST') return methodNotAllowed();
     const parsed = await parseBody(request, embedBodySchema, true);
     if (!parsed.ok) return parsed.response;
     testClock.advance(EMBED_DEBOUNCE_MS);
+    // A failed load is already logged by the container; the status check below reports it.
+    await container.embedding.warmUp().catch(() => undefined);
     const ownerIds = await createIdentityGateway(container.db).listOwnerIds();
     const task = createSearchEmbeddingTask({
       uow: container.uow,
@@ -185,8 +195,11 @@ export async function handleTestRequest(request: Request, container: WebContaine
       const scope = issueOwnerScope(ownerId);
       let pending = await countPendingEmbeddings(container.uow, scope, kinds);
       for (let round = 0; round < MAX_EMBED_ROUNDS && pending > 0 && container.embedding.status() === 'ready'; round += 1) {
+        const before = pending;
         await task.run(scope, signal);
         pending = await countPendingEmbeddings(container.uow, scope, kinds);
+        // A round that moves nothing means the rest is not due or leased on the frozen clock, so more rounds only spin.
+        if (pending === before) break;
       }
       totalPending += pending;
     }

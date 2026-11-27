@@ -196,7 +196,7 @@ describe('search service', () => {
 
   it('a query of only punctuation is empty, and an empty query with a filter browses', async () => {
     const id = await createItem('Catatan');
-    expect((await search({ q: '   ' })).mode).toBe('empty');
+    expect((await search({ q: '!!! ???' })).mode).toBe('empty');
     const filtered = await search({ q: '', filters: { spaceIds: [spaceId] } });
     expect(filtered).toMatchObject({ mode: 'browse', hasMore: false, degraded: [] });
     expect(idsOf(filtered)).toEqual([id]);
@@ -287,14 +287,21 @@ describe('search service', () => {
   it('a semantic strategy past its deadline is degraded and the answer still arrives', async () => {
     await createItem('Deploy', { body: 'rilis' });
     await embedAll();
-    provider.setDelay(1_000);
-    const quick = makeService({ strategyTimeoutMs: 300 });
+    const lateMs = 3_000;
+    provider.setDelay(lateMs);
+    const quick = makeService({ strategyTimeoutMs: 1_000 });
     const started = Date.now();
-    const r = await search({ q: 'deploy' }, quick);
-    expect(r).toMatchObject({ degraded: ['semantic'] });
-    expect(itemsOf(r).length).toBeGreaterThan(0);
-    expect(Date.now() - started).toBeLessThan(900);
-    expect(memoryLog.text()).toContain('"errorCode":"deadline"');
+    try {
+      const r = await search({ q: 'deploy' }, quick);
+      expect(r).toMatchObject({ degraded: ['semantic'] });
+      expect(itemsOf(r).length).toBeGreaterThan(0);
+      expect(Date.now() - started).toBeLessThan(2_500);
+      expect(memoryLog.text()).toContain('"errorCode":"deadline"');
+    } finally {
+      // The abandoned semantic call must finish before the next test's cleanup touches the database.
+      provider.setDelay(0);
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, started + lateMs + 500 - Date.now())));
+    }
   });
 
   it('a strategy with weight zero is not run and not reported as degraded', async () => {

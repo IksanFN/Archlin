@@ -22,6 +22,7 @@ import { createSearchIndexer } from './indexer';
 import { parseQuery, toTsQueries } from './query-parser';
 import type { SearchSettings } from './settings';
 import {
+  applySemanticSession,
   createFullTextStrategy,
   createFuzzyStrategy,
   createSemanticStrategy,
@@ -309,8 +310,7 @@ describe('search strategies', () => {
     const generation = embeddingGeneration(provider.modelKey ?? '');
     return uow.read(scope(), async (tx) => {
       const dbTx = sqlFor(tx);
-      await sql`select set_config('hnsw.iterative_scan', 'relaxed_order', true)`.execute(dbTx);
-      await sql`select set_config('hnsw.ef_search', '100', true)`.execute(dbTx);
+      await applySemanticSession(dbTx);
       const { rows } = await sql<{ 'QUERY PLAN': unknown }>`
         explain (format json) ${semanticSql(ctx, vector, generation, BASE_SETTINGS.semanticThreshold)}`.execute(dbTx);
       return rows[0]?.['QUERY PLAN'];

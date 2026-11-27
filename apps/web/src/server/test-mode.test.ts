@@ -1,7 +1,7 @@
 import type { EmbeddingProvider } from '@archlin/platform/server';
 import { describe, expect, it } from 'vitest';
-import type { WebContainer } from './container';
 import { createControllableClock, createEmbeddingSwitch, handleTestRequest } from './test-mode';
+import type { TestModeContainer } from './test-mode';
 
 const START = new Date('2026-11-11T01:00:00.000Z');
 
@@ -18,15 +18,26 @@ function readyStub(): EmbeddingProvider {
   };
 }
 
+// Only an embed round reads these, and the requests here stop at validation before it.
+const unused = {
+  db: undefined as never,
+  uow: undefined as never,
+  registry: undefined as never,
+  searchIndexer: undefined as never,
+  clock: undefined as never,
+  logger: undefined as never,
+};
+
 const setup = (testMode: boolean, withSwitch = true) => {
   const testClock = createControllableClock(START);
   const sw = testMode && withSwitch ? createEmbeddingSwitch(readyStub()) : null;
-  const container = {
+  const container: TestModeContainer = {
+    ...unused,
     env: { testMode },
     testClock: testMode ? testClock : null,
     embedding: sw ?? readyStub(),
     embeddingSwitch: sw,
-  } as unknown as WebContainer;
+  };
   return { container, testClock, embeddingSwitch: sw };
 };
 
