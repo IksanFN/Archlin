@@ -3,12 +3,23 @@ import type { ModuleDraft, ModuleServerDeps } from '@archlin/kernel';
 import { knowledgeMigrations } from '@archlin/modules-knowledge/migrations';
 import { createKnowledgeModule, createKnowledgeWorkerTasks } from '@archlin/modules-knowledge/server';
 import { platformMigrations } from '@archlin/platform/migrations';
-import { parseModelManifest } from '@archlin/platform/server';
-import type { ModelManifest, PeriodicTask, WorkerModuleDeps } from '@archlin/platform/server';
+import { parseModelManifest, parseSearchSettings } from '@archlin/platform/server';
+import type { ModelManifest, PeriodicTask, SearchSettings, WorkerModuleDeps } from '@archlin/platform/server';
 import manifestJson from './models/multilingual-e5-small.json' with { type: 'json' };
 
 // The one model the platform embeds with; apps pick the provider, this pins which files it may load.
 export const embeddingManifest: ModelManifest = parseModelManifest(manifestJson);
+
+export const searchSettings: SearchSettings = parseSearchSettings(
+  {
+    weights: { fulltext: 1.0, fuzzy: 0.6, semantic: 1.0 },
+    semanticThreshold: 0.8,
+    fuzzyThreshold: 0.35,
+    strategyTimeoutMs: 300,
+    embedding: { model: 'multilingual-e5-small', dimensions: 384 },
+  },
+  embeddingManifest,
+);
 
 export interface ArchlinModuleEntry {
   createServer(deps: ModuleServerDeps): ModuleDraft;

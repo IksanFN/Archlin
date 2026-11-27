@@ -2,7 +2,7 @@ import { buildRegistry, systemClock, systemIds } from '@archlin/kernel';
 import { platformHandlers, PLATFORM_EVENTS } from '@archlin/platform/server';
 import { describe, expect, it } from 'vitest';
 import type { PeriodicTask, WorkerModuleDeps } from '@archlin/platform/server';
-import { collectWorkerTasks, embeddingManifest, migrationSets, moduleDrafts, modules } from './archlin.config';
+import { collectWorkerTasks, embeddingManifest, migrationSets, moduleDrafts, modules, searchSettings } from './archlin.config';
 
 describe('archlin.config', () => {
   it('builds a valid module registry from the configured modules', () => {
@@ -45,5 +45,15 @@ describe('archlin.config', () => {
 
   it('pins the embedding model to a valid manifest with the dimensions the chunk table stores', () => {
     expect(embeddingManifest).toMatchObject({ name: 'multilingual-e5-small', dtype: 'q8', dimensions: 384 });
+  });
+
+  it('exports validated search settings pinned to the embedding manifest', () => {
+    expect(searchSettings).toEqual({
+      weights: { fulltext: 1.0, fuzzy: 0.6, semantic: 1.0 },
+      semanticThreshold: 0.8,
+      fuzzyThreshold: 0.35,
+      strategyTimeoutMs: 300,
+      embedding: { model: embeddingManifest.name, dimensions: 384 },
+    });
   });
 });

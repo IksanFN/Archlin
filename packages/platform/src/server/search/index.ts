@@ -38,3 +38,18 @@ export type { FusedHit, RankedHit, StrategyResult } from './fusion';
 export { parseQuery, toTsQueries } from './query-parser';
 export type { ParsedQuery, TsQueries } from './query-parser';
 export { HEADLINE_OPTIONS, HEADLINE_START, HEADLINE_STOP, parseHeadline, plainSnippet } from './snippet';
+export { parseSearchSettings, SearchSettingsError, searchSettingsSchema } from './settings';
+export type { SearchSettings, SearchSettingsErrorCode } from './settings';
+export { candidateFilter, resolveFilters } from './filters';
+export type { ResolvedFilters } from './filters';
+export { DeadlineError, withDeadline } from './deadline';
+export {
+  createFullTextStrategy,
+  createFuzzyStrategy,
+  createSemanticStrategy,
+  HEADLINE_INPUT_MAX_CHARS,
+  SEMANTIC_CHUNK_CANDIDATES,
+  STRATEGY_CANDIDATES,
+  StrategyUnavailableError,
+} from './strategies';
+export type { SearchStrategy, StrategyContext } from './strategies';
