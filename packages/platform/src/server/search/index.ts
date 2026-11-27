@@ -33,3 +33,8 @@ export {
   EMBED_TASK_INTERVAL_MS,
 } from './embedding-task';
 export { createSearchReconcileTask, RECONCILE_BATCH, RECONCILE_INTERVAL_MS } from './reconcile-task';
+export { fuseRrf, RRF_K } from './fusion';
+export type { FusedHit, RankedHit, StrategyResult } from './fusion';
+export { parseQuery, toTsQueries } from './query-parser';
+export type { ParsedQuery, TsQueries } from './query-parser';
+export { HEADLINE_OPTIONS, HEADLINE_START, HEADLINE_STOP, parseHeadline, plainSnippet } from './snippet';

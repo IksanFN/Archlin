@@ -31,6 +31,28 @@ export type {
 } from './auth';
 export { emojiIconSchema, isSingleEmoji } from './icons';
 export {
+  HISTORY_KEPT,
+  HISTORY_SHOWN,
+  RECENT_LIMIT,
+  recordSearchInputSchema,
+  SEARCH_OFFSET_MAX,
+  SEARCH_PAGE_MAX,
+  SEARCH_QUERY_MAX,
+  searchInputSchema,
+  TITLE_SUGGESTION_LIMIT,
+} from './search';
+export type {
+  RecordSearchInput,
+  SearchHit,
+  SearchInput,
+  SearchReason,
+  SearchResponse,
+  SearchScope,
+  SearchStrategyId,
+  SnippetPart,
+  TitleSuggestion,
+} from './search';
+export {
   createSpaceInputSchema,
   listSpacesInputSchema,
   reorderInputSchema,
