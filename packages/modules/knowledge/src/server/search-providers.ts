@@ -1,7 +1,7 @@
 import { sqlFor } from '@archlin/db/scoped';
 import type { ReadTx, SearchDocument, SearchProvider } from '@archlin/kernel';
 import type { EntitiesDatabase } from '@archlin/platform/server';
-import { fieldSchemaSchema, isEmptyValue } from '../shared/field-schema';
+import { isEmptyValue, parseFieldSchema } from '../shared/field-schema';
 import type { FieldDefinition } from '../shared/field-schema';
 import { documentSections, parseDocument } from './document';
 import { asRecord } from './page-writer';
@@ -42,63 +42,61 @@ interface PageParts {
   summary: string | null;
   whenToUse: string | null;
   source: string | null;
-  contentText: string;
   noteTypeId: string;
   fields: { context: string[]; body: string[] };
 }
 
-async function loadPage(tx: ReadTx, entityId: string): Promise<PageParts | null> {
-  const row = await dbOf(tx)
+// The stored document is selected only for chunking; the keyword document reads the flattened text instead.
+function pageQuery(tx: ReadTx, entityId: string) {
+  return dbOf(tx)
     .selectFrom('kb_pages as p')
     .innerJoin('entities as e', (join) => join.onRef('e.id', '=', 'p.entity_id').onRef('e.owner_id', '=', 'p.owner_id'))
     .innerJoin('kb_note_types as t', (join) => join.onRef('t.id', '=', 'p.note_type_id').onRef('t.owner_id', '=', 'p.owner_id'))
-    .select([
-      'e.title',
-      'p.aliases',
-      'p.summary',
-      'p.when_to_use',
-      'p.source',
-      'p.content_text',
-      'p.properties',
-      'p.note_type_id',
-      't.field_schema',
-    ])
-    .where('p.entity_id', '=', entityId)
-    .executeTakeFirst();
-  if (row === undefined) return null;
+    .select(['e.title', 'p.aliases', 'p.summary', 'p.when_to_use', 'p.source', 'p.properties', 'p.note_type_id', 't.field_schema'])
+    .where('p.entity_id', '=', entityId);
+}
+
+function pageParts(row: {
+  title: string;
+  aliases: string[];
+  summary: string | null;
+  when_to_use: string | null;
+  source: string | null;
+  properties: unknown;
+  note_type_id: string;
+  field_schema: unknown;
+}): PageParts {
   return {
     title: row.title,
     aliases: row.aliases,
     summary: row.summary,
     whenToUse: row.when_to_use,
     source: row.source,
-    contentText: row.content_text,
     noteTypeId: row.note_type_id,
-    // Zod optional keys include `| undefined`; FieldDefinition omits the property instead.
-    fields: pageSearchFields({ properties: asRecord(row.properties), fieldSchema: fieldSchemaSchema.parse(row.field_schema) as FieldDefinition[] }),
+    fields: pageSearchFields({ properties: asRecord(row.properties), fieldSchema: parseFieldSchema(row.field_schema) }),
   };
 }
 
 export const pageSearchProvider: SearchProvider = {
   async toSearchDocument(entityId, tx): Promise<SearchDocument | null> {
-    const page = await loadPage(tx, entityId);
-    if (page === null) return null;
+    const row = await pageQuery(tx, entityId).select('p.content_text').executeTakeFirst();
+    if (row === undefined) return null;
+    const page = pageParts(row);
     return {
       title: page.title,
       aliases: page.aliases,
       contextText: [page.summary, page.whenToUse, ...page.fields.context].filter(nonEmpty).join('\n'),
-      bodyText: [page.contentText, page.source, ...page.fields.body].filter(nonEmpty).join('\n'),
+      bodyText: [row.content_text, page.source, ...page.fields.body].filter(nonEmpty).join('\n'),
       summary: page.summary,
       noteTypeId: page.noteTypeId,
     };
   },
 
   async toChunkSource(entityId, tx) {
-    const page = await loadPage(tx, entityId);
-    if (page === null) return null;
-    const stored = await dbOf(tx).selectFrom('kb_pages').select('content').where('entity_id', '=', entityId).executeTakeFirst();
-    if (stored === undefined) return null;
-    const sections = documentSections(parseDocument(stored.content));
+    const row = await pageQuery(tx, entityId).select('p.content').executeTakeFirst();
+    if (row === undefined) return null;
+    const page = pageParts(row);
+    const sections = documentSections(parseDocument(row.content));
     const fieldText = [page.source, ...page.fields.body].filter(nonEmpty).join('\n');
     return {
       title: page.title,

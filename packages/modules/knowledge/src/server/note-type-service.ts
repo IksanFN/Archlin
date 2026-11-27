@@ -6,7 +6,7 @@ import type { EntitiesDatabase, LinkService, SearchIndexer, TreeService } from '
 import { generateKeyBetween } from 'fractional-indexing';
 import { sql, type Selectable } from 'kysely';
 import { canonicalJson } from '../shared/canonical-json';
-import { fieldSchemaSchema } from '../shared/field-schema';
+import { parseFieldSchema } from '../shared/field-schema';
 import type { FieldDefinition } from '../shared/field-schema';
 import type { CreateNoteTypeInput, DeleteNoteTypeInput, UpdateNoteTypeInput } from '../shared/inputs';
 import type { NoteTypeDetail, NoteTypeSummary } from '../shared/types';
@@ -40,11 +40,6 @@ function invalidSibling(): never {
   throw new ValidationError('invalid_sibling', 'Saudara tidak valid');
 }
 
-function parseFields(value: unknown): FieldDefinition[] {
-  // Zod optional keys include `| undefined`; FieldDefinition omits the property instead.
-  return fieldSchemaSchema.parse(value) as FieldDefinition[];
-}
-
 const NO_PAGES: PageCount = { alive: 0, trashed: 0 };
 
 interface PageCount {
@@ -58,7 +53,7 @@ function toSummary(row: NoteTypeRow, counts: PageCount): NoteTypeSummary {
     key: row.key,
     name: row.name,
     icon: row.icon,
-    fieldSchema: parseFields(row.field_schema),
+    fieldSchema: parseFieldSchema(row.field_schema),
     schemaVersion: row.schema_version,
     isSystem: row.is_system,
     defaultReviewMode: row.default_review_mode,
@@ -145,7 +140,7 @@ export function createNoteTypeService(deps: {
 
     async create(tx, input) {
       const template = normalizeDocument(input.template);
-      const fieldSchema = parseFields(input.fieldSchema);
+      const fieldSchema = parseFieldSchema(input.fieldSchema);
       const name = input.name.trim();
       const db = dbOf(tx);
       const rows = await db.selectFrom('kb_note_types').select(['key', 'position']).forUpdate().orderBy('position').execute();
@@ -182,8 +177,8 @@ export function createNoteTypeService(deps: {
           currentRevision: current.revision,
         });
       }
-      const currentFields = parseFields(current.field_schema);
-      const nextFields = input.fieldSchema !== undefined ? parseFields(input.fieldSchema) : currentFields;
+      const currentFields = parseFieldSchema(current.field_schema);
+      const nextFields = input.fieldSchema !== undefined ? parseFieldSchema(input.fieldSchema) : currentFields;
       if (input.fieldSchema !== undefined) assertFieldTypesImmutable(currentFields, nextFields);
       const template = input.template !== undefined ? normalizeDocument(input.template) : undefined;
       const fieldsChanged = canonicalJson(nextFields) !== canonicalJson(currentFields);

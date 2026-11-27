@@ -59,6 +59,11 @@ export const fieldSchemaSchema = z
     }
   });
 
+export function parseFieldSchema(value: unknown): FieldDefinition[] {
+  // Zod optional keys include `| undefined`; FieldDefinition omits the property instead.
+  return fieldSchemaSchema.parse(value) as FieldDefinition[];
+}
+
 export function isEmptyValue(value: unknown): boolean {
   if (value === undefined || value === null) return true;
   return typeof value === 'string' && value.trim() === '';

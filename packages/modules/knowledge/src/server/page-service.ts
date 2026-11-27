@@ -4,7 +4,7 @@ import type { Clock, Ids, ReadTx, WriteTx } from '@archlin/kernel';
 import type { BlobService, EntitiesDatabase, LinkService, SearchIndexer, TagService, TreeService } from '@archlin/platform/server';
 import { normalizeTitle } from '@archlin/platform/server';
 import { sql } from 'kysely';
-import { fieldSchemaSchema, legacyKeys, missingRequired, validateProperties } from '../shared/field-schema';
+import { legacyKeys, missingRequired, parseFieldSchema, validateProperties } from '../shared/field-schema';
 import type { FieldDefinition } from '../shared/field-schema';
 import type {
   ChangeNoteTypeInput,
@@ -121,11 +121,6 @@ function asProperties(value: SavePageInput['properties']): Record<string, unknow
   return value as Record<string, unknown>;
 }
 
-function parseFields(value: unknown): FieldDefinition[] {
-  // Zod optional keys include `| undefined`; FieldDefinition omits the property instead.
-  return fieldSchemaSchema.parse(value) as FieldDefinition[];
-}
-
 function requireValidProperties(
   properties: Record<string, unknown>,
   previous: Record<string, unknown>,
@@ -163,7 +158,7 @@ export function createPageService(deps: {
       name: row.name,
       icon: row.icon,
       template: row.template,
-      fieldSchema: parseFields(row.field_schema),
+      fieldSchema: parseFieldSchema(row.field_schema),
       schemaVersion: row.schema_version,
     };
   }
@@ -210,7 +205,7 @@ export function createPageService(deps: {
       .executeTakeFirst();
     if (!row) pageNotFound();
     const view = row as PageViewRow;
-    const fieldSchema = parseFields(view.field_schema);
+    const fieldSchema = parseFieldSchema(view.field_schema);
     const properties = asRecord(view.properties) as PageView['properties'];
     const context = contextOf(view);
     const tagsForPage = await tags.forEntity(tx, entityId);

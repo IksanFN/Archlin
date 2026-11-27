@@ -1,7 +1,7 @@
 import { createDatabase, createOwnerUnitOfWork } from '@archlin/db/runtime';
 import { sqlFor } from '@archlin/db/scoped';
 import { buildRegistry, systemIds } from '@archlin/kernel';
-import type { WriteTx } from '@archlin/kernel';
+import type { KindLookup, SearchProvider, WriteTx } from '@archlin/kernel';
 import { issueOwnerScope } from '@archlin/kernel/trusted';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
 import type { TestDbUrls } from '@archlin/testing/db';
@@ -46,6 +46,16 @@ const bareTree = createTreeService({
 });
 const indexer = createSearchIndexer({ registry, clock });
 
+const itemProvider = registry.searchProviderFor(ITEM);
+if (itemProvider === undefined) throw new Error('fixture.item must be searchable');
+
+const withItemProvider = (searchProvider: SearchProvider): KindLookup => ({
+  entityKind: (kind) => registry.entityKind(kind),
+  treeableKinds: registry.treeableKinds,
+  searchableKinds: registry.searchableKinds,
+  searchProviderFor: (kind) => (kind === ITEM ? searchProvider : registry.searchProviderFor(kind)),
+});
+
 type DocRow = Selectable<SearchDocumentsTable>;
 
 interface ChunkRow {
@@ -89,7 +99,7 @@ describe('search embedding task', () => {
       await client.end();
     }
     provider = createFakeEmbeddingProvider();
-    task = createSearchEmbeddingTask({ uow, registry, provider, clock, logger: noopLogger });
+    task = createSearchEmbeddingTask({ uow, registry, indexer, provider, clock, logger: noopLogger });
     spaceId = (await write((tx) => spaces.create(tx, { name: 'Uji', icon: null }))).id;
   });
 
@@ -332,5 +342,58 @@ describe('search embedding task', () => {
     tick();
     await task.run(scope(), signal);
     expect(await chunkTexts(id)).toEqual(['', 'isibersih']);
+  });
+
+  it('a document whose module row is gone is removed instead of being claimed again', async () => {
+    const id = await createItem('Yatim', { body: 'x' });
+    const gone = withItemProvider({ toSearchDocument: () => Promise.resolve(null), toChunkSource: () => Promise.resolve(null) });
+    const orphaned = createSearchEmbeddingTask({
+      uow,
+      registry: gone,
+      indexer: createSearchIndexer({ registry: gone, clock }),
+      provider,
+      clock,
+      logger: noopLogger,
+    });
+    let calls = 0;
+    provider.setBeforeEmbed(async () => {
+      calls += 1;
+    });
+    tick();
+    await orphaned.run(scope(), signal);
+    expect(await docExists(id)).toBe(false);
+    expect(calls).toBe(0);
+  });
+
+  it('a document of a kind no module provides any more is never claimed', async () => {
+    const id = await createItem('Tanpa modul', { body: 'x' });
+    const orphaned = createSearchEmbeddingTask({
+      uow,
+      registry: buildRegistry([], PLATFORM_EVENTS),
+      indexer,
+      provider,
+      clock,
+      logger: noopLogger,
+    });
+    tick();
+    await orphaned.run(scope(), signal);
+    expect(await readDoc(id)).toMatchObject({ embed_attempts: 0, embed_lease_until: null, embedded_seq: '0', embed_error: null });
+  });
+
+  it('a document its provider cannot chunk stops after five attempts instead of looping', async () => {
+    const id = await createItem('Rusak', { body: 'x' });
+    // A provider that describes the item for the keyword index but gives no chunk source breaks its contract.
+    const unchunkable = withItemProvider({ toSearchDocument: itemProvider.toSearchDocument, toChunkSource: () => Promise.resolve(null) });
+    const broken = createSearchEmbeddingTask({ uow, registry: unchunkable, indexer, provider, clock, logger: noopLogger });
+    tick();
+    for (let attempt = 1; attempt <= EMBED_MAX_ATTEMPTS + 1; attempt += 1) {
+      await broken.run(scope(), signal);
+    }
+    expect(await readDoc(id)).toMatchObject({
+      embed_attempts: EMBED_MAX_ATTEMPTS,
+      embed_lease_until: null,
+      embedded_seq: '0',
+      embed_error: 'provider_failed',
+    });
   });
 });

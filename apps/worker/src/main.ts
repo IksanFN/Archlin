@@ -82,7 +82,7 @@ async function main(): Promise<void> {
     listOwnerIds: () => gateway.listOwnerIds(),
     tasks: [
       createBlobMaintenanceTask({ uow, blobs, logger }),
-      createSearchEmbeddingTask({ uow, registry, provider: embedding, clock: systemClock, logger }),
+      createSearchEmbeddingTask({ uow, registry, indexer, provider: embedding, clock: systemClock, logger }),
       createSearchReconcileTask({ uow, registry, indexer, provider: embedding, clock: systemClock, logger }),
       ...workerTasks({ uow, clock: systemClock, ids: systemIds, logger, publisher, tree, links, files, blobs, workerAssetUrl }),
     ],

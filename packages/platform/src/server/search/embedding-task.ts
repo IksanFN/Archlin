@@ -1,11 +1,12 @@
 import { ownerOf, sqlFor } from '@archlin/db/scoped';
-import type { ChunkSource, Clock, KindLookup, Logger, OwnerScope, OwnerUnitOfWork } from '@archlin/kernel';
+import type { ChunkSource, Clock, KindLookup, Logger, OwnerScope, OwnerUnitOfWork, WriteTx } from '@archlin/kernel';
 import { sql } from 'kysely';
 import type { EntitiesDatabase } from '../entities';
 import type { PeriodicTask } from '../tasks';
 import { chunkInputHash, chunkSource, embeddingGeneration } from './chunker';
 import type { Chunk } from './chunker';
 import type { EmbeddingProvider } from './embedding';
+import type { SearchIndexer } from './indexer';
 import type { SearchDatabase } from './schema';
 import { stripControlChars } from './text-bounds';
 
@@ -72,11 +73,14 @@ function checkVectors(vectors: readonly (readonly number[])[], expected: number,
 export function createSearchEmbeddingTask(deps: {
   uow: OwnerUnitOfWork;
   registry: KindLookup;
+  indexer: SearchIndexer;
   provider: EmbeddingProvider;
   clock: Clock;
   logger: Logger;
 }): PeriodicTask {
-  const { uow, registry, provider, clock, logger } = deps;
+  const { uow, registry, indexer, provider, clock, logger } = deps;
+  // A document of a kind no module provides any more has nothing to embed; it is left for that module to come back.
+  const kinds = [...registry.searchableKinds];
 
   // Claiming commits before any work starts: no transaction or row lock is held while the model runs.
   async function claimNext(owner: OwnerScope, handled: readonly string[], lease: Date): Promise<Claim | null> {
@@ -93,6 +97,7 @@ export function createSearchEmbeddingTask(deps: {
             and d.embed_requested_at <= ${dueBefore}
             and (d.embed_lease_until is null or d.embed_lease_until < ${now})
             and e.deleted_at is null
+            and d.kind = any(${kinds}::text[])
             and d.entity_id <> all(${[...handled]}::uuid[])
           order by d.embed_requested_at, d.entity_id
           limit 1
@@ -154,14 +159,26 @@ export function createSearchEmbeddingTask(deps: {
   }
 
   // Releases only a lease that is still ours; the retry waits for the next round.
+  async function releaseIn(tx: WriteTx, claim: Claim, lease: Date, failed: boolean): Promise<void> {
+    // The attempt count is read here, not taken from the claim: a newer revision resets it to zero.
+    await sql`
+      update search_documents
+      set embed_lease_until = null,
+          embed_error = case when ${failed} and embed_attempts >= ${EMBED_MAX_ATTEMPTS} then 'provider_failed' else embed_error end
+      where entity_id = ${claim.entity_id} and embed_lease_until = ${lease}`.execute(sqlFor<EmbedDatabase>(tx));
+  }
+
   async function release(owner: OwnerScope, claim: Claim, lease: Date, failed: boolean): Promise<void> {
-    await uow.write(owner, async (tx) => {
-      // The attempt count is read here, not taken from the claim: a newer revision resets it to zero.
-      await sql`
-        update search_documents
-        set embed_lease_until = null,
-            embed_error = case when ${failed} and embed_attempts >= ${EMBED_MAX_ATTEMPTS} then 'provider_failed' else embed_error end
-        where entity_id = ${claim.entity_id} and embed_lease_until = ${lease}`.execute(sqlFor<EmbedDatabase>(tx));
+    await uow.write(owner, (tx) => releaseIn(tx, claim, lease, failed));
+  }
+
+  // The indexer owns whether a document should exist, so a document whose source is gone goes through it. One the provider
+  // still describes but cannot chunk counts as a failed attempt, which bounds its retries like any other failure.
+  async function settleMissingSource(owner: OwnerScope, claim: Claim, lease: Date): Promise<'removed' | 'no_source'> {
+    return uow.write(owner, async (tx) => {
+      if ((await indexer.index(tx, claim.entity_id)) === 'removed') return 'removed';
+      await releaseIn(tx, claim, lease, true);
+      return 'no_source';
     });
   }
 
@@ -210,8 +227,8 @@ export function createSearchEmbeddingTask(deps: {
 
     const snap = await snapshot(owner, claim, generation);
     if (snap === null) {
-      await release(owner, claim, lease, false);
-      logger.info({ entityId, chunks: 0, reused: 0, outcome: 'no_source' }, 'search embedding');
+      const outcome = await settleMissingSource(owner, claim, lease);
+      logger.info({ entityId, chunks: 0, reused: 0, outcome }, 'search embedding');
       return;
     }
 

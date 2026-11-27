@@ -1,7 +1,7 @@
 import { createDatabase, createOwnerUnitOfWork } from '@archlin/db/runtime';
 import { sqlFor } from '@archlin/db/scoped';
 import { buildRegistry, systemIds } from '@archlin/kernel';
-import type { WriteTx } from '@archlin/kernel';
+import type { KindLookup, WriteTx } from '@archlin/kernel';
 import { issueOwnerScope } from '@archlin/kernel/trusted';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
 import type { TestDbUrls } from '@archlin/testing/db';
@@ -16,7 +16,7 @@ import type { SearchDatabase, SearchDocumentsTable } from '..';
 import { createDisabledEmbeddingProvider } from './embedding';
 import { platformHandlers } from './index-handlers';
 import { createSearchIndexer } from './indexer';
-import { createSearchReconcileTask } from './reconcile-task';
+import { createSearchReconcileTask, RECONCILE_BATCH } from './reconcile-task';
 
 const ITEM = 'fixture.item';
 const NOW = new Date('2026-11-26T08:00:00.000Z');
@@ -155,5 +155,44 @@ describe('search reconcile task', () => {
     });
     await off.run(scope(), signal);
     expect(await readDoc(id)).toMatchObject({ embed_seq: '1' });
+  });
+
+  it('entities their provider cannot map do not starve the missing scan', async () => {
+    const itemProvider = registry.searchProviderFor(ITEM);
+    if (itemProvider === undefined) throw new Error('fixture.item must be searchable');
+    // These ids sort first and stay without a document on every pass, like a page whose module row is gone.
+    const unmappable = new Set<string>();
+    await write(async (tx) => {
+      for (let i = 0; i < RECONCILE_BATCH; i += 1) {
+        const node = await bareTree.create(tx, { kind: ITEM, spaceId, parentId: null, title: `Rusak ${i}`, icon: null, placement: 'last' });
+        unmappable.add(node.id);
+      }
+    });
+    const broken: KindLookup = {
+      entityKind: (kind) => registry.entityKind(kind),
+      treeableKinds: registry.treeableKinds,
+      searchableKinds: registry.searchableKinds,
+      searchProviderFor: (kind) =>
+        kind !== ITEM
+          ? registry.searchProviderFor(kind)
+          : {
+              toSearchDocument: (entityId, tx) => (unmappable.has(entityId) ? Promise.resolve(null) : itemProvider.toSearchDocument(entityId, tx)),
+              toChunkSource: (entityId, tx) => (unmappable.has(entityId) ? Promise.resolve(null) : itemProvider.toChunkSource(entityId, tx)),
+            },
+    };
+    const scan = createSearchReconcileTask({
+      uow,
+      registry: broken,
+      indexer: createSearchIndexer({ registry: broken, clock }),
+      provider,
+      clock,
+      logger: noopLogger,
+    });
+    const id = await createItem('Terakhir', 'isi');
+    await exec(sql`delete from search_documents where entity_id = ${id}`);
+    await scan.run(scope(), signal);
+    expect(await findDoc(id)).toBeUndefined();
+    await scan.run(scope(), signal);
+    expect(await readDoc(id)).toMatchObject({ title: 'Terakhir', body_text: 'isi' });
   });
 });
