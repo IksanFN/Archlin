@@ -50,11 +50,11 @@ export interface TitleSuggestion {
   spaceName: string;
 }
 
-const kindPattern = /^[a-z][a-z0-9]{1,15}\.[a-z][a-zA-Z0-9]{0,47}$/;
+export const SEARCH_KIND_PATTERN = /^[a-z][a-z0-9]{1,15}\.[a-z][a-zA-Z0-9]{0,47}$/;
 
 export const searchInputSchema = z.strictObject({
   q: z.string().max(SEARCH_QUERY_MAX),
-  scope: z.union([z.literal('all'), z.array(z.string().regex(kindPattern)).min(1).max(8)]),
+  scope: z.union([z.literal('all'), z.array(z.string().regex(SEARCH_KIND_PATTERN)).min(1).max(8)]),
   filters: z.strictObject({
     spaceIds: z.array(z.uuid()).min(1).max(20).optional(),
     noteTypeIds: z.array(z.uuid()).min(1).max(20).optional(),
