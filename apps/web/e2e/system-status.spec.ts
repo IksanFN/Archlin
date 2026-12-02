@@ -1,0 +1,103 @@
+import { expect, test } from '@playwright/test';
+import { applyTheme, expectNoA11yViolations } from './helpers/a11y';
+import { insertBackupRun, insertBlockedDelivery, resetAccount, setEmbeddingFailed, setWorkerHeartbeat } from './helpers/db';
+import { completeSetup, gotoSettled } from './helpers/flows';
+import { createSpace } from './helpers/knowledge';
+import { createPageWithBody } from './helpers/search';
+import { serverNow } from './helpers/totp';
+
+test.beforeEach(async () => {
+  await resetAccount();
+});
+
+test('shows a worker that was never seen, then a running one', async ({ page, request }) => {
+  await completeSetup(page);
+  await gotoSettled(page, '/settings/system');
+  await expect(page.getByRole('heading', { level: 1, name: 'Status sistem' })).toBeVisible();
+  await expect(page.getByText('Belum pernah terlihat. Jalankan worker.')).toBeVisible();
+  await expect(page.getByText('Model pencarian makna')).toHaveCount(0);
+
+  const now = await serverNow(request);
+  await setWorkerHeartbeat({ secondsAgo: 5, embedding: 'ready', now });
+  await page.getByRole('button', { name: 'Muat ulang' }).click();
+  await expect(page.getByText(/^Berjalan · terakhir terlihat/)).toBeVisible();
+  await expect(page.getByText('Model pencarian makna')).toBeVisible();
+
+  await setWorkerHeartbeat({ secondsAgo: 180, embedding: 'ready', now });
+  await page.getByRole('button', { name: 'Muat ulang' }).click();
+  await expect(page.getByText(/^Tidak terlihat sejak 3 menit lalu\. Periksa container worker\.$/)).toBeVisible();
+});
+
+test('a failed job can be retried and another dismissed', async ({ page, request }) => {
+  await completeSetup(page);
+  const now = await serverNow(request);
+  await insertBlockedDelivery({ handlerId: 'kb.deliveryAlpha', errorCode: 'send_failed', attempts: 10, secondsAgo: 3600, now });
+  await insertBlockedDelivery({ handlerId: 'kb.deliveryBeta', errorCode: 'max_attempts', attempts: 10, secondsAgo: 7200, now });
+
+  await gotoSettled(page, '/settings/system');
+  const section = page.getByRole('region', { name: 'Job gagal' });
+  await expect(section.getByRole('button', { name: 'Coba lagi semua' })).toBeVisible();
+  await expect(section.getByText('kb.deliveryAlpha')).toBeVisible();
+  await expect(section.getByText('kb.deliveryBeta')).toBeVisible();
+
+  const alphaRow = section.getByRole('listitem').filter({ hasText: 'kb.deliveryAlpha' });
+  await alphaRow.getByRole('button', { name: 'Coba lagi' }).click();
+  await expect(section.getByText('kb.deliveryAlpha')).toHaveCount(0);
+  await expect(section.getByRole('button', { name: 'Coba lagi semua' })).toHaveCount(0);
+
+  const betaRow = section.getByRole('listitem').filter({ hasText: 'kb.deliveryBeta' });
+  await betaRow.getByRole('button', { name: 'Abaikan' }).click();
+  await expect(section.getByText('Tidak ada job gagal.')).toBeVisible();
+});
+
+test('reindex all asks first and then queues the notes', async ({ page }) => {
+  await completeSetup(page);
+  const { slug } = await createSpace(page, 'Kerja');
+  await createPageWithBody(page, { space: slug, title: 'Catatan satu', body: 'isi catatan pertama' });
+  await createPageWithBody(page, { space: slug, title: 'Catatan dua', body: 'isi catatan kedua' });
+
+  await gotoSettled(page, '/settings/system');
+  const searchSection = page.getByRole('region', { name: 'Pencarian' });
+  await expect(searchSection.getByText('Dokumen')).toBeVisible();
+
+  await searchSection.getByRole('button', { name: 'Re-index semua' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Re-index semua catatan?' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Batal' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('2 catatan dijadwalkan ulang')).toHaveCount(0);
+
+  await searchSection.getByRole('button', { name: 'Re-index semua' }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Re-index' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('2 catatan dijadwalkan ulang')).toBeVisible();
+});
+
+test('the status page has no axe violations and works at 390 wide', async ({ page, request }) => {
+  await completeSetup(page);
+  const { slug } = await createSpace(page, 'Kerja');
+  const note = await createPageWithBody(page, { space: slug, title: 'Kontrak maintenance PT Sinar Data', body: 'detail kontrak' });
+  const now = await serverNow(request);
+  await setWorkerHeartbeat({ secondsAgo: 180, embedding: 'ready', now });
+  await setEmbeddingFailed(note.entityId, { attempts: 3, secondsAgo: 7200, now });
+  await insertBlockedDelivery({ handlerId: 'kb.attachmentExtraction', errorCode: 'send_failed', attempts: 10, secondsAgo: 86_400, now });
+  await insertBackupRun({ secondsAgo: 7 * 3600, sizeBytes: 222_717_542, now });
+
+  for (const theme of ['light', 'dark'] as const) {
+    await applyTheme(page, theme);
+    await gotoSettled(page, '/settings/system');
+    await expect(page.getByRole('heading', { level: 1, name: 'Status sistem' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Job gagal' }).getByText('Kontrak maintenance PT Sinar Data')).toBeVisible();
+    await expectNoA11yViolations(page);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForLoadState('networkidle');
+  const overflow = await page.evaluate(() => {
+    const scroller = document.scrollingElement;
+    return scroller === null ? 0 : scroller.scrollWidth - window.innerWidth;
+  });
+  expect(overflow, `status page scrolls ${overflow}px sideways at 390px`).toBeLessThanOrEqual(0);
+  await expectNoA11yViolations(page);
+});

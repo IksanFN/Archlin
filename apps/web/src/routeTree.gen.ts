@@ -23,6 +23,7 @@ import { Route as LoginTotpRouteImport } from './routes/login.totp'
 import { Route as AppSSpaceSlugRouteImport } from './routes/_app/s/$spaceSlug'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 import { Route as AppSettingsSecurityRouteImport } from './routes/_app/settings/security'
+import { Route as AppSettingsSystemRouteImport } from './routes/_app/settings/system'
 import { Route as AppSettingsTrashRouteImport } from './routes/_app/settings/trash'
 import { Route as AppSSpaceSlugIndexRouteImport } from './routes/_app/s/$spaceSlug/index'
 import { Route as AppSettingsNoteTypesIndexRouteImport } from './routes/_app/settings/note-types/index'
@@ -98,6 +99,11 @@ const AppSettingsSecurityRoute = AppSettingsSecurityRouteImport.update({
   path: '/security',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsSystemRoute = AppSettingsSystemRouteImport.update({
+  id: '/system',
+  path: '/system',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsTrashRoute = AppSettingsTrashRouteImport.update({
   id: '/trash',
   path: '/trash',
@@ -139,6 +145,7 @@ export interface FileRoutesByFullPath {
   '/login/': typeof LoginIndexRoute
   '/s/$spaceSlug': typeof AppSSpaceSlugRouteWithChildren
   '/settings/security': typeof AppSettingsSecurityRoute
+  '/settings/system': typeof AppSettingsSystemRoute
   '/settings/trash': typeof AppSettingsTrashRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/settings/note-types/$noteTypeId': typeof AppSettingsNoteTypesNoteTypeIdRoute
@@ -156,6 +163,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/login': typeof LoginIndexRoute
   '/settings/security': typeof AppSettingsSecurityRoute
+  '/settings/system': typeof AppSettingsSystemRoute
   '/settings/trash': typeof AppSettingsTrashRoute
   '/settings': typeof AppSettingsIndexRoute
   '/settings/note-types/$noteTypeId': typeof AppSettingsNoteTypesNoteTypeIdRoute
@@ -178,6 +186,7 @@ export interface FileRoutesById {
   '/login/': typeof LoginIndexRoute
   '/_app/s/$spaceSlug': typeof AppSSpaceSlugRouteWithChildren
   '/_app/settings/security': typeof AppSettingsSecurityRoute
+  '/_app/settings/system': typeof AppSettingsSystemRoute
   '/_app/settings/trash': typeof AppSettingsTrashRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/settings/note-types/$noteTypeId': typeof AppSettingsNoteTypesNoteTypeIdRoute
@@ -200,6 +209,7 @@ export interface FileRouteTypes {
     | '/login/'
     | '/s/$spaceSlug'
     | '/settings/security'
+    | '/settings/system'
     | '/settings/trash'
     | '/settings/'
     | '/settings/note-types/$noteTypeId'
@@ -217,6 +227,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/settings/security'
+    | '/settings/system'
     | '/settings/trash'
     | '/settings'
     | '/settings/note-types/$noteTypeId'
@@ -238,6 +249,7 @@ export interface FileRouteTypes {
     | '/login/'
     | '/_app/s/$spaceSlug'
     | '/_app/settings/security'
+    | '/_app/settings/system'
     | '/_app/settings/trash'
     | '/_app/settings/'
     | '/_app/settings/note-types/$noteTypeId'
@@ -354,6 +366,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsSecurityRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/system': {
+      id: '/_app/settings/system'
+      path: '/system'
+      fullPath: '/settings/system'
+      preLoaderRoute: typeof AppSettingsSystemRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/trash': {
       id: '/_app/settings/trash'
       path: '/trash'
@@ -394,6 +413,7 @@ declare module '@tanstack/react-router' {
 
 interface AppSettingsRouteChildren {
   AppSettingsSecurityRoute: typeof AppSettingsSecurityRoute
+  AppSettingsSystemRoute: typeof AppSettingsSystemRoute
   AppSettingsTrashRoute: typeof AppSettingsTrashRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
   AppSettingsNoteTypesNoteTypeIdRoute: typeof AppSettingsNoteTypesNoteTypeIdRoute
@@ -402,6 +422,7 @@ interface AppSettingsRouteChildren {
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsSecurityRoute: AppSettingsSecurityRoute,
+  AppSettingsSystemRoute: AppSettingsSystemRoute,
   AppSettingsTrashRoute: AppSettingsTrashRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
   AppSettingsNoteTypesNoteTypeIdRoute: AppSettingsNoteTypesNoteTypeIdRoute,

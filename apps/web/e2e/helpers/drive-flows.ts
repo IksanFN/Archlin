@@ -3,6 +3,7 @@ import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { completeSetup, confirmIdentityIfAsked, signIn, signOut, reloadSettled } from './flows';
 import { driveKnowledgeFlows } from './drive-knowledge';
 import { driveSearchFlows } from './drive-search';
+import { driveStatusFlows } from './drive-status';
 import { serverNow, totpCode } from './totp';
 
 const NEW_PASSWORD = 'kata-sandi-baru-456-xyz';
@@ -18,6 +19,7 @@ export async function driveAuthedFlows(
   await completeSetup(page);
   await driveKnowledgeFlows(page);
   await driveSearchFlows(page);
+  await driveStatusFlows(page);
   await page.getByRole('link', { name: 'Pengaturan' }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'Profil & keamanan' })).toBeVisible();
 
