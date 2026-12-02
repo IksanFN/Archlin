@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { resetAccount } from './helpers/db';
+import { insertBlockedDelivery, resetAccount } from './helpers/db';
 import { completeSetup, gotoSettled, openAccountMenu } from './helpers/flows';
 import { createPage, createSpace, editorOf, menu } from './helpers/knowledge';
+import { createPageWithBody, embedPending, waitForModelReady } from './helpers/search';
 
 test.beforeEach(async () => {
   await resetAccount();
@@ -238,3 +239,199 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     }
   });
 }
+
+test('spotlight opens without animation', async ({ page }) => {
+  await completeSetup(page);
+  const navButton = page.getByRole('complementary', { name: 'Navigasi utama' }).getByRole('button', { name: /Cari/ });
+  // Wait for hydration so the window keydown listener for Ctrl+K is attached.
+  await expect(navButton).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  const triggers: readonly { label: string; open: () => Promise<void> }[] = [
+    { label: 'shortcut', open: () => page.keyboard.press('Control+k') },
+    { label: 'nav button', open: () => navButton.click() },
+  ];
+
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({ reducedMotion });
+    for (const trigger of triggers) {
+      await trigger.open();
+      const dialog = page.getByRole('dialog');
+      const scrim = page.locator('[data-slot="dialog-overlay"]');
+      await expect(dialog).toBeVisible();
+      await expect(scrim).toBeVisible();
+
+      for (const [name, locator] of [
+        ['dialog', dialog],
+        ['scrim', scrim],
+      ] as const) {
+        const label = `${reducedMotion} / ${trigger.label} / ${name}`;
+        expect(await computed(locator, 'animation-name'), label).toBe('none');
+        const transitions = (await computed(locator, 'transition-property')).split(',').map((item) => item.trim());
+        expect(transitions.some((item) => item === 'transform' || item === 'translate' || item === 'scale' || item === 'all'), label).toBe(
+          false,
+        );
+      }
+
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+    }
+  }
+});
+
+test('load more search rows enter with opacity and transform and stay still under reduced motion', async ({ page }) => {
+  test.setTimeout(300_000);
+  await completeSetup(page);
+  const { slug } = await createSpace(page, 'Kerja');
+  for (let n = 1; n <= 21; n += 1) {
+    await createPage(page, { space: slug, type: 'Quick Note', title: `Catatan gerak ${n}` });
+  }
+
+  const queryPath = '/search?q=' + encodeURIComponent('catatan gerak');
+  await gotoSettled(page, queryPath);
+  await expect(page.getByRole('article')).toHaveCount(20);
+  await page.getByRole('button', { name: 'Muat lebih banyak' }).click();
+  await expect(page.getByRole('article')).toHaveCount(21);
+
+  const appended = page.locator('ol > li').nth(20);
+  expect(
+    (await computed(appended, 'transition-property'))
+      .split(',')
+      .map((name) => name.trim())
+      .sort(),
+  ).toEqual(['opacity', 'transform']);
+  expect(await computed(appended, 'transition-duration')).toBe('0.2s, 0.2s');
+  expect(await computed(appended, 'transition-timing-function')).toBe('cubic-bezier(0.22, 1, 0.36, 1), cubic-bezier(0.22, 1, 0.36, 1)');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await gotoSettled(page, queryPath);
+  await expect(page.getByRole('article')).toHaveCount(20);
+
+  // Observe the appended row on the frame it arrives so a starting-style translate would still be visible.
+  await page.evaluate(() => {
+    const list = document.querySelector('ol');
+    if (list === null) throw new Error('the results list is not on screen');
+    (window as unknown as { __entered: Promise<{ transform: string; animatedTransform: boolean }> }).__entered = new Promise((resolve) => {
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (!(node instanceof HTMLLIElement)) continue;
+            observer.disconnect();
+            requestAnimationFrame(() => {
+              const animations = node.getAnimations();
+              const animatedTransform = animations.some((animation) =>
+                animation.effect instanceof KeyframeEffect
+                  ? animation.effect.getKeyframes().some((frame) => 'transform' in frame || 'translate' in frame)
+                  : false,
+              );
+              resolve({ transform: getComputedStyle(node).transform, animatedTransform });
+            });
+            return;
+          }
+        }
+      });
+      observer.observe(list, { childList: true });
+    });
+  });
+
+  await page.getByRole('button', { name: 'Muat lebih banyak' }).click();
+  await expect(page.getByRole('article')).toHaveCount(21);
+  const reduced = await page.evaluate(() => (window as unknown as { __entered: Promise<{ transform: string; animatedTransform: boolean }> }).__entered);
+  expect(reduced.transform).toBe('none');
+  expect(reduced.animatedTransform).toBe(false);
+});
+
+test('embedding coverage bar scales from the left and drops its transition under reduced motion', async ({ page }) => {
+  test.setTimeout(180_000);
+  await completeSetup(page);
+  await waitForModelReady(page);
+  const { slug } = await createSpace(page, 'Kerja');
+  await createPageWithBody(page, { space: slug, title: 'Cakupan indeks', body: 'isi catatan untuk uji bar cakupan' });
+
+  await gotoSettled(page, '/settings/system');
+  const fill = page.locator('[data-slot="coverage-fill"]');
+  // At 0% coverage scaleX(0) collapses the rendered width to 0px, so Playwright treats the fill as hidden until embedded.
+  await expect(page.getByRole('progressbar', { name: 'Cakupan pencarian makna' })).toBeVisible();
+  await expect(fill).toBeAttached();
+  expect(await computed(fill, 'transform-origin')).toMatch(/^0px\b/);
+  expect(await computed(fill, 'transform')).toBe('matrix(0, 0, 0, 1, 0, 0)');
+  expect((await computed(fill, 'transition-property')).split(',').map((name) => name.trim())).toContain('transform');
+  expect(await computed(fill, 'transition-duration')).toBe('0.2s');
+  expect(await computed(fill, 'transition-timing-function')).toBe('cubic-bezier(0.22, 1, 0.36, 1)');
+
+  await embedPending(page);
+  await page.getByRole('button', { name: 'Muat ulang' }).click();
+  await expect(page.getByRole('region', { name: 'Pencarian' }).getByText('100%', { exact: true })).toBeVisible();
+  await expect(fill).toBeVisible();
+  await expect.poll(() => computed(fill, 'transform')).toBe('matrix(1, 0, 0, 1, 0, 0)');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await computed(fill, 'transition-property')).toBe('none');
+});
+
+test('failed job rows enter a leaving state before disappearing and skip movement under reduced motion', async ({ page }) => {
+  await completeSetup(page);
+  await insertBlockedDelivery({ handlerId: 'kb.motionRetry', errorCode: 'send_failed', attempts: 10 });
+  await insertBlockedDelivery({ handlerId: 'kb.motionDismiss', errorCode: 'max_attempts', attempts: 10 });
+
+  await gotoSettled(page, '/settings/system');
+  const section = page.getByRole('region', { name: 'Job gagal' });
+  const retryRow = section.getByRole('listitem').filter({ hasText: 'kb.motionRetry' });
+  await expect(retryRow).toBeVisible();
+
+  await retryRow.evaluate((element) => {
+    (
+      window as unknown as {
+        __rowLeaving: Promise<{ value: string | null; property: string; duration: string; timing: string }>;
+      }
+    ).__rowLeaving = new Promise((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (element.getAttribute('data-leaving') !== 'true') return;
+        observer.disconnect();
+        const style = getComputedStyle(element);
+        resolve({
+          value: element.getAttribute('data-leaving'),
+          property: style.transitionProperty,
+          duration: style.transitionDuration,
+          timing: style.transitionTimingFunction,
+        });
+      });
+      observer.observe(element, { attributes: true, attributeFilter: ['data-leaving'] });
+    });
+  });
+
+  await retryRow.getByRole('button', { name: 'Coba lagi' }).click();
+  const observed = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __rowLeaving: Promise<{ value: string | null; property: string; duration: string; timing: string }>;
+        }
+      ).__rowLeaving,
+  );
+  expect(observed.value).toBe('true');
+  expect(
+    observed.property
+      .split(',')
+      .map((name) => name.trim())
+      .sort(),
+  ).toEqual(['opacity', 'transform']);
+  expect(observed.duration).toBe('0.15s, 0.15s');
+  expect(observed.timing).toBe('cubic-bezier(0.32, 0, 0.67, 0), cubic-bezier(0.32, 0, 0.67, 0)');
+  await expect(section.getByText('kb.motionRetry')).toHaveCount(0);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const dismissRow = section.getByRole('listitem').filter({ hasText: 'kb.motionDismiss' });
+  await expect(dismissRow).toBeVisible();
+  await dismissRow.evaluate((element) => {
+    const transforms: string[] = [];
+    (window as unknown as { __reducedRowTransforms: string[] }).__reducedRowTransforms = transforms;
+    new MutationObserver(() => {
+      if (element.isConnected) transforms.push(getComputedStyle(element).transform);
+    }).observe(element, { attributes: true, attributeFilter: ['data-leaving'] });
+  });
+
+  await dismissRow.getByRole('button', { name: 'Abaikan' }).click();
+  await expect(section.getByText('Tidak ada job gagal.')).toBeVisible();
+  const transforms = await page.evaluate(() => (window as unknown as { __reducedRowTransforms: string[] }).__reducedRowTransforms);
+  expect(transforms.every((value) => value === 'none')).toBe(true);
+});

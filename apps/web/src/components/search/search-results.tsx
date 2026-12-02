@@ -239,7 +239,7 @@ export function SearchResults({
         body={copy.noResultsBody}
         actions={
           filtersActive ? (
-            <Button variant="primary" onClick={onClearFilters}>
+            <Button variant="primary" className={COARSE} onClick={onClearFilters}>
               {copy.filters.clear}
             </Button>
           ) : undefined
@@ -273,7 +273,7 @@ export function SearchResults({
         </div>
       ) : view.canLoadMore ? (
         <div className="mt-4 flex justify-center">
-          <Button variant="secondary" loading={loadingMore} onClick={onLoadMore}>
+          <Button variant="secondary" className={COARSE} loading={loadingMore} onClick={onLoadMore}>
             {copy.loadMore}
           </Button>
         </div>

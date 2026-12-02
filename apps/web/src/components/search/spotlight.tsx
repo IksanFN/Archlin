@@ -37,6 +37,7 @@ import { ResultRow } from './result-row';
 const copy = messages.search;
 const SECTION_LABEL_CLASS = 'px-3 pt-3 pb-1.5 font-mono text-micro uppercase tracking-[0.04em] text-fg-secondary dark:text-fg-muted';
 const MUTED_ON_RAISED = 'text-fg-secondary dark:text-fg-muted';
+const COARSE = '[@media(pointer:coarse)]:h-11';
 
 type SpotlightOption =
   | { kind: 'hit'; id: string; hit: SearchHit; href: SearchHref; showSnippet: boolean }
@@ -392,7 +393,7 @@ function SpotlightBody({ scopes, seeAllShortcut, inputRef, navigatedRef, onClose
             <InlineStatus variant="danger" className="min-w-0 flex-1">
               {copy.failed}
             </InlineStatus>
-            <Button variant="outline" size="row" onClick={() => executeSearch(query, scope)}>
+            <Button variant="outline" size="row" className={COARSE} onClick={() => executeSearch(query, scope)}>
               {copy.retry}
             </Button>
           </div>
@@ -555,7 +556,7 @@ function SpotlightBody({ scopes, seeAllShortcut, inputRef, navigatedRef, onClose
 
         {!failed && response?.mode === 'empty' && historyOptions.length > 0 ? (
           <div className="mt-1 flex justify-end px-2">
-            <Button variant="ghost" size="row" loading={clearingHistory} onClick={() => void handleClearHistory()}>
+            <Button variant="ghost" size="row" className={COARSE} loading={clearingHistory} onClick={() => void handleClearHistory()}>
               {copy.clearHistory}
             </Button>
           </div>
@@ -589,7 +590,7 @@ export function Spotlight({ open, scopes, triggerRef, seeAllShortcut, onClose }:
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogContent
         aria-describedby={undefined}
-        overlayClassName="data-[state=open]:animate-none data-[state=closed]:animate-none"
+        overlayClassName="transition-none data-[state=open]:animate-none data-[state=closed]:animate-none"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           inputRef.current?.focus();
@@ -601,7 +602,7 @@ export function Spotlight({ open, scopes, triggerRef, seeAllShortcut, onClose }:
           triggerRef.current = null;
         }}
         className={cn(
-          'flex flex-col gap-0 overflow-hidden p-0',
+          'flex flex-col gap-0 overflow-hidden p-0 transition-none',
           'data-[state=open]:animate-none data-[state=closed]:animate-none',
           'inset-0 top-0 left-0 h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 rounded-none border-0',
           'sm:inset-auto sm:top-[12vh] sm:left-1/2 sm:h-auto sm:max-h-[min(76dvh,640px)] sm:w-[620px] sm:max-w-[calc(100vw-32px)] sm:-translate-x-1/2 sm:translate-y-0 sm:rounded-xl sm:border sm:border-line-subtle',
