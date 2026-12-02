@@ -38,6 +38,10 @@ final=/backups/archlin-$ts.tar.age
 tar -C "$work" -cf - manifest.json db.dump files.tar | age -r "$BACKUP_AGE_RECIPIENT" > "$final.partial"
 mv "$final.partial" "$final"
 
+# The backup already exists, so failing to record it for the status page must not report the run as failed.
+psql "$BACKUP_DATABASE_URL" -v ON_ERROR_STOP=1 -qc "insert into public.backup_runs (finished_at, size_bytes) values (now(), $(stat -c %s "$final"))" ||
+  echo "backup written but its run could not be recorded" >&2
+
 # Pruning only after a good backup exists, so a failing run never eats the older generations.
 find /backups -name 'archlin-*.tar.age' -mtime +"$BACKUP_RETENTION_DAYS" -delete
 rm -f /backups/*.partial

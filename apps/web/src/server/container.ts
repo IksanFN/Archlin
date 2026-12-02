@@ -20,6 +20,7 @@ import {
   createSearchService,
   createSecretBox,
   createSpaceService,
+  createSystemStatusService,
   createTagService,
   createTotp,
   createTreeService,
@@ -36,6 +37,7 @@ import type {
   SearchIndexer,
   SearchService,
   SpaceService,
+  SystemStatusService,
   TagService,
   TreeService,
 } from '@archlin/platform/server';
@@ -64,6 +66,7 @@ export interface WebContainer {
   embeddingSwitch: EmbeddingSwitch | null;
   searchIndexer: SearchIndexer;
   search: SearchService;
+  systemStatus: SystemStatusService;
   knowledge: KnowledgeApi;
   auth: AuthService;
   account: AccountService;
@@ -106,6 +109,7 @@ function buildContainer(): WebContainer {
   });
   const searchIndexer = createSearchIndexer({ registry, clock });
   const search = createSearchService({ uow, registry, provider: embedding, settings: searchSettings, clock, ids: systemIds, logger });
+  const systemStatus = createSystemStatusService({ uow, provider: embedding, indexer: searchIndexer, clock });
   const knowledge = createKnowledgeApi({ tree, tags, links, blobs, search: searchIndexer, publisher, clock, ids: systemIds });
 
   const authDeps: AuthDeps = {
@@ -140,6 +144,7 @@ function buildContainer(): WebContainer {
     embeddingSwitch,
     searchIndexer,
     search,
+    systemStatus,
     knowledge,
     auth: createAuthService(authDeps),
     account: createAccountService(authDeps),

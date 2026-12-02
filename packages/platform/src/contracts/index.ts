@@ -103,3 +103,11 @@ export type { InboundLink, LinkKind, LinkRef, LinkTarget, OutboundLink } from '.
 export { blobKey, STAGING_PREFIX } from './files';
 export type { ExtractionErrorCode, ExtractResult, TextExtractor } from './files';
 export type { EmbeddingStatus } from './embedding';
+export {
+  deliveryRefInputSchema,
+  embeddingRefInputSchema,
+  FAILURES_SHOWN,
+  HANDLER_ID_PATTERN,
+  WORKER_STALE_MS,
+} from './status';
+export type { DeliveryRefInput, EmbeddingRefInput, FailureItem, SystemStatus, WorkerState } from './status';

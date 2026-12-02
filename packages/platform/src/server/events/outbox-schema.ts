@@ -1,6 +1,6 @@
 import type { ColumnType, Generated } from 'kysely';
 
-export type DeliveryStatus = 'ready' | 'enqueued' | 'completed' | 'blocked';
+export type DeliveryStatus = 'ready' | 'enqueued' | 'completed' | 'blocked' | 'dismissed';
 
 // Kysely table types for the outbox tables (migration 202611111210_outbox). Timestamps are read as Date and written
 // as ISO strings, which is how the application Clock hands them over.

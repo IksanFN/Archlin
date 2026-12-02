@@ -4,8 +4,9 @@ import { issueOwnerScope } from '@archlin/kernel/trusted';
 import { sql } from 'kysely';
 import { deliveryPointerSchema } from './job-queue';
 import type { DeliveryPointer } from './job-queue';
+import type { DeliveryStatus } from './outbox-schema';
 
-export type DeliveryResult = 'completed' | 'already_completed' | 'not_found' | 'blocked' | 'invalid_pointer';
+export type DeliveryResult = 'completed' | 'already_completed' | 'not_found' | 'blocked' | 'dismissed' | 'invalid_pointer';
 
 export interface DeliveryConsumerDeps {
   uow: OwnerUnitOfWork;
@@ -19,7 +20,7 @@ export interface DeliveryConsumer {
 }
 
 interface DeliveryRow {
-  status: 'ready' | 'enqueued' | 'completed' | 'blocked';
+  status: DeliveryStatus;
   type: string;
   schema_version: number;
   aggregate_id: string;
@@ -63,7 +64,7 @@ export function createDeliveryConsumer({ uow, registry, clock, logger }: Deliver
         const row = rows[0];
         if (row === undefined) return 'not_found';
         if (row.status === 'completed') return 'already_completed';
-        if (row.status === 'blocked') return 'blocked';
+        if (row.status === 'blocked' || row.status === 'dismissed') return row.status;
 
         const handler = registry.handler(pointer.handlerId);
         if (handler === undefined) {

@@ -80,6 +80,7 @@ async function main(): Promise<void> {
     tree,
     files,
     listOwnerIds: () => gateway.listOwnerIds(),
+    heartbeat: () => ({ embedding: embedding.status(), modelKey: embedding.modelKey }),
     tasks: [
       createBlobMaintenanceTask({ uow, blobs, logger }),
       createSearchEmbeddingTask({ uow, registry, indexer, provider: embedding, clock: systemClock, logger }),

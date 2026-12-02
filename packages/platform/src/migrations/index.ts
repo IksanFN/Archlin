@@ -6,6 +6,7 @@ import { entitiesMigration } from './202611121000_entities';
 import { linksMigration } from './202611161000_links';
 import { blobsMigration } from './202611161010_blobs';
 import { searchMigration } from './202611171200_search';
+import { systemStatusMigration } from './202611171210_system_status';
 
 // Local names follow `<12-digit timestamp>_<name>`.
 export const platformMigrations: NamespacedMigrations = {
@@ -17,5 +18,6 @@ export const platformMigrations: NamespacedMigrations = {
     '202611161000_links': linksMigration,
     '202611161010_blobs': blobsMigration,
     '202611171200_search': searchMigration,
+    '202611171210_system_status': systemStatusMigration,
   },
 };
