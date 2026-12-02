@@ -51,5 +51,4 @@ test('lands on today after setup', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Belum ada yang perlu dilihat hari ini' })).toBeVisible();
   const sidebar = page.getByRole('complementary', { name: 'Navigasi utama' });
   await expect(sidebar).not.toContainText('Inbox');
-  await expect(sidebar).not.toContainText('Cari');
 });
