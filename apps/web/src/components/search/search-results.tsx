@@ -71,8 +71,9 @@ function HitRow({
   return (
     <li
       className={cn(
-        'group relative rounded-lg px-6 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus',
-        raised ? 'mb-2 bg-surface py-6' : 'border-b border-line-subtle py-5',
+        'group relative px-6 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus',
+        // A radius on the hairline rows would curl the ends of their bottom border.
+        raised ? 'mb-2 rounded-lg bg-surface py-6' : 'border-b border-line-subtle py-5',
         enters && 'enter-item',
       )}
     >

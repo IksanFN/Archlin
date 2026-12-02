@@ -21,6 +21,13 @@ describe('searchPageParamsSchema', () => {
       .toEqual({ q: '', scope: 'all' });
   });
 
+  it('returns every field, so a value it drops cannot come back from the raw url search', () => {
+    const parsed = searchPageParamsSchema.parse({ space: 'nope', tags: 'x' });
+    expect(Object.keys(parsed).sort()).toEqual(['from', 'q', 'scope', 'space', 'tags', 'to', 'type']);
+    expect(parsed.space).toBeUndefined();
+    expect(parsed.tags).toBeUndefined();
+  });
+
   it('fills defaults when params are empty and drops over-limit values', () => {
     expect(searchPageParamsSchema.parse({})).toEqual({ q: '', scope: 'all' });
     expect(

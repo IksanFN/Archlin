@@ -8,11 +8,11 @@ export const SEARCH_PAGE_DEBOUNCE_MS = 250;
 export interface SearchPageParams {
   q: string;
   scope: string;
-  space?: string;
-  type?: string;
-  tags?: string[];
-  from?: string;
-  to?: string;
+  space?: string | undefined;
+  type?: string | undefined;
+  tags?: string[] | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
 }
 
 const rawSearchPageParamsSchema = z.object({
@@ -25,17 +25,18 @@ const rawSearchPageParamsSchema = z.object({
   to: z.iso.date().optional().catch(undefined),
 });
 
-// Strip undefined optional keys so URL params stay minimal and match exactOptionalPropertyTypes.
+// Every key is returned, undefined included: the router spreads the raw URL search under this result, so a key left
+// out would bring the broken URL value back. Undefined values are not written to the URL.
 export const searchPageParamsSchema: z.ZodType<SearchPageParams> = rawSearchPageParamsSchema.transform(
-  (parsed): SearchPageParams => {
-    const params: SearchPageParams = { q: parsed.q, scope: parsed.scope };
-    if (parsed.space !== undefined) params.space = parsed.space;
-    if (parsed.type !== undefined) params.type = parsed.type;
-    if (parsed.tags !== undefined) params.tags = parsed.tags;
-    if (parsed.from !== undefined) params.from = parsed.from;
-    if (parsed.to !== undefined) params.to = parsed.to;
-    return params;
-  },
+  (parsed): SearchPageParams => ({
+    q: parsed.q,
+    scope: parsed.scope,
+    space: parsed.space,
+    type: parsed.type,
+    tags: parsed.tags,
+    from: parsed.from,
+    to: parsed.to,
+  }),
 );
 
 export function toSearchInput(params: SearchPageParams, offset: number): SearchInput {

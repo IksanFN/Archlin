@@ -123,10 +123,14 @@ test('load more appends the next page', async ({ page }) => {
   await expect(more).toHaveCount(0);
 });
 
-test('no results and failure states', async ({ page }) => {
+test('broken url params, no results and failure states', async ({ page }) => {
   await completeSetup(page);
   const { slug } = await createSpace(page, 'Kerja');
   await createPageWithBody(page, { space: slug, title: 'Catatan jaringan', body: 'konfigurasi proxy' });
+
+  await gotoSettled(page, '/search?q=jaringan&space=nope&tags=x&from=2026-13-01');
+  await expect(articles(page)).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Hapus filter' })).toHaveCount(0);
 
   await gotoSettled(page, '/search?q=xqzvplorbt');
   await expect(page.getByRole('heading', { name: 'Tidak ada yang cocok dengan “xqzvplorbt”.' })).toBeVisible();
