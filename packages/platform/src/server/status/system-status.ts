@@ -196,9 +196,11 @@ export function createSystemStatusService(deps: {
 
     async retryEmbedding(tx, input) {
       const { rows } = await sql`
-        update public.search_documents set ${dueEmbedding(clock.now())}
-        where entity_id = ${input.entityId}::uuid and embed_error is not null
-        returning entity_id`.execute(sqlFor(tx));
+        update public.search_documents d set ${dueEmbedding(clock.now())}
+        from public.entities e
+        where e.owner_id = d.owner_id and e.id = d.entity_id and e.deleted_at is null
+          and d.entity_id = ${input.entityId}::uuid and d.embed_error is not null
+        returning d.entity_id`.execute(sqlFor(tx));
       if (rows.length === 0) throw failureNotFound();
     },
 
@@ -218,8 +220,14 @@ export function createSystemStatusService(deps: {
       return { deliveries: deliveries.length, embeddings: embeddings.length };
     },
 
+    // Trashed documents are queued too so a restore comes back current, but the count matches the live total shown.
     async reindexAll(tx) {
-      return { documents: await indexer.requestReindexAll(tx) };
+      await indexer.requestReindexAll(tx);
+      const { rows } = await sql<{ documents: number }>`
+        select count(*)::int as documents from public.search_documents d
+        join public.entities e on e.owner_id = d.owner_id and e.id = d.entity_id
+        where e.deleted_at is null`.execute(sqlFor(tx));
+      return { documents: rows[0]?.documents ?? 0 };
     },
   };
 }

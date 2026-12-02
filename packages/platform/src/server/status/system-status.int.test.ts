@@ -84,15 +84,21 @@ describe('system status service', () => {
 
   const markBlocked = (eventId: string, handlerId: string) =>
     asMigrator(
-      `update public.outbox_deliveries set status = 'blocked', attempts = 10, last_error_code = 'max_attempts'
+      `update public.outbox_deliveries set status = 'blocked', attempts = 10, last_error_code = 'max_attempts', enqueued_at = $3
        where event_id = $1 and handler_id = $2`,
-      [eventId, handlerId],
+      [eventId, handlerId, clock.now()],
     );
 
   const delivery = async (eventId: string, handlerId: string) =>
     (
-      await asMigrator<{ status: string; attempts: number; next_attempt_at: Date; last_error_code: string | null }>(
-        `select status, attempts, next_attempt_at, last_error_code from public.outbox_deliveries
+      await asMigrator<{
+        status: string;
+        attempts: number;
+        next_attempt_at: Date;
+        enqueued_at: Date | null;
+        last_error_code: string | null;
+      }>(
+        `select status, attempts, next_attempt_at, enqueued_at, last_error_code from public.outbox_deliveries
          where event_id = $1 and handler_id = $2`,
         [eventId, handlerId],
       )
@@ -252,8 +258,20 @@ describe('system status service', () => {
       status: 'ready',
       attempts: 0,
       next_attempt_at: clock.now(),
+      enqueued_at: null,
       last_error_code: null,
     });
+  });
+
+  it('does not retry the embedding of a trashed entity', async () => {
+    const itemId = await createItem('Dibuang');
+    await failEmbedding(itemId);
+    await write((tx) => tree.trash(tx, itemId));
+
+    await expect(write((tx) => service.retryEmbedding(tx, { entityId: itemId }))).rejects.toMatchObject({
+      code: 'failure_not_found',
+    });
+    expect(await embedState(itemId)).toMatchObject({ embed_error: 'provider_failed' });
   });
 
   it('retries every listed failure at once and leaves dismissed and trashed ones alone', async () => {
@@ -339,14 +357,15 @@ describe('system status service', () => {
     await expect(sql`update public.worker_status set seen_at = now()`.execute(backupDb)).rejects.toThrow(/permission denied/);
   });
 
-  it('reindexAll queues every live document', async () => {
+  it('reindexAll queues every live document and counts only those', async () => {
     const first = await createItem('Satu');
     const second = await createItem('Dua');
-    await markEmbedded(first);
-    await markEmbedded(second);
+    const trashed = await createItem('Dibuang');
+    for (const id of [first, second, trashed]) await markEmbedded(id);
+    await write((tx) => tree.trash(tx, trashed));
     expect((await status()).search.pending).toBe(0);
 
     expect(await write((tx) => service.reindexAll(tx))).toEqual({ documents: 2 });
-    expect((await status()).search).toMatchObject({ pending: 2, embedded: 0 });
+    expect((await status()).search).toMatchObject({ documents: 2, pending: 2, embedded: 0 });
   });
 });
