@@ -98,7 +98,10 @@ export function FailuresSection({ failures, now, onChanged, onUnauthorized, onBu
       });
       await onChanged();
     } catch (error) {
-      if (!reportError(error)) await onChanged();
+      if (reportError(error)) return;
+      // The reload may drop this row (another tab handled it), so focus must not stay on its button.
+      pendingFocusRef.current = { kind: 'row', key };
+      await onChanged();
     } finally {
       setBusyAction(null);
       onBusyChange(false);
@@ -113,7 +116,9 @@ export function FailuresSection({ failures, now, onChanged, onUnauthorized, onBu
       pendingFocusRef.current = { kind: 'heading' };
       await onChanged();
     } catch (error) {
-      if (!reportError(error)) await onChanged();
+      if (reportError(error)) return;
+      pendingFocusRef.current = { kind: 'heading' };
+      await onChanged();
     } finally {
       setRetryingAll(false);
       onBusyChange(false);
