@@ -1,9 +1,10 @@
-import { NavItem } from '@archlin/ui/shell/nav-item';
+import { NavAction, NavItem } from '@archlin/ui/shell/nav-item';
 import { ShellContext, Sidebar, SidebarHeader } from '@archlin/ui/shell/sidebar';
-import { GearSixIcon, SunHorizonIcon } from '@phosphor-icons/react/ssr';
+import { GearSixIcon, MagnifyingGlassIcon, SunHorizonIcon } from '@phosphor-icons/react/ssr';
 import { useLocation } from '@tanstack/react-router';
 import { use, useCallback, useEffect } from 'react';
 import { FavoritesSection } from '~/components/favorites-section';
+import { useSpotlight, useSpotlightShortcutLabel } from '~/components/search/spotlight-provider';
 import { SpaceTree } from '~/components/space-tree/space-tree';
 import { messages } from '~/i18n/id';
 import { subscribeTreeMutation } from '~/lib/tree-sync';
@@ -14,6 +15,8 @@ import { AccountMenu } from './account-menu';
 export function AppSidebar({ displayName }: { displayName: string }) {
   const { pathname } = useLocation();
   const { variant } = use(ShellContext);
+  const { open: openSpotlight, isOpen: spotlightOpen } = useSpotlight();
+  const shortcutLabel = useSpotlightShortcutLabel();
   const loadFavorites = useCallback(() => favoritesFn({ data: {} }), []);
   const favorites = useAsyncData(loadFavorites);
 
@@ -22,8 +25,15 @@ export function AppSidebar({ displayName }: { displayName: string }) {
   return (
     <Sidebar>
       <SidebarHeader name={messages.appName} hideLabel={messages.nav.hideSidebar} showLabel={messages.nav.showSidebar} />
-      <nav aria-label={messages.nav.label} className="flex min-h-0 flex-1 flex-col gap-1">
+      <nav aria-label={messages.nav.label} className="flex flex-1 flex-col gap-1">
         <NavItem to="/" icon={SunHorizonIcon} label={messages.nav.today} selected={pathname === '/'} />
+        <NavAction
+          icon={MagnifyingGlassIcon}
+          label={messages.search.navLabel}
+          meta={shortcutLabel}
+          selected={spotlightOpen}
+          onSelect={openSpotlight}
+        />
         {variant === 'rail' ? null : (
           <>
             {favorites.state.status === 'ready' ? <FavoritesSection items={favorites.state.data} /> : null}

@@ -17,10 +17,11 @@ export interface AppShellLabels {
   openNavigation: string;
 }
 
-interface AppShellProps {
+export interface AppShellProps {
   sidebar: ReactNode;
   title: string;
   labels: AppShellLabels;
+  mobileActions?: ReactNode;
   children: ReactNode;
 }
 
@@ -60,13 +61,13 @@ function subscribeCollapsed(onChange: () => void): () => void {
   };
 }
 
-function AppShell({ sidebar, title, labels, children }: AppShellProps) {
+function AppShell({ sidebar, title, labels, mobileActions, children }: AppShellProps) {
   const collapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // A tapped link inside the drawer navigates; the drawer should not stay open over the new page.
+  // A tapped link or nav action inside the drawer moves away; the drawer should not stay open underneath.
   const closeDrawerOnNavigate = (event: MouseEvent<HTMLDivElement>): void => {
-    if (event.target instanceof Element && event.target.closest('a[href]') !== null) setDrawerOpen(false);
+    if (event.target instanceof Element && event.target.closest('a[href], [data-nav-action]') !== null) setDrawerOpen(false);
   };
 
   return (
@@ -90,7 +91,8 @@ function AppShell({ sidebar, title, labels, children }: AppShellProps) {
           <Button variant="icon" size="icon-sm" aria-label={labels.openNavigation} className="bg-transparent hover:bg-overlay" onClick={() => setDrawerOpen(true)}>
             <ListIcon aria-hidden="true" size={20} />
           </Button>
-          <span className="truncate text-ui font-medium text-fg">{title}</span>
+          <span className="min-w-0 flex-1 truncate text-ui font-medium text-fg">{title}</span>
+          {mobileActions === undefined ? null : <div className="flex shrink-0 items-center gap-1">{mobileActions}</div>}
         </header>
 
         <main id={MAIN_ID} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">

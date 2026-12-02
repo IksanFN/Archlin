@@ -74,7 +74,8 @@ function SidebarHeader({ name, hideLabel, showLabel }: { name: string; hideLabel
 
 function Sidebar({ children }: { children: ReactNode }) {
   const { variant } = use(ShellContext);
-  return <div className={cn('flex h-full flex-col gap-1', variant === 'rail' ? 'p-3' : 'p-5')}>{children}</div>;
+  // min-h-full lets the sidebar grow inside the scrolling aside instead of overflowing tree items over the footer.
+  return <div className={cn('flex min-h-full flex-col gap-1', variant === 'rail' ? 'p-3' : 'p-5')}>{children}</div>;
 }
 
 export { Logo, Sidebar, SidebarHeader };

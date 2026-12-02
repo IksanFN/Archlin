@@ -15,12 +15,20 @@ function DialogClose(props: ComponentProps<typeof DialogPrimitive.Close>) {
 }
 
 // Exits run about a quarter faster than entrances (DESIGN 4.11).
-function DialogContent({ className, children, ...props }: ComponentProps<typeof DialogPrimitive.Content>) {
+function DialogContent({
+  className,
+  overlayClassName,
+  children,
+  ...props
+}: ComponentProps<typeof DialogPrimitive.Content> & { overlayClassName?: string }) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay
         data-slot="dialog-overlay"
-        className="fixed inset-0 z-50 bg-scrim data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-[240ms] data-[state=closed]:ease-in data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-[320ms] data-[state=open]:ease-out"
+        className={cn(
+          'fixed inset-0 z-50 bg-scrim data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-[240ms] data-[state=closed]:ease-in data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-[320ms] data-[state=open]:ease-out',
+          overlayClassName,
+        )}
       />
       <DialogPrimitive.Content
         data-slot="dialog-content"

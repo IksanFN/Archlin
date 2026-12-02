@@ -14,12 +14,12 @@ describe('matchCommands', () => {
   });
 
   it('matches the start of any word in the label', () => {
-    expect(ids('buka')).toEqual(['open-trash', 'open-system-status']);
-    expect(ids('stat')).toEqual(['open-system-status']);
+    expect(ids('buka')).toEqual(['open-trash']);
+    expect(ids('tra')).toEqual(['open-trash']);
   });
 
   it('ignores case and surrounding spaces', () => {
-    expect(ids('  WORK ')).toEqual(['open-system-status']);
+    expect(ids('  SAMP ')).toEqual(['open-trash']);
   });
 
   it('does not match the middle of a word', () => {
