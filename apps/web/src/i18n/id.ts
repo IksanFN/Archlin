@@ -1,4 +1,6 @@
 // Every user-facing string lives here (spec N10). Sentence case, no em dashes.
+const ID_COUNT = new Intl.NumberFormat('id-ID');
+
 const attachmentMessages = {
   title: 'Lampiran',
   upload: 'Unggah file',
@@ -734,6 +736,8 @@ export const messages = {
     search: {
       modelLabel: 'Model di server web',
       coverageLabel: 'Cakupan pencarian makna',
+      coverageUnknown: '-',
+      coverageNoDocuments: 'Belum ada dokumen',
       documents: 'Dokumen',
       pending: 'Menunggu embedding',
       failed: 'Gagal',
@@ -742,7 +746,7 @@ export const messages = {
       reindexTitle: 'Re-index semua catatan?',
       reindexBody: 'Semua catatan diindeks ulang di latar belakang. Pencarian tetap bisa dipakai selama proses berjalan.',
       reindexConfirm: 'Re-index',
-      reindexQueued: (count: number) => `${count} catatan dijadwalkan ulang`,
+      reindexQueued: (count: number) => `${ID_COUNT.format(count)} catatan dijadwalkan ulang`,
     },
     outbox: {
       pending: 'Belum dikirim',
@@ -755,7 +759,7 @@ export const messages = {
       retry: 'Coba lagi',
       dismiss: 'Abaikan',
       retryAll: 'Coba lagi semua',
-      attempts: (count: number) => `${count} percobaan`,
+      attempts: (count: number) => `${ID_COUNT.format(count)} percobaan`,
       unknownError: 'Job gagal dijalankan',
     },
     errors: {

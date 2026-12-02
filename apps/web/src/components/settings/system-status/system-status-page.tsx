@@ -11,7 +11,6 @@ import { messageForError } from '~/lib/client-errors';
 import { systemStatusFn } from '~/server/functions/status';
 import { FailuresSection } from './failures-section';
 import { OutboxSection } from './outbox-section';
-import { ReindexDialog } from './reindex-dialog';
 import { SearchSection } from './search-section';
 import { BackupSection, StorageSection } from './storage-section';
 import { WorkerSection } from './worker-section';
@@ -52,7 +51,7 @@ export function SystemStatusPage() {
   const navigate = useNavigate();
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
-  const [reindexOpen, setReindexOpen] = useState(false);
+  const [busyCount, setBusyCount] = useState(0);
   const seqRef = useRef(0);
   const hasDataRef = useRef(false);
 
@@ -60,24 +59,33 @@ export function SystemStatusPage() {
     void navigate({ to: '/login' });
   }, [navigate]);
 
-  const applyResult = useCallback((seq: number, data: SystemStatus) => {
-    if (seq !== seqRef.current) return;
-    hasDataRef.current = true;
-    setState({ status: 'ready', data });
+  const handleBusyChange = useCallback((busy: boolean) => {
+    setBusyCount((count) => Math.max(0, count + (busy ? 1 : -1)));
   }, []);
 
-  const applyError = useCallback(
-    (seq: number, error: unknown) => {
-      if (seq !== seqRef.current) return;
-      const presentation = messageForError(error);
-      if (presentation.kind === 'redirect_login') {
-        onUnauthorized();
-        return;
-      }
-      if (hasDataRef.current) {
-        if (presentation.kind === 'toast') toast.error(presentation.text);
-      } else {
-        setState({ status: 'error' });
+  const load = useCallback(
+    async (seq: number): Promise<void> => {
+      try {
+        const data = await systemStatusFn({ data: {} });
+        if (seq !== seqRef.current) return;
+        hasDataRef.current = true;
+        setState({ status: 'ready', data });
+      } catch (error) {
+        if (seq !== seqRef.current) return;
+        const presentation = messageForError(error);
+        if (presentation.kind === 'redirect_login') {
+          onUnauthorized();
+          return;
+        }
+        if (hasDataRef.current) {
+          toast.error(
+            presentation.kind === 'toast'
+              ? presentation.text
+              : (Object.values(presentation.fields)[0] ?? messages.errors.invalidField),
+          );
+        } else {
+          setState({ status: 'error' });
+        }
       }
     },
     [onUnauthorized],
@@ -90,26 +98,21 @@ export function SystemStatusPage() {
       else if (!hasDataRef.current) setState({ status: 'loading' });
 
       try {
-        applyResult(seq, await systemStatusFn({ data: {} }));
-      } catch (error) {
-        applyError(seq, error);
+        await load(seq);
       } finally {
         if (seq === seqRef.current && mode === 'refresh') setRefreshing(false);
       }
     },
-    [applyError, applyResult],
+    [load],
   );
 
   useEffect(() => {
     const seq = ++seqRef.current;
-    systemStatusFn({ data: {} }).then(
-      (data) => applyResult(seq, data),
-      (error: unknown) => applyError(seq, error),
-    );
+    void load(seq);
     return () => {
       seqRef.current += 1;
     };
-  }, [applyError, applyResult]);
+  }, [load]);
 
   const now = state.status === 'ready' ? new Date(state.data.checkedAt) : null;
 
@@ -121,6 +124,7 @@ export function SystemStatusPage() {
           <Button
             variant="ghost"
             loading={refreshing}
+            disabled={busyCount > 0}
             className="[@media(pointer:coarse)]:min-h-11"
             onClick={() => void fetchStatus('refresh')}
           >
@@ -146,13 +150,19 @@ export function SystemStatusPage() {
         {state.status === 'ready' && now !== null ? (
           <>
             <WorkerSection worker={state.data.worker} now={now} />
-            <SearchSection search={state.data.search} onOpenReindex={() => setReindexOpen(true)} />
+            <SearchSection
+              search={state.data.search}
+              onReindexQueued={() => fetchStatus('refresh')}
+              onUnauthorized={onUnauthorized}
+              onBusyChange={handleBusyChange}
+            />
             <OutboxSection outbox={state.data.outbox} now={now} />
             <FailuresSection
               failures={state.data.failures}
               now={now}
               onChanged={() => fetchStatus('refresh')}
               onUnauthorized={onUnauthorized}
+              onBusyChange={handleBusyChange}
             />
             <StorageSection storage={state.data.storage} />
             <BackupSection backup={state.data.backup} now={now} />
@@ -161,13 +171,6 @@ export function SystemStatusPage() {
               <LockSimpleIcon aria-hidden="true" size={14} className="mt-0.5 shrink-0" />
               <span>{copy.privacyFooter}</span>
             </p>
-
-            <ReindexDialog
-              open={reindexOpen}
-              onOpenChange={setReindexOpen}
-              onQueued={() => fetchStatus('refresh')}
-              onUnauthorized={onUnauthorized}
-            />
           </>
         ) : null}
       </div>

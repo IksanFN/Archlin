@@ -12,6 +12,7 @@ import {
   ClockCounterClockwiseIcon,
   CloudSlashIcon,
   MagnifyingGlassIcon,
+  PulseIcon,
   TrashIcon,
   XIcon,
 } from '@phosphor-icons/react/ssr';
@@ -497,6 +498,7 @@ function SpotlightBody({ scopes, seeAllShortcut, inputRef, navigatedRef, onClose
               {commandOptions.map((option) => {
                 const index = optionCursor++;
                 const selected = index === boundedActiveIndex;
+                const CommandIcon = option.command.id === 'open-system-status' ? PulseIcon : TrashIcon;
                 return (
                   <div
                     key={option.id}
@@ -511,7 +513,7 @@ function SpotlightBody({ scopes, seeAllShortcut, inputRef, navigatedRef, onClose
                     onMouseEnter={() => setActiveIndex(index)}
                     onClick={() => void activateOption(option)}
                   >
-                    <TrashIcon
+                    <CommandIcon
                       aria-hidden="true"
                       size={16}
                       className={cn('shrink-0', selected ? 'text-fg' : 'text-fg-muted group-hover/row:text-fg')}

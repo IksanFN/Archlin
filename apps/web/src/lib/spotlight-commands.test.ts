@@ -6,6 +6,8 @@ const ids = (query: string) => matchCommands(query, COMMANDS).map((c) => c.id);
 describe('matchCommands', () => {
   it('matches commands by keyword prefix and ignores an empty query', () => {
     expect(ids('sam')).toEqual(['open-trash']);
+    expect(ids('work')).toEqual(['open-system-status']);
+    expect(ids('backup')).toEqual(['open-system-status']);
     expect(matchCommands('', COMMANDS)).toEqual([]);
   });
 
@@ -14,16 +16,20 @@ describe('matchCommands', () => {
   });
 
   it('matches the start of any word in the label', () => {
-    expect(ids('buka')).toEqual(['open-trash']);
+    expect(ids('buka')).toEqual(['open-trash', 'open-system-status']);
     expect(ids('tra')).toEqual(['open-trash']);
+    expect(ids('stat')).toEqual(['open-system-status']);
+    expect(ids('sis')).toEqual(['open-system-status']);
   });
 
   it('ignores case and surrounding spaces', () => {
     expect(ids('  SAMP ')).toEqual(['open-trash']);
+    expect(ids('  SISTEM ')).toEqual(['open-system-status']);
   });
 
   it('does not match the middle of a word', () => {
     expect(ids('rash')).toEqual([]);
+    expect(ids('tatus')).toEqual([]);
   });
 
   it('returns nothing when no command matches', () => {

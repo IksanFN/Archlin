@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { Request } from '@playwright/test';
 import { applyTheme, expectNoA11yViolations } from './helpers/a11y';
 import { insertBackupRun, insertBlockedDelivery, resetAccount, setEmbeddingFailed, setWorkerHeartbeat } from './helpers/db';
 import { completeSetup, gotoSettled } from './helpers/flows';
@@ -16,6 +17,14 @@ test('shows a worker that was never seen, then a running one', async ({ page, re
   await expect(page.getByRole('heading', { level: 1, name: 'Status sistem' })).toBeVisible();
   await expect(page.getByText('Belum pernah terlihat. Jalankan worker.')).toBeVisible();
   await expect(page.getByText('Model pencarian makna')).toHaveCount(0);
+
+  // Fresh install has zero documents: coverage is unknown, not 0%.
+  const searchSection = page.getByRole('region', { name: 'Pencarian' });
+  const coverageBar = searchSection.getByRole('progressbar', { name: 'Cakupan pencarian makna' });
+  await expect(coverageBar).not.toHaveAttribute('aria-valuenow');
+  await expect(coverageBar).toHaveAttribute('aria-valuetext', 'Belum ada dokumen');
+  await expect(searchSection.getByText('-', { exact: true })).toBeVisible();
+  await expect(searchSection.getByText('0%', { exact: true })).toHaveCount(0);
 
   const now = await serverNow(request);
   await setWorkerHeartbeat({ secondsAgo: 5, embedding: 'ready', now });
@@ -40,14 +49,19 @@ test('a failed job can be retried and another dismissed', async ({ page, request
   await expect(section.getByText('kb.deliveryAlpha')).toBeVisible();
   await expect(section.getByText('kb.deliveryBeta')).toBeVisible();
 
+  // `max_attempts` states the count once instead of repeating "10 percobaan".
+  const betaRow = section.getByRole('listitem').filter({ hasText: 'kb.deliveryBeta' });
+  await expect(betaRow.getByText('Gagal setelah 10 percobaan · 2 jam lalu')).toBeVisible();
+
   const alphaRow = section.getByRole('listitem').filter({ hasText: 'kb.deliveryAlpha' });
   await alphaRow.getByRole('button', { name: 'Coba lagi' }).click();
   await expect(section.getByText('kb.deliveryAlpha')).toHaveCount(0);
   await expect(section.getByRole('button', { name: 'Coba lagi semua' })).toHaveCount(0);
+  await expect(betaRow.getByRole('button', { name: 'Coba lagi' })).toBeFocused();
 
-  const betaRow = section.getByRole('listitem').filter({ hasText: 'kb.deliveryBeta' });
   await betaRow.getByRole('button', { name: 'Abaikan' }).click();
   await expect(section.getByText('Tidak ada job gagal.')).toBeVisible();
+  await expect(section.getByRole('heading', { level: 2 })).toBeFocused();
 });
 
 test('reindex all asks first and then queues the notes', async ({ page }) => {
@@ -58,20 +72,39 @@ test('reindex all asks first and then queues the notes', async ({ page }) => {
 
   await gotoSettled(page, '/settings/system');
   const searchSection = page.getByRole('region', { name: 'Pencarian' });
+  const reindexButton = searchSection.getByRole('button', { name: 'Re-index semua' });
   await expect(searchSection.getByText('Dokumen')).toBeVisible();
 
-  await searchSection.getByRole('button', { name: 'Re-index semua' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Re-index semua catatan?' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Batal' }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByText('2 catatan dijadwalkan ulang')).toHaveCount(0);
+  const serverFnCalls: string[] = [];
+  const onRequest = (req: Request) => {
+    if (req.url().includes('/_serverFn/')) serverFnCalls.push(req.url());
+  };
+  page.on('request', onRequest);
+  try {
+    await reindexButton.click();
+    const dialog = page.getByRole('dialog', { name: 'Re-index semua catatan?' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Batal' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(reindexButton).toBeFocused();
+    expect(serverFnCalls).toEqual([]);
 
-  await searchSection.getByRole('button', { name: 'Re-index semua' }).click();
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Re-index' }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByText('2 catatan dijadwalkan ulang')).toBeVisible();
+    await reindexButton.click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(reindexButton).toBeFocused();
+    expect(serverFnCalls).toEqual([]);
+
+    await reindexButton.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Re-index' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText('2 catatan dijadwalkan ulang')).toBeVisible();
+    expect(serverFnCalls.length).toBeGreaterThanOrEqual(1);
+  } finally {
+    page.off('request', onRequest);
+  }
 });
 
 test('the status page has no axe violations and works at 390 wide', async ({ page, request }) => {
@@ -93,7 +126,7 @@ test('the status page has no axe violations and works at 390 wide', async ({ pag
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('heading', { level: 1, name: 'Status sistem' })).toBeVisible();
   const overflow = await page.evaluate(() => {
     const scroller = document.scrollingElement;
     return scroller === null ? 0 : scroller.scrollWidth - window.innerWidth;

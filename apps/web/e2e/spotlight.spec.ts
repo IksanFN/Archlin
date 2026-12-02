@@ -137,6 +137,21 @@ test('a command opens trash', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Trash' })).toBeVisible();
 });
 
+test('a command opens system status', async ({ page }) => {
+  await completeSetup(page);
+  await expect(page.getByRole('button', { name: 'Cari' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await page.keyboard.press('Control+k');
+  const input = page.getByRole('combobox', { name: 'Cari catatan' });
+  await expect(input).toBeFocused();
+  await input.fill('status');
+  const statusOption = page.getByRole('option', { name: 'Buka Status sistem' });
+  await expect(statusOption).toBeVisible();
+  await statusOption.click();
+  await expect(page).toHaveURL(/\/settings\/system$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Status sistem' })).toBeVisible();
+});
+
 test('degraded semantic search shows the marker', async ({ page }) => {
   await completeSetup(page);
   const { slug } = await createSpace(page, 'Kerja');

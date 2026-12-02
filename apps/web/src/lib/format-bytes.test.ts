@@ -5,7 +5,10 @@ describe('formatBytes', () => {
   it.each([
     [0, '0 B'],
     [1536, '1,5 KB'],
+    [1_048_524, '1.023,9 KB'],
+    [1_048_575, '1 MB'],
     [5_242_880, '5 MB'],
+    [1_073_741_823, '1 GB'],
     [1_610_612_736, '1,5 GB'],
   ])('%d → %s', (bytes, expected) => {
     expect(formatBytes(bytes)).toBe(expected);

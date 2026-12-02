@@ -1,21 +1,28 @@
 import type { SystemStatus } from '@archlin/platform/contracts';
-import { Button } from '@archlin/ui/components/button';
 import { cn } from '@archlin/ui/lib/utils';
 import { messages } from '~/i18n/id';
+import { ReindexDialog } from './reindex-dialog';
 
 const copy = messages.systemStatus;
 const COUNT_FORMAT = new Intl.NumberFormat('id-ID');
 
 interface SearchSectionProps {
   search: SystemStatus['search'];
-  onOpenReindex: () => void;
+  onReindexQueued: () => Promise<void>;
+  onUnauthorized: () => void;
+  onBusyChange: (busy: boolean) => void;
 }
 
-export function SearchSection({ search, onOpenReindex }: SearchSectionProps) {
+export function SearchSection({ search, onReindexQueued, onUnauthorized, onBusyChange }: SearchSectionProps) {
+  const coverageKnown = search.coverage !== null;
   const clampedCoverage = search.coverage === null ? 0 : Math.min(1, Math.max(0, search.coverage));
   const percent = Math.round(clampedCoverage * 100);
-  const coverageText = search.coverage === null && search.modelKey === null ? '-' : `${percent}%`;
-  const coverageValueText = search.coverage === null && search.modelKey === null ? copy.modelStatus.off : `${percent}%`;
+  const coverageText = coverageKnown ? `${percent}%` : copy.search.coverageUnknown;
+  const coverageValueText = coverageKnown
+    ? `${percent}%`
+    : search.modelKey === null
+      ? copy.modelStatus.off
+      : copy.search.coverageNoDocuments;
 
   return (
     <section aria-label={copy.sections.search} className="border-b border-line-subtle py-7">
@@ -46,7 +53,7 @@ export function SearchSection({ search, onOpenReindex }: SearchSectionProps) {
             aria-label={copy.search.coverageLabel}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={percent}
+            aria-valuenow={coverageKnown ? percent : undefined}
             aria-valuetext={coverageValueText}
             className="h-1.5 w-full overflow-hidden rounded-pill bg-surface-hover"
           >
@@ -80,9 +87,7 @@ export function SearchSection({ search, onOpenReindex }: SearchSectionProps) {
         </dl>
 
         <div>
-          <Button variant="secondary" className="[@media(pointer:coarse)]:min-h-11" onClick={onOpenReindex}>
-            {copy.search.reindex}
-          </Button>
+          <ReindexDialog onQueued={onReindexQueued} onUnauthorized={onUnauthorized} onBusyChange={onBusyChange} />
         </div>
       </div>
     </section>

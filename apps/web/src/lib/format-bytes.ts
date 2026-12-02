@@ -9,5 +9,10 @@ export function formatBytes(bytes: number): string {
     value /= 1024;
     unitIndex += 1;
   }
+  // Step up when 1-decimal rounding pushes a sub-boundary value (e.g. 1_048_575 B) to 1024.
+  if (Math.round(value * 10) / 10 >= 1024 && unitIndex < UNITS.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
   return `${NUMBER_FORMAT.format(value)} ${UNITS[unitIndex]}`;
 }
