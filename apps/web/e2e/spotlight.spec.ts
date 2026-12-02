@@ -1,56 +1,13 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
-import { expectNoA11yViolations } from './helpers/a11y';
+import { applyTheme, expectNoA11yViolations } from './helpers/a11y';
 import { resetAccount } from './helpers/db';
-import { completeSetup, reloadSettled } from './helpers/flows';
+import { completeSetup } from './helpers/flows';
 import { createSpace } from './helpers/knowledge';
-import { createPageWithBody, setEmbeddingAvailable } from './helpers/search';
+import { createPageWithBody, searchQueryOf, setEmbeddingAvailable } from './helpers/search';
 
 test.beforeEach(async () => {
   await resetAccount();
 });
-
-// TanStack Start serializes server-function POST bodies as a seroval tree where object keys live in p.k and values in p.v.
-function extractSearchQuery(body: string | null): string | null {
-  if (body === null || body === '') return null;
-  let root: unknown;
-  try {
-    root = JSON.parse(body);
-  } catch {
-    return null;
-  }
-  const visit = (node: unknown): string | null => {
-    if (typeof node !== 'object' || node === null) return null;
-    if (Array.isArray(node)) {
-      for (const item of node) {
-        const found = visit(item);
-        if (found !== null) return found;
-      }
-      return null;
-    }
-    const record = node as Record<string, unknown>;
-    const p = record.p as { k?: unknown; v?: unknown } | undefined;
-    if (p !== undefined && Array.isArray(p.k) && Array.isArray(p.v) && p.k.includes('q') && p.k.includes('scope')) {
-      const index = p.k.indexOf('q');
-      const value = p.v[index] as { s?: unknown } | undefined;
-      if (typeof value?.s === 'string') return value.s;
-    }
-    if (typeof record.q === 'string' && 'scope' in record) return record.q;
-    for (const child of Object.values(record)) {
-      const found = visit(child);
-      if (found !== null) return found;
-    }
-    return null;
-  };
-  return visit(root);
-}
-
-async function applyTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
-  await page.evaluate((chosen) => window.localStorage.setItem('archlin.theme', chosen), theme);
-  await reloadSettled(page);
-  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-  await page.waitForLoadState('networkidle');
-}
 
 test('ctrl+k opens spotlight, arrows move, enter opens the page and records the query', async ({ page }) => {
   await completeSetup(page);
@@ -66,7 +23,8 @@ test('ctrl+k opens spotlight, arrows move, enter opens the page and records the 
 
   await input.fill('rotasi');
   const options = page.getByRole('listbox').getByRole('option');
-  await expect(options).toHaveCount(2);
+  // Two hits and the see-all option behind them.
+  await expect(options).toHaveCount(3);
   await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('ArrowDown');
   await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
@@ -81,6 +39,36 @@ test('ctrl+k opens spotlight, arrows move, enter opens the page and records the 
 
   await page.keyboard.press('Control+k');
   await expect(page.getByRole('option', { name: 'rotasi sert', exact: true })).toBeVisible();
+});
+
+test('ctrl+enter opens the full results page with the query', async ({ page }) => {
+  await completeSetup(page);
+  const { slug } = await createSpace(page, 'Kerja');
+  await createPageWithBody(page, { space: slug, title: 'Rotasi sertifikat TLS', body: 'pasang rantai intermediate' });
+
+  await page.keyboard.press('Control+k');
+  const input = page.getByRole('combobox', { name: 'Cari catatan' });
+  await expect(input).toBeFocused();
+  await input.fill('rotasi');
+  await expect(page.getByRole('option', { name: /Rotasi sertifikat TLS/ })).toBeVisible();
+  await page.keyboard.press('Control+Enter');
+  await expect(page).toHaveURL(/\/search\?q=rotasi&scope=all$/);
+  await expect(input).toBeHidden();
+  await expect(page.getByRole('article').first()).toContainText('Rotasi sertifikat TLS');
+});
+
+test('the see-all option sits after the results and opens the full results page', async ({ page }) => {
+  await completeSetup(page);
+  const { slug } = await createSpace(page, 'Kerja');
+  await createPageWithBody(page, { space: slug, title: 'Rotasi sertifikat TLS', body: 'pasang rantai intermediate' });
+
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox', { name: 'Cari catatan' }).fill('rotasi');
+  const options = page.getByRole('listbox').getByRole('option');
+  await expect(options.last()).toHaveText(/Lihat semua hasil untuk “rotasi”/);
+  await options.last().click();
+  await expect(page).toHaveURL(/\/search\?q=rotasi/);
+  await expect(page.getByRole('searchbox', { name: 'Cari catatan' })).toHaveValue('rotasi');
 });
 
 test('the sidebar item and escape open and close spotlight and focus returns', async ({ page }) => {
@@ -108,7 +96,7 @@ test('a slow old answer never replaces a newer one', async ({ page }) => {
   let delayedFirst = false;
 
   await page.route('**/_serverFn/*', async (route) => {
-    const query = extractSearchQuery(route.request().postData());
+    const query = searchQueryOf(route.request().postData());
     if (query === 'rot') {
       delayedFirst = true;
       await slowReleased;

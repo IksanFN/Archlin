@@ -54,16 +54,44 @@ export function toSearchInput(params: SearchPageParams, offset: number): SearchI
   };
 }
 
+// Tags count as one filter however many are picked, matching the single Tag field the user sees.
+export function activeFilterCount(params: SearchPageParams): number {
+  const set = [
+    params.space !== undefined,
+    params.type !== undefined,
+    params.tags !== undefined && params.tags.length > 0,
+    params.from !== undefined,
+    params.to !== undefined,
+  ];
+  return set.filter(Boolean).length;
+}
+
 export function hasFilters(params: SearchPageParams): boolean {
-  return (
-    params.space !== undefined ||
-    params.type !== undefined ||
-    (params.tags !== undefined && params.tags.length > 0) ||
-    params.from !== undefined ||
-    params.to !== undefined
-  );
+  return activeFilterCount(params) > 0;
 }
 
 export function withoutFilters(params: SearchPageParams): SearchPageParams {
   return { q: params.q, scope: params.scope };
+}
+
+export interface SearchParamsPatch {
+  q?: string;
+  scope?: string;
+  space?: string | undefined;
+  type?: string | undefined;
+  tags?: string[] | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+}
+
+// A cleared control patches its field to undefined, an empty list or an empty string; none of them belongs in the url.
+export function patchParams(base: SearchPageParams, patch: SearchParamsPatch): SearchPageParams {
+  const merged = { ...base, ...patch };
+  const next: SearchPageParams = { q: merged.q, scope: merged.scope };
+  if (merged.space) next.space = merged.space;
+  if (merged.type) next.type = merged.type;
+  if (merged.tags !== undefined && merged.tags.length > 0) next.tags = merged.tags;
+  if (merged.from) next.from = merged.from;
+  if (merged.to) next.to = merged.to;
+  return next;
 }

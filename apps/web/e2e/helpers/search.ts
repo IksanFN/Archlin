@@ -55,3 +55,49 @@ export async function waitForModelReady(page: Page): Promise<void> {
     )
     .toBe('ready');
 }
+
+// Names the query of a searchFn request: its body is the only one that carries both q and scope. TanStack Start
+// serializes the POST body as a seroval tree where object keys live in p.k and values in p.v.
+export function searchQueryOf(body: string | null): string | null {
+  if (body === null || body === '') return null;
+  let root: unknown;
+  try {
+    root = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  const visit = (node: unknown): string | null => {
+    if (typeof node !== 'object' || node === null) return null;
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        const found = visit(item);
+        if (found !== null) return found;
+      }
+      return null;
+    }
+    const record = node as Record<string, unknown>;
+    const p = record.p as { k?: unknown; v?: unknown } | undefined;
+    if (p !== undefined && Array.isArray(p.k) && Array.isArray(p.v) && p.k.includes('q') && p.k.includes('scope')) {
+      const index = p.k.indexOf('q');
+      const value = p.v[index] as { s?: unknown } | undefined;
+      if (typeof value?.s === 'string') return value.s;
+    }
+    if (typeof record.q === 'string' && 'scope' in record) return record.q;
+    for (const child of Object.values(record)) {
+      const found = visit(child);
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  return visit(root);
+}
+
+// Adds a tag from the open page's context card and waits for the request that stores it to settle.
+export async function tagCurrentPage(page: Page, tag: string): Promise<void> {
+  const field = page.getByRole('combobox', { name: 'Tag', exact: true });
+  await field.fill(tag);
+  await field.press('Enter');
+  await expect(page.getByRole('button', { name: `Hapus tag ${tag}` })).toBeVisible();
+  await waitSaved(page);
+  await page.waitForLoadState('networkidle');
+}

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { reloadSettled } from './flows';
 
 export async function expectNoA11yViolations(page: Page): Promise<void> {
   // axe reads the painted colours, so an entrance animation caught at partial opacity reads as a contrast failure.
@@ -20,4 +21,11 @@ export async function expectNoA11yViolations(page: Page): Promise<void> {
     targets: violation.nodes.map((node) => node.target.join(' ')).slice(0, 5),
   }));
   expect(summary, `axe violations on ${page.url()}`).toEqual([]);
+}
+
+export async function applyTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
+  await page.evaluate((chosen) => window.localStorage.setItem('archlin.theme', chosen), theme);
+  await reloadSettled(page);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  await page.waitForLoadState('networkidle');
 }

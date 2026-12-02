@@ -88,7 +88,13 @@ export function SpotlightProvider({ children }: { children: ReactNode }) {
   return (
     <SpotlightContext value={value}>
       {children}
-      <Spotlight open={isOpen} scopes={scopes} triggerRef={triggerRef} onClose={close} />
+      <Spotlight
+        open={isOpen}
+        scopes={scopes}
+        triggerRef={triggerRef}
+        seeAllShortcut={isMac ? messages.search.seeAllShortcutMac : messages.search.seeAllShortcutWindows}
+        onClose={close}
+      />
     </SpotlightContext>
   );
 }

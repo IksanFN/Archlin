@@ -2,7 +2,9 @@ import { SEARCH_QUERY_MAX, searchInputSchema } from '@archlin/platform/contracts
 import { describe, expect, it } from 'vitest';
 import {
   SEARCH_PAGE_SIZE,
+  activeFilterCount,
   hasFilters,
+  patchParams,
   searchPageParamsSchema,
   toSearchInput,
   withoutFilters,
@@ -100,5 +102,33 @@ describe('hasFilters', () => {
     expect(hasFilters({ q: '', scope: 'all', tags: [TAG] })).toBe(true);
     expect(hasFilters({ q: '', scope: 'all', from: '2026-11-01' })).toBe(true);
     expect(hasFilters({ q: '', scope: 'all', to: '2026-11-17' })).toBe(true);
+  });
+});
+
+describe('activeFilterCount', () => {
+  it('counts each filter once and tags as one filter', () => {
+    expect(activeFilterCount({ q: 'x', scope: 'kb.page' })).toBe(0);
+    expect(activeFilterCount({ q: '', scope: 'all', tags: [] })).toBe(0);
+    expect(activeFilterCount({ q: '', scope: 'all', space: SPACE, tags: [TAG, TAG_TWO] })).toBe(2);
+    expect(
+      activeFilterCount({ q: '', scope: 'all', space: SPACE, type: TYPE, tags: [TAG], from: '2026-11-01', to: '2026-11-17' }),
+    ).toBe(5);
+  });
+});
+
+describe('patchParams', () => {
+  it('sets a field and leaves the others', () => {
+    expect(patchParams({ q: 'db', scope: 'all', space: SPACE }, { q: 'db backup' })).toEqual({
+      q: 'db backup',
+      scope: 'all',
+      space: SPACE,
+    });
+  });
+
+  it('removes a field patched to undefined, an empty tag list and an empty date, so the url stays minimal', () => {
+    const base = { q: 'db', scope: 'all', space: SPACE, tags: [TAG], from: '2026-11-01' };
+    expect(patchParams(base, { space: undefined })).toEqual({ q: 'db', scope: 'all', tags: [TAG], from: '2026-11-01' });
+    expect(patchParams(base, { tags: [] })).toEqual({ q: 'db', scope: 'all', space: SPACE, from: '2026-11-01' });
+    expect(patchParams(base, { from: '' })).toEqual({ q: 'db', scope: 'all', space: SPACE, tags: [TAG] });
   });
 });

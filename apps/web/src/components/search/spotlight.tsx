@@ -40,23 +40,26 @@ const MUTED_ON_RAISED = 'text-fg-secondary dark:text-fg-muted';
 type SpotlightOption =
   | { kind: 'hit'; id: string; hit: SearchHit; href: SearchHref; showSnippet: boolean }
   | { kind: 'history'; id: string; query: string }
-  | { kind: 'command'; id: string; command: SpotlightCommand };
+  | { kind: 'command'; id: string; command: SpotlightCommand }
+  | { kind: 'seeAll'; id: string };
 
 interface SpotlightProps {
   open: boolean;
   scopes: readonly SearchScope[];
   triggerRef: RefObject<HTMLElement | null>;
+  seeAllShortcut: string;
   onClose: () => void;
 }
 
 interface SpotlightBodyProps {
   scopes: readonly SearchScope[];
+  seeAllShortcut: string;
   inputRef: RefObject<HTMLInputElement | null>;
   navigatedRef: RefObject<boolean>;
   onClose: () => void;
 }
 
-function SpotlightBody({ scopes, inputRef, navigatedRef, onClose }: SpotlightBodyProps) {
+function SpotlightBody({ scopes, seeAllShortcut, inputRef, navigatedRef, onClose }: SpotlightBodyProps) {
   const navigate = useNavigate();
   const baseId = useId();
   const inputId = `${baseId}-input`;
@@ -65,6 +68,7 @@ function SpotlightBody({ scopes, inputRef, navigatedRef, onClose }: SpotlightBod
   const historyLabelId = `${baseId}-history`;
   const resultsLabelId = `${baseId}-results`;
   const commandsLabelId = `${baseId}-commands`;
+  const seeAllId = `${baseId}-see-all`;
 
   const listboxRef = useRef<HTMLDivElement>(null);
   const sessionRef = useRef(createSearchSession<SearchResponse>());
@@ -157,11 +161,12 @@ function SpotlightBody({ scopes, inputRef, navigatedRef, onClose }: SpotlightBod
     [scopes],
   );
 
-  const { recentOptions, historyOptions, resultOptions, commandOptions, allOptions } = useMemo(() => {
+  const { recentOptions, historyOptions, resultOptions, commandOptions, seeAllOptions, allOptions } = useMemo(() => {
     const recent: Extract<SpotlightOption, { kind: 'hit' }>[] = [];
     const history: Extract<SpotlightOption, { kind: 'history' }>[] = [];
     const results: Extract<SpotlightOption, { kind: 'hit' }>[] = [];
     const commands: Extract<SpotlightOption, { kind: 'command' }>[] = [];
+    const seeAll: Extract<SpotlightOption, { kind: 'seeAll' }>[] = [];
 
     if (!failed && response !== null) {
       if (response.mode === 'empty') {
@@ -182,18 +187,21 @@ function SpotlightBody({ scopes, inputRef, navigatedRef, onClose }: SpotlightBod
         for (const command of matchCommands(query, COMMANDS)) {
           commands.push({ kind: 'command', id: `${baseId}-cmd-${command.id}`, command });
         }
+        // Only worth offering when this list is already a partial view of something the page can show in full.
+        if (results.length > 0 && query.trim() !== '') seeAll.push({ kind: 'seeAll', id: seeAllId });
       }
     }
 
-    const combined: SpotlightOption[] = [...recent, ...history, ...results, ...commands];
+    const combined: SpotlightOption[] = [...recent, ...history, ...results, ...commands, ...seeAll];
     return {
       recentOptions: recent,
       historyOptions: history,
       resultOptions: results,
       commandOptions: commands,
+      seeAllOptions: seeAll,
       allOptions: combined,
     };
-  }, [baseId, failed, query, response]);
+  }, [baseId, failed, query, response, seeAllId]);
 
   const boundedActiveIndex = allOptions.length === 0 ? -1 : Math.min(activeIndex, allOptions.length - 1);
   const activeOption = boundedActiveIndex >= 0 ? allOptions[boundedActiveIndex] : undefined;
@@ -218,8 +226,18 @@ function SpotlightBody({ scopes, inputRef, navigatedRef, onClose }: SpotlightBod
     inputRef.current?.focus();
   };
 
+  const openFullResults = useCallback(async (): Promise<void> => {
+    navigatedRef.current = true;
+    onClose();
+    await navigate({ to: '/search', search: { q: query.trim(), scope } });
+  }, [navigate, navigatedRef, onClose, query, scope]);
+
   const activateOption = useCallback(
     async (option: SpotlightOption): Promise<void> => {
+      if (option.kind === 'seeAll') {
+        await openFullResults();
+        return;
+      }
       if (option.kind === 'history') {
         setQuery(option.query);
         executeSearch(option.query, scope);
@@ -244,7 +262,7 @@ function SpotlightBody({ scopes, inputRef, navigatedRef, onClose }: SpotlightBod
       onClose();
       await navigate(option.href);
     },
-    [executeSearch, inputRef, navigate, navigatedRef, onClose, query, scope],
+    [executeSearch, inputRef, navigate, navigatedRef, onClose, openFullResults, query, scope],
   );
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
@@ -258,6 +276,11 @@ function SpotlightBody({ scopes, inputRef, navigatedRef, onClose }: SpotlightBod
       if (allOptions.length === 0) return;
       event.preventDefault();
       setActiveIndex((current) => (current - 1 + allOptions.length) % allOptions.length);
+      return;
+    }
+    if (event.key === 'Enter' && !event.nativeEvent.isComposing && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      void openFullResults();
       return;
     }
     if (event.key === 'Enter' && !event.nativeEvent.isComposing && activeOption !== undefined) {
@@ -499,6 +522,33 @@ function SpotlightBody({ scopes, inputRef, navigatedRef, onClose }: SpotlightBod
               })}
             </div>
           ) : null}
+          {seeAllOptions.map((option) => {
+            const index = optionCursor++;
+            const selected = index === boundedActiveIndex;
+            return (
+              <div
+                key={option.id}
+                id={option.id}
+                role="option"
+                aria-selected={selected}
+                className={cn(
+                  'group/row flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left text-small',
+                  selected ? 'bg-selected text-fg' : 'text-fg-secondary fine-hover:bg-overlay',
+                )}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => void activateOption(option)}
+              >
+                <MagnifyingGlassIcon
+                  aria-hidden="true"
+                  size={16}
+                  className={cn('shrink-0', selected ? 'text-fg' : 'text-fg-muted group-hover/row:text-fg')}
+                />
+                <span className="min-w-0 flex-1 truncate">{copy.seeAll(trimmedQuery)}</span>
+                <Kbd className="hidden shrink-0 text-fg-secondary sm:inline-flex">{seeAllShortcut}</Kbd>
+              </div>
+            );
+          })}
         </div>
 
         {!failed && response?.mode === 'empty' && historyOptions.length > 0 ? (
@@ -528,7 +578,7 @@ function SpotlightBody({ scopes, inputRef, navigatedRef, onClose }: SpotlightBod
   );
 }
 
-export function Spotlight({ open, scopes, triggerRef, onClose }: SpotlightProps) {
+export function Spotlight({ open, scopes, triggerRef, seeAllShortcut, onClose }: SpotlightProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   // Closing because we navigated away should let the destination route keep focus instead of pulling it back to the trigger.
   const navigatedRef = useRef(false);
@@ -556,7 +606,15 @@ export function Spotlight({ open, scopes, triggerRef, onClose }: SpotlightProps)
         )}
       >
         <DialogTitle className="sr-only">{copy.inputLabel}</DialogTitle>
-        {open ? <SpotlightBody scopes={scopes} inputRef={inputRef} navigatedRef={navigatedRef} onClose={onClose} /> : null}
+        {open ? (
+          <SpotlightBody
+            scopes={scopes}
+            seeAllShortcut={seeAllShortcut}
+            inputRef={inputRef}
+            navigatedRef={navigatedRef}
+            onClose={onClose}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   );

@@ -16,7 +16,7 @@ interface ResultRowProps {
   onHover: () => void;
 }
 
-function formatPath(hit: SearchHit): string {
+export function formatPath(hit: SearchHit): string {
   const parts = [hit.spaceName, ...hit.breadcrumbs.map((crumb) => (crumb.title === '' ? messages.page.untitled : crumb.title))];
   return parts.join(' › ');
 }
