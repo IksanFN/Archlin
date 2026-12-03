@@ -130,9 +130,10 @@ export function createFullTextStrategy(deps: { uow: OwnerUnitOfWork; settings: S
       return uow.read(ctx.scope, async (tx) => {
         const db = sqlFor<SearchStrategyDatabase>(tx);
         await sql`select set_config('statement_timeout', ${timeout}, true)`.execute(db);
-        // MATERIALIZED bounds ts_headline work to the top STRATEGY_CANDIDATES rows.
+        // MATERIALIZED bounds ts_headline work to the top STRATEGY_CANDIDATES rows. q is used twice, so without
+        // NOT MATERIALIZED Postgres materializes it and checks tsv @@ query in a join instead of the scan filter.
         const { rows } = await sql<FullTextRow>`
-          with q as (
+          with q as not materialized (
             select to_tsquery('simple', public.f_unaccent(${positive})) as query
           ),
           ranked as materialized (
