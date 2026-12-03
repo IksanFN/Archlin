@@ -43,6 +43,8 @@ export async function setEmbeddingAvailable(page: Page, available: boolean): Pro
 }
 
 export async function waitForModelReady(page: Page): Promise<void> {
+  // The switch lives in the server process, so a test that needs the model must not rely on an earlier test's cleanup.
+  await setEmbeddingAvailable(page, true);
   await expect
     .poll(
       async () => {
