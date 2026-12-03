@@ -1,12 +1,10 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { TOUCH_TARGET_PX } from './helpers/a11y';
 import { insertBlockedDelivery, resetAccount, setWorkerHeartbeat } from './helpers/db';
 import { completeSetup, gotoSettled, reloadSettled } from './helpers/flows';
 import { editorOf, pasteHtml, waitSaved } from './helpers/knowledge';
 import { serverNow } from './helpers/totp';
-
-// A 44px target measures as 43.99998 on a fractional device pixel ratio; this absorbs that float noise, not a real shortfall.
-const TOUCH_TARGET_PX = 44 - 0.01;
 
 test.beforeEach(async () => {
   await resetAccount();

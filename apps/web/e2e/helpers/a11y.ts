@@ -3,6 +3,9 @@ import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { reloadSettled } from './flows';
 
+// A 44px target measures as 43.99998 on a fractional device pixel ratio; this absorbs that float noise, not a real shortfall.
+export const TOUCH_TARGET_PX = 44 - 0.01;
+
 export async function expectNoA11yViolations(page: Page): Promise<void> {
   // axe reads the painted colours, so an entrance animation caught at partial opacity reads as a contrast failure.
   // allSettled because a cancelled animation rejects its finished promise; endless ones (spinners) never settle.

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { TOUCH_TARGET_PX } from './helpers/a11y';
 import { resetAccount } from './helpers/db';
 import { completeSetup, reloadSettled } from './helpers/flows';
 
@@ -19,7 +20,7 @@ test('a collapsed sidebar stays as an icon rail with tooltips and survives a rel
   const settings = aside.getByRole('link', { name: 'Pengaturan' });
   await expect(today).toBeVisible();
   await expect(settings).toBeVisible();
-  expect((await today.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  expect((await today.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
 
   await today.hover();
   await expect(page.getByRole('tooltip', { name: 'Hari ini' })).toBeVisible();

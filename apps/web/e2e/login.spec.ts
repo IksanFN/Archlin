@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { ACCOUNT, completeSetup, signIn, signOut, submitLogin, gotoSettled, reloadSettled } from './helpers/flows';
+import { TOUCH_TARGET_PX } from './helpers/a11y';
 import { resetAccount } from './helpers/db';
 
 test.beforeEach(async ({ page }) => {
@@ -67,8 +68,8 @@ test('login field padding and icons focus the input without intercepting passwor
   if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
     const box = await show.boundingBox();
     if (box === null) throw new Error('Password toggle must be visible');
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.width).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+    expect(box.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
     await page.touchscreen.tap(box.x + 1, box.y + box.height / 2);
     await expect(password).toHaveAttribute('type', 'text');
     const inputBox = await password.boundingBox();
