@@ -128,6 +128,27 @@ describe('inbox schema', () => {
     });
   });
 
+  it.each([
+    ['client_capture_id', `'${'0'.repeat(8)}-0000-7000-8000-000000000000'`],
+    ['request_hash', `'${'b'.repeat(64)}'`],
+    ['source_adapter', `'api'`],
+    ['created_at', 'now()'],
+  ])('cortex_app cannot rewrite %s, which answers a retry or records where a capture came from', async (column, value) => {
+    await insertItem(ownerA);
+    await expect(asApp(ownerA, (q) => q(`update public.inbox_items set ${column} = ${value}`))).rejects.toMatchObject({
+      code: '42501',
+    });
+  });
+
+  it('cortex_app can still move an item through its states and edit its label', async () => {
+    const item = await insertItem(ownerA);
+    await expect(
+      asApp(ownerA, (q) =>
+        q(`update public.inbox_items set source_label = 'Grup', status = 'discarded', discarded_at = now() where id = $1`, [item]),
+      ),
+    ).resolves.toMatchObject({ rowCount: 1 });
+  });
+
   it('client_capture_id is unique per owner, not globally', async () => {
     const key = systemIds.uuidv7();
     await insertItem(ownerA, { clientCaptureId: key });
