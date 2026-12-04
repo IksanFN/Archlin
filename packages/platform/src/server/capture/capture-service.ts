@@ -24,6 +24,7 @@ import {
   firstCodePoints,
   INBOX_AGING_DAYS,
   INBOX_PAGE_SIZE,
+  INBOX_PREVIEW_CHARS,
   SOURCE_LABEL_MAX_CHARS,
   SOURCE_LABEL_SUGGESTIONS,
   SUGGESTION_LIMIT,
@@ -35,7 +36,9 @@ import type {
   CaptureSourceAdapter,
   CaptureSuggestions,
   InboxBadge,
+  InboxFileView,
   InboxItemIdInput,
+  InboxItemSummary,
   InboxItemView,
   InboxListInput,
   InboxPage,
@@ -109,6 +112,20 @@ export interface CaptureService {
 }
 
 type ItemRow = Selectable<InboxItemsTable>;
+
+const SUMMARY_COLUMNS = [
+  'id',
+  'source_adapter',
+  'source_label',
+  'url',
+  'status',
+  'snoozed_until',
+  'created_at',
+  'discarded_at',
+  'triaged_at',
+  'result_entity_id',
+] as const;
+type SummaryRow = Pick<ItemRow, (typeof SUMMARY_COLUMNS)[number]>;
 
 const parsedCaptureSchema: z.ZodType<ParsedCapture> = z.union([
   z.strictObject({ format: z.literal('plain') }),
@@ -253,35 +270,48 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
     return { format: 'plain' };
   }
 
-  async function viewsOf(tx: ReadTx, rows: readonly ItemRow[]): Promise<InboxItemView[]> {
-    if (rows.length === 0) return [];
-    const files = await dbOf(tx)
+  async function filesByItem(tx: ReadTx, inboxItemIds: readonly string[]): Promise<Map<string, InboxFileView[]>> {
+    const byItem = new Map<string, InboxFileView[]>(inboxItemIds.map((id) => [id, []]));
+    if (inboxItemIds.length === 0) return byItem;
+    const rows = await dbOf(tx)
       .selectFrom('inbox_item_files')
       .select(['id', 'inbox_item_id', 'filename', 'mime', 'size'])
-      .where(
-        'inbox_item_id',
-        'in',
-        rows.map((row) => row.id),
-      )
+      .where('inbox_item_id', 'in', [...inboxItemIds])
       .orderBy('position')
       .execute();
-    return rows.map((row) => ({
+    for (const row of rows) {
+      byItem.get(row.inbox_item_id)?.push({ id: row.id, filename: row.filename, mime: row.mime, size: Number(row.size) });
+    }
+    return byItem;
+  }
+
+  function stateOf(row: SummaryRow, files: Map<string, InboxFileView[]>) {
+    return {
       id: row.id,
       sourceAdapter: row.source_adapter,
       sourceLabel: row.source_label,
-      rawText: row.raw_text,
       url: row.url,
-      parsed: parsedOf(row),
       status: row.status,
       snoozedUntil: row.snoozed_until?.toISOString() ?? null,
       createdAt: row.created_at.toISOString(),
       discardedAt: row.discarded_at?.toISOString() ?? null,
       triagedAt: row.triaged_at?.toISOString() ?? null,
       resultEntityId: row.result_entity_id,
-      files: files
-        .filter((file) => file.inbox_item_id === row.id)
-        .map((file) => ({ id: file.id, filename: file.filename, mime: file.mime, size: Number(file.size) })),
-    }));
+      files: files.get(row.id) ?? [],
+    };
+  }
+
+  async function summariesOf(
+    tx: ReadTx,
+    rows: readonly (SummaryRow & { preview: string; truncated: boolean })[],
+  ): Promise<InboxItemSummary[]> {
+    const files = await filesByItem(tx, rows.map((row) => row.id));
+    return rows.map((row) => ({ ...stateOf(row, files), preview: row.preview, truncated: row.truncated }));
+  }
+
+  async function viewsOf(tx: ReadTx, rows: readonly ItemRow[]): Promise<InboxItemView[]> {
+    const files = await filesByItem(tx, rows.map((row) => row.id));
+    return rows.map((row) => ({ ...stateOf(row, files), rawText: row.raw_text, parsed: parsedOf(row) }));
   }
 
   async function item(tx: ReadTx, inboxItemId: string): Promise<InboxItemView> {
@@ -352,8 +382,14 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
     return { result: await createdEntity(tx, entityId), files: files.length };
   }
 
-  async function listPage(tx: ReadTx, tab: InboxTab, offset: number, now: Date): Promise<ItemRow[]> {
-    const all = dbOf(tx).selectFrom('inbox_items').selectAll();
+  async function listPage(tx: ReadTx, tab: InboxTab, offset: number, now: Date) {
+    const all = dbOf(tx)
+      .selectFrom('inbox_items')
+      .select([
+        ...SUMMARY_COLUMNS,
+        sql<string>`left(raw_text, ${INBOX_PREVIEW_CHARS})`.as('preview'),
+        sql<boolean>`char_length(raw_text) > ${INBOX_PREVIEW_CHARS}`.as('truncated'),
+      ]);
     const ordered =
       tab === 'new'
         ? all.where(dueAt(now)).orderBy('created_at').orderBy('id')
@@ -453,7 +489,7 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
       const counts = counted.rows[0];
       return {
         tab: input.tab,
-        items: await viewsOf(tx, rows.slice(0, INBOX_PAGE_SIZE)),
+        items: await summariesOf(tx, rows.slice(0, INBOX_PAGE_SIZE)),
         counts: { new: counts?.due ?? 0, snoozed: counts?.snoozed ?? 0, discarded: counts?.discarded ?? 0 },
         hasMore: rows.length > INBOX_PAGE_SIZE,
       };

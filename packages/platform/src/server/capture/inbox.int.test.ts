@@ -8,7 +8,7 @@ import { utf8 } from '@archlin/testing/files';
 import { fixtureMigrations, fixtureModule } from '@archlin/testing/fixture-module';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { blobKey } from '../../contracts';
+import { blobKey, INBOX_PREVIEW_CHARS } from '../../contracts';
 import type { InboxTab, SnoozeInput } from '../../contracts';
 import { createBlobService } from '../files';
 import type { FileStorage } from '../files';
@@ -111,7 +111,7 @@ const textFile = async (text: string): Promise<IncomingFile> => ({
 });
 
 const list = (tab: InboxTab, offset = 0, scope = scopeA()) => uow.read(scope, (tx) => service.list(tx, { tab, offset }));
-const textsIn = async (tab: InboxTab) => (await list(tab)).items.map((item) => item.rawText);
+const textsIn = async (tab: InboxTab) => (await list(tab)).items.map((item) => item.preview);
 const badge = () => uow.read(scopeA(), (tx) => service.badge(tx));
 const snooze = (inboxItemId: string, choice: { preset: 'tomorrow' | 'next_monday' } | { date: string }) =>
   uow.write(scopeA(), (tx) => service.snooze(tx, { inboxItemId, ...choice } as SnoozeInput));
@@ -186,7 +186,16 @@ describe('Inbox tabs and badge', () => {
     const firstPage = await list('new');
     expect([firstPage.items.length, firstPage.hasMore, firstPage.counts.new]).toEqual([50, true, 51]);
     const secondPage = await list('new', 50);
-    expect([secondPage.items.map((item) => item.rawText), secondPage.hasMore]).toEqual([['item 50'], false]);
+    expect([secondPage.items.map((item) => item.preview), secondPage.hasMore]).toEqual([['item 50'], false]);
+  });
+
+  it('lists a preview of a long capture and leaves the whole text to the item', async () => {
+    const id = await capture(`${'a'.repeat(INBOX_PREVIEW_CHARS)}${'b'.repeat(5_000)}`);
+    const [listed] = (await list('new')).items;
+    expect(listed).toMatchObject({ id, preview: 'a'.repeat(INBOX_PREVIEW_CHARS), truncated: true });
+    expect(listed).not.toHaveProperty('rawText');
+    expect(listed).not.toHaveProperty('parsed');
+    expect((await uow.read(scopeA(), (tx) => service.item(tx, id))).rawText).toHaveLength(INBOX_PREVIEW_CHARS + 5_000);
   });
 
   it('each listed item carries its own files in order', async () => {

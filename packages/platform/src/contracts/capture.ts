@@ -8,6 +8,7 @@ export const CAPTURE_MAX_FILES = 5;
 // Aggregate request body of a capture, all files included (spec 13.4 K4).
 export const CAPTURE_BODY_MAX_BYTES = 20_971_520;
 export const INBOX_PAGE_SIZE = 50;
+export const INBOX_PREVIEW_CHARS = 280;
 export const INBOX_OFFSET_MAX = 5_000;
 export const INBOX_AGING_DAYS = 7;
 export const DISCARD_RETENTION_DAYS = 30;
@@ -58,9 +59,15 @@ export interface InboxCounts {
   discarded: number;
 }
 
+// A list row: a page of fifty full captures could reach megabytes, so the whole text and its parse come from the item.
+export interface InboxItemSummary extends Omit<InboxItemView, 'rawText' | 'parsed'> {
+  preview: string;
+  truncated: boolean;
+}
+
 export interface InboxPage {
   tab: InboxTab;
-  items: InboxItemView[];
+  items: InboxItemSummary[];
   counts: InboxCounts;
   hasMore: boolean;
 }
