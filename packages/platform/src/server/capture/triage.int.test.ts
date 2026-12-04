@@ -5,8 +5,9 @@ import type { CaptureItem, CaptureTarget, WriteTx } from '@archlin/kernel';
 import { issueOwnerScope } from '@archlin/kernel/trusted';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
 import type { TestDbUrls } from '@archlin/testing/db';
-import { createInMemoryStorage, FakeClock, noopLogger, noRelatedSearch } from '@archlin/testing/fakes';
+import { createInMemoryStorage, FakeClock, noRelatedSearch } from '@archlin/testing/fakes';
 import { utf8 } from '@archlin/testing/files';
+import { createMemoryDestination } from '@archlin/testing/logging';
 import { createFixtureCaptureTargets, fixtureMigrations, fixtureModule } from '@archlin/testing/fixture-module';
 import { sql } from 'kysely';
 import pg from 'pg';
@@ -14,6 +15,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createSpaceService, createTreeService, TREE_LOCK_CLASS } from '../entities';
 import { createEventPublisher } from '../events';
 import { BLOB_LOCK_CLASS, createBlobService } from '../files';
+import { createLogger } from '../logging';
 import type { FileStorage } from '../files';
 import { PLATFORM_EVENTS } from '../platform-events';
 import { createCaptureService } from './capture-service';
@@ -35,6 +37,7 @@ let storage: FileStorage;
 let space: { id: string; slug: string };
 let seen: { item: CaptureItem; blobLocks: number; treeLocks: number }[];
 let service: CaptureService;
+let logs: ReturnType<typeof createMemoryDestination>;
 
 const scopeA = () => issueOwnerScope(ownerA);
 const scopeB = () => issueOwnerScope(ownerB);
@@ -85,6 +88,7 @@ beforeEach(async () => {
   clock.set(NOW);
   storage = createInMemoryStorage(clock);
   seen = [];
+  logs = createMemoryDestination();
   service = createCaptureService({
     uow,
     blobs: createBlobService({ registry, files: storage, clock }),
@@ -94,7 +98,7 @@ beforeEach(async () => {
     settings: { duplicateThresholds: { semantic: 0.92, trigram: 0.8 } },
     clock,
     ids: systemIds,
-    logger: noopLogger,
+    logger: createLogger({ level: 'info', service: 'test', destination: logs }),
   });
   space = await uow.write(scopeA(), (tx) => spaces.create(tx, { name: 'Operasional', icon: null }));
 });
@@ -126,7 +130,7 @@ const capture = async (text: string, files: IncomingFile[] = []): Promise<string
 };
 
 const triage = (inboxItemId: string, input: unknown, targetId = 'fixture.note', scope = scopeA()) =>
-  uow.write(scope, (tx) => service.triage(tx, { inboxItemId, targetId, input: input as never }));
+  service.triage(scope, { inboxItemId, targetId, input: input as never });
 const itemOf = (inboxItemId: string) => uow.read(scopeA(), (tx) => service.item(tx, inboxItemId));
 const count = (table: 'entities' | 'fixture_item_texts' | 'inbox_item_files' | 'blobs') =>
   asMigrator(async (client) => Number((await client.query(`SELECT count(*) AS n FROM public.${table}`)).rows[0].n));
@@ -235,6 +239,33 @@ describe('CaptureService.triage', () => {
     await expect(triage(id, null)).rejects.toMatchObject({ code: 'invalid_capture_input' });
     expect(seen).toEqual([]);
     await nothingWritten(id, 1);
+  });
+
+  it('logs a triage only once it is committed', async () => {
+    // A deferred check fails at COMMIT, after every statement of the triage has run.
+    await asMigrator((client) =>
+      client.query(`
+        CREATE FUNCTION public.refuse_marked_text() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.body = 'refused at commit' THEN RAISE EXCEPTION 'refused at commit' USING ERRCODE = '23514'; END IF;
+          RETURN NEW;
+        END $$;
+        CREATE CONSTRAINT TRIGGER refuse_marked_text AFTER INSERT ON public.fixture_item_texts
+          DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.refuse_marked_text();`),
+    );
+    try {
+      const refused = await capture('refused at commit');
+      await expect(triage(refused, { spaceId: space.id, title: 'Ditolak' })).rejects.toMatchObject({ code: '23514' });
+      expect((await itemOf(refused)).status).toBe('new');
+      expect(logs.text()).not.toContain('capture triaged');
+
+      await triage(await capture('diterima'), { spaceId: space.id, title: 'Diterima' });
+      expect(logs.text()).toContain('capture triaged');
+    } finally {
+      await asMigrator((client) =>
+        client.query('DROP TRIGGER refuse_marked_text ON public.fixture_item_texts; DROP FUNCTION public.refuse_marked_text()'),
+      );
+    }
   });
 
   it('an unknown target id is refused', async () => {

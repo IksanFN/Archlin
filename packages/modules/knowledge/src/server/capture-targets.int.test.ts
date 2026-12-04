@@ -173,7 +173,7 @@ const captureItem = async (
 };
 
 const triage = (inboxItemId: string, targetId: string, input: unknown, scope = scopeA()) =>
-  write((tx) => capture.triage(tx, { inboxItemId, targetId, input: input as never }), scope);
+  capture.triage(scope, { inboxItemId, targetId, input: input as never });
 const newPage = async (inboxItemId: string, spaceId: string, patch: { title?: string; parentId?: string | null } = {}) =>
   triage(inboxItemId, KB_NEW_PAGE_TARGET, {
     spaceId,

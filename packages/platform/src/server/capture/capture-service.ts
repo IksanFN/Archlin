@@ -103,7 +103,8 @@ export interface CaptureService {
   snooze(tx: WriteTx, input: SnoozeInput): Promise<InboxItemView>;
   discard(tx: WriteTx, input: InboxItemIdInput): Promise<InboxItemView>;
   restore(tx: WriteTx, input: InboxItemIdInput): Promise<InboxItemView>;
-  triage(tx: WriteTx, input: TriageInput): Promise<TriageResult>;
+  // Its own transaction, so the outcome is logged only once it has committed.
+  triage(scope: OwnerScope, input: TriageInput): Promise<TriageResult>;
   suggestions(scope: OwnerScope, input: InboxItemIdInput): Promise<CaptureSuggestions>;
 }
 
@@ -307,6 +308,50 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
     return item(tx, inboxItemId);
   }
 
+  async function triageIn(tx: WriteTx, input: TriageInput): Promise<{ result: TriageResult; files: number }> {
+    const row = await lockItem(tx, input.inboxItemId);
+    if (row.status === 'triaged') throw itemTriaged(row.result_entity_id);
+    if (row.status === 'discarded') throw itemDiscarded();
+    const target = targets.get(input.targetId);
+    if (!target) throw new ValidationError('unknown_capture_target', 'Tujuan triage tidak dikenali');
+    const parsed = parseTargetInput(target, input.input);
+    const files = await filesOf(tx, row.id);
+    // The target takes the tree lock, and the blob lock always comes before it.
+    if (files.length > 0) await blobs.lock(tx);
+    const { entityId } = await target.commit(
+      {
+        id: row.id,
+        sourceLabel: row.source_label,
+        rawText: row.raw_text,
+        url: row.url,
+        createdAt: row.created_at,
+        timeZone: await ownerTimeZone(tx),
+        files,
+      },
+      parsed,
+      tx,
+    );
+    const db = dbOf(tx);
+    await db
+      .updateTable('inbox_items')
+      .set({
+        status: 'triaged',
+        result_entity_id: entityId,
+        triaged_at: clock.now(),
+        snoozed_until: null,
+        // The note holds the content now; only the keys that answer a late retry stay.
+        raw_text: '',
+        url: null,
+        source_label: null,
+        parsed: JSON.stringify(PLAIN_CAPTURE),
+      })
+      .where('id', '=', row.id)
+      .execute();
+    // The target holds its own references to the blobs now; the inbox rows would keep them alive twice.
+    await db.deleteFrom('inbox_item_files').where('inbox_item_id', '=', row.id).execute();
+    return { result: await createdEntity(tx, entityId), files: files.length };
+  }
+
   async function listPage(tx: ReadTx, tab: InboxTab, offset: number, now: Date): Promise<ItemRow[]> {
     const all = dbOf(tx).selectFrom('inbox_items').selectAll();
     const ordered =
@@ -459,49 +504,10 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
       return update(tx, row.id, { status: 'new', discarded_at: null });
     },
 
-    async triage(tx, input) {
-      const row = await lockItem(tx, input.inboxItemId);
-      if (row.status === 'triaged') throw itemTriaged(row.result_entity_id);
-      if (row.status === 'discarded') throw itemDiscarded();
-      const target = targets.get(input.targetId);
-      if (!target) throw new ValidationError('unknown_capture_target', 'Tujuan triage tidak dikenali');
-      const parsed = parseTargetInput(target, input.input);
-      const files = await filesOf(tx, row.id);
-      // The target takes the tree lock, and the blob lock always comes before it.
-      if (files.length > 0) await blobs.lock(tx);
-      const { entityId } = await target.commit(
-        {
-          id: row.id,
-          sourceLabel: row.source_label,
-          rawText: row.raw_text,
-          url: row.url,
-          createdAt: row.created_at,
-          timeZone: await ownerTimeZone(tx),
-          files,
-        },
-        parsed,
-        tx,
-      );
-      const db = dbOf(tx);
-      await db
-        .updateTable('inbox_items')
-        .set({
-          status: 'triaged',
-          result_entity_id: entityId,
-          triaged_at: clock.now(),
-          snoozed_until: null,
-          // The note holds the content now; only the keys that answer a late retry stay.
-          raw_text: '',
-          url: null,
-          source_label: null,
-          parsed: JSON.stringify(PLAIN_CAPTURE),
-        })
-        .where('id', '=', row.id)
-        .execute();
-      // The target holds its own references to the blobs now; the inbox rows would keep them alive twice.
-      await db.deleteFrom('inbox_item_files').where('inbox_item_id', '=', row.id).execute();
-      logger.info({ targetId: input.targetId, files: files.length, outcome: 'triaged' }, 'capture triaged');
-      return createdEntity(tx, entityId);
+    async triage(scope, input) {
+      const { result, files } = await uow.write(scope, (tx) => triageIn(tx, input));
+      logger.info({ targetId: input.targetId, files, outcome: 'triaged' }, 'capture triaged');
+      return result;
     },
 
     async suggestions(scope, input) {
