@@ -147,6 +147,24 @@ describe('inbox schema', () => {
     });
   });
 
+  // Every deleted entity runs this ON DELETE SET NULL lookup, under the tree lock of a Trash purge.
+  it('the lookup an entity delete runs on inbox_items is served by an index on result_entity_id', async () => {
+    const plan = await run(urls.migrator, async (q) => {
+      await q('BEGIN');
+      try {
+        await q('SET LOCAL enable_seqscan = off');
+        const { rows } = await q(
+          `EXPLAIN UPDATE ONLY public.inbox_items SET result_entity_id = NULL WHERE owner_id = $1 AND result_entity_id = $2`,
+          [ownerA, systemIds.uuidv7()],
+        );
+        return rows.map((row: { 'QUERY PLAN': string }) => row['QUERY PLAN']).join('\n');
+      } finally {
+        await q('ROLLBACK');
+      }
+    });
+    expect(plan).toMatch(/Index Cond: .*result_entity_id/);
+  });
+
   it('purging the result entity nulls result_entity_id and keeps the inbox row', async () => {
     const space = systemIds.uuidv7();
     const entity = systemIds.uuidv7();

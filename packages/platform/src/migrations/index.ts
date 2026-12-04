@@ -8,6 +8,7 @@ import { blobsMigration } from './202611161010_blobs';
 import { searchMigration } from './202611171200_search';
 import { systemStatusMigration } from './202611171210_system_status';
 import { captureMigration } from './202612041000_capture';
+import { inboxResultIndexMigration } from './202612051000_inbox_result_index';
 
 // Local names follow `<12-digit timestamp>_<name>`.
 export const platformMigrations: NamespacedMigrations = {
@@ -21,5 +22,6 @@ export const platformMigrations: NamespacedMigrations = {
     '202611171200_search': searchMigration,
     '202611171210_system_status': systemStatusMigration,
     '202612041000_capture': captureMigration,
+    '202612051000_inbox_result_index': inboxResultIndexMigration,
   },
 };
