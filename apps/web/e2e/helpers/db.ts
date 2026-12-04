@@ -198,3 +198,32 @@ export async function firstSearchableEntity(): Promise<{ entityId: string; title
     return { entityId: row.entity_id, title: row.title };
   });
 }
+
+export async function inboxItems(): Promise<
+  { id: string; sourceAdapter: string; sourceLabel: string | null; rawText: string; status: string; files: number }[]
+> {
+  return withClient(async (client) => {
+    const result = await client.query<{
+      id: string;
+      source_adapter: string;
+      source_label: string | null;
+      raw_text: string;
+      status: string;
+      files: number;
+    }>(
+      `select i.id, i.source_adapter, i.source_label, i.raw_text, i.status, count(f.id)::int as files
+         from public.inbox_items i
+         left join public.inbox_item_files f on f.owner_id = i.owner_id and f.inbox_item_id = i.id
+        group by i.id
+        order by i.created_at, i.id`,
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      sourceAdapter: row.source_adapter,
+      sourceLabel: row.source_label,
+      rawText: row.raw_text,
+      status: row.status,
+      files: row.files,
+    }));
+  });
+}

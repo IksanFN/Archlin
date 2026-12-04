@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2024",
+      "WebWorker"
+    ],
+    "tsBuildInfoFile": "./node_modules/.cache/tsc/tsconfig.sw.tsbuildinfo"
+  },
+  "include": [
+    "src/sw/**/*.ts"
+  ],
+  "exclude": [
+    "src/sw/**/*.test.ts"
+  ]
+}

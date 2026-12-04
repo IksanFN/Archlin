@@ -7,6 +7,7 @@ import { AppSidebar } from '~/components/app-sidebar';
 import { SpotlightProvider, useSpotlight } from '~/components/search/spotlight-provider';
 import { messages } from '~/i18n/id';
 import { knowledgeClient } from '~/lib/knowledge-client';
+import { useServiceWorker } from '~/lib/service-worker';
 import { AppError } from '~/server/errors';
 import { authStateFn } from '~/server/functions/auth';
 import { viewerFn } from '~/server/functions/account';
@@ -48,6 +49,7 @@ function MobileSearchAction() {
 }
 
 function AppLayout() {
+  useServiceWorker();
   const { viewer } = Route.useRouteContext();
   const { pathname } = useLocation();
   const title = mobileTitleFromMatches(useMatches(), pathname);

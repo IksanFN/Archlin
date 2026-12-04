@@ -10,7 +10,8 @@ export default defineConfig({
   fullyParallel: false,
   retries: 0,
   reporter: [['list'], ['html', { open: 'never' }]],
-  use: { baseURL: ORIGIN, locale: 'id-ID', timezoneId: 'Asia/Jakarta', trace: 'retain-on-failure' },
+  // Intercepted SW requests bypass page.route, so only the capture specs opt in.
+  use: { baseURL: ORIGIN, locale: 'id-ID', timezoneId: 'Asia/Jakarta', trace: 'retain-on-failure', serviceWorkers: 'block' },
   webServer: {
     command: 'node --env-file=e2e/.env.e2e .output/server/index.mjs',
     url: `${ORIGIN}/health`,

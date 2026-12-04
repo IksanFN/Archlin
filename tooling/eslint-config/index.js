@@ -82,6 +82,7 @@ export default function createEslintConfig({ rootDir }) {
         '**/test-results/**',
         'tooling/eslint-config/test/fixtures/**',
         'apps/web/src/routeTree.gen.ts',
+        'apps/web/public/sw.js',
       ],
     },
     js.configs.recommended,

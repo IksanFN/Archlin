@@ -12,6 +12,7 @@ models/cache/
 **/golden.local.json
 **/capture-golden.local.json
 apps/web/e2e/.files/
+apps/web/public/sw.js
 *.log
 
 .worktrees/
