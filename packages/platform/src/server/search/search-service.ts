@@ -194,7 +194,7 @@ export function createSearchService(deps: {
       updatedFrom: null,
       updatedBefore: null,
     };
-    // Both strategies read the whole text; only the parsed fields of a typed query would clip it.
+    // Both strategies read only `text`, so the whole capture goes there instead of the clipped form of a typed query.
     const query = { ...parseQuery(input.text), text: input.text };
     const ts = { positive: null, excluded: null, phrase: null };
     const { results, degraded } = await runStrategies(relatedStrategies, { scope, query, ts, filters });

@@ -128,6 +128,14 @@ describe('SearchService.related', () => {
     expect((await related(chat)).items.map((item) => item.hit.entityId)).toEqual([nginx]);
   });
 
+  it('reads words past the length a typed query is clipped to', async () => {
+    const nginx = await createItem('Restart nginx', NGINX);
+    provider.setStatus('loading');
+    // A copy of many short replies: few distinct words, the subject only far down.
+    const chat = `${'ok siap '.repeat(40)}nginx`;
+    expect((await related(chat)).items.map((item) => item.hit.entityId)).toEqual([nginx]);
+  });
+
   it('with the model unavailable it answers keyword matches and reports semantic as degraded', async () => {
     const nginx = await createItem('Restart nginx', NGINX);
     provider.setStatus('loading');

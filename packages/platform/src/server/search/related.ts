@@ -3,7 +3,7 @@ import type { OwnerUnitOfWork, ReadTx } from '@archlin/kernel';
 import { sql } from 'kysely';
 import type { SearchHit, SearchStrategyId } from '../../contracts';
 import { candidateFilter } from './filters';
-import { parseQuery } from './query-parser';
+import { wordsOf } from './query-parser';
 import type { SearchDatabase } from './schema';
 import type { SearchSettings } from './settings';
 import type { SearchStrategy } from './strategies';
@@ -32,11 +32,9 @@ export interface RelatedResult {
   degraded: SearchStrategyId[];
 }
 
-// A captured message is not a query, so its quotes and hyphens are punctuation rather than search syntax.
+// A captured message is not a typed query, so nothing in it is clipped or read as search syntax.
 function relatedTerms(text: string): string[] {
-  return parseQuery(text.replace(/["-]/g, ' '))
-    .terms.filter((term) => term.length >= TERM_MIN_CHARS)
-    .slice(0, RELATED_TERMS);
+  return [...new Set(wordsOf(text))].filter((term) => term.length >= TERM_MIN_CHARS).slice(0, RELATED_TERMS);
 }
 
 // Any shared word qualifies and ranking sorts them out; a long capture would almost never match every word.

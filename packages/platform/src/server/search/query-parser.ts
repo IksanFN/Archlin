@@ -35,6 +35,9 @@ const clip = (value: string, max: number): string => {
 const words = (chars: readonly string[]): string[] =>
   (chars.join('').match(WORD_RUN) ?? []).map((word) => clip(word, TOKEN_MAX_CHARS));
 
+// Every word of a text of any length, for a caller that is not reading a typed query.
+export const wordsOf = (text: string): string[] => words(Array.from(text.normalize('NFKC').toLowerCase()));
+
 export function parseQuery(input: string): ParsedQuery {
   const raw = clip(input, SEARCH_QUERY_MAX);
   const chars = Array.from(raw.normalize('NFKC').toLowerCase());
