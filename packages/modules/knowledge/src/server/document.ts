@@ -1,10 +1,11 @@
 import { ValidationError } from '@archlin/kernel';
+import type { ChunkSection } from '@archlin/kernel';
 import { LINK_TITLE_MAX } from '@archlin/platform/contracts';
 import { normalizeTitle } from '@archlin/platform/server';
 import type { JSONContent } from '@tiptap/core';
 import { Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
 import { z } from 'zod';
-import { documentText } from '../shared/document-text';
+import { documentText, nodeText } from '../shared/document-text';
 import { CALLOUT_VARIANTS, getDocumentSchema, isAllowedImageSrc, isAllowedLink } from '../shared/document-schema';
 
 function invalidDocument(): never {
@@ -92,6 +93,37 @@ export function parseDocument(json: unknown): ProseMirrorNode {
 // The only shape that is stored and hashed: unknown keys are gone and key order is the schema's.
 export function normalizeDocument(json: unknown): JSONContent {
   return parseDocument(json).toJSON() as JSONContent;
+}
+
+const HEADING_PATH_SEPARATOR = ' › ';
+const MAX_PATH_LEVEL = 3;
+
+// Splits the top-level blocks at h1 to h3, so each section keeps the path of headings it sits under.
+export function documentSections(doc: ProseMirrorNode): ChunkSection[] {
+  const sections: ChunkSection[] = [];
+  const path: string[] = [];
+  let parts: string[] = [];
+  let headingPath = '';
+
+  const flush = (): void => {
+    if (parts.length > 0) sections.push({ headingPath, text: parts.join('\n') });
+    parts = [];
+  };
+
+  doc.forEach((block) => {
+    const level: unknown = block.attrs.level;
+    if (block.type.name === 'heading' && typeof level === 'number' && level >= 1 && level <= MAX_PATH_LEVEL) {
+      flush();
+      path.length = level - 1;
+      path[level - 1] = nodeText(block).trim();
+      headingPath = path.filter((part) => part !== '').join(HEADING_PATH_SEPARATOR);
+      return;
+    }
+    const text = nodeText(block);
+    if (text.trim() !== '') parts.push(text);
+  });
+  flush();
+  return sections;
 }
 
 export { documentText };

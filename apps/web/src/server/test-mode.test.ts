@@ -1,11 +1,44 @@
+import type { EmbeddingProvider } from '@archlin/platform/server';
 import { describe, expect, it } from 'vitest';
-import { createControllableClock, handleTestRequest } from './test-mode';
+import { createControllableClock, createEmbeddingSwitch, handleTestRequest } from './test-mode';
+import type { TestModeContainer } from './test-mode';
 
 const START = new Date('2026-11-11T01:00:00.000Z');
 
-const setup = (testMode: boolean) => {
+function readyStub(): EmbeddingProvider {
+  return {
+    modelKey: 'stub@1',
+    dimensions: 4,
+    maxInputTokens: 64,
+    status: () => 'ready',
+    warmUp: () => Promise.resolve(),
+    countTokens: (text) => text.length,
+    embedPassages: async (texts) => texts.map(() => [1, 0, 0, 0]),
+    embedQuery: async () => [1, 0, 0, 0],
+  };
+}
+
+// Only an embed round reads these, and the requests here stop at validation before it.
+const unused = {
+  db: undefined as never,
+  uow: undefined as never,
+  registry: undefined as never,
+  searchIndexer: undefined as never,
+  clock: undefined as never,
+  logger: undefined as never,
+};
+
+const setup = (testMode: boolean, withSwitch = true) => {
   const testClock = createControllableClock(START);
-  return { container: { env: { testMode }, testClock: testMode ? testClock : null }, testClock };
+  const sw = testMode && withSwitch ? createEmbeddingSwitch(readyStub()) : null;
+  const container: TestModeContainer = {
+    ...unused,
+    env: { testMode },
+    testClock: testMode ? testClock : null,
+    embedding: sw ?? readyStub(),
+    embeddingSwitch: sw,
+  };
+  return { container, testClock, embeddingSwitch: sw };
 };
 
 const post = (body: unknown, path = '/__test/clock', method = 'POST') =>
@@ -32,11 +65,39 @@ describe('createControllableClock', () => {
   });
 });
 
+describe('createEmbeddingSwitch', () => {
+  it('the embedding switch turns a ready provider unavailable and back', async () => {
+    const inner = readyStub();
+    const sw = createEmbeddingSwitch(inner);
+    sw.setAvailable(false);
+    expect(sw.status()).toBe('error');
+    await expect(sw.embedQuery('x')).rejects.toMatchObject({ code: 'embedding_unavailable' });
+    await expect(sw.embedPassages(['x'])).rejects.toMatchObject({ code: 'embedding_unavailable' });
+    expect(() => sw.countTokens('x')).toThrow();
+    sw.setAvailable(true);
+    expect(sw.status()).toBe('ready');
+    await expect(sw.embedQuery('x')).resolves.toEqual([1, 0, 0, 0]);
+  });
+});
+
 describe('handleTestRequest', () => {
   it('is inert (404) when test mode is off', async () => {
     const { container } = setup(false);
     const response = await handleTestRequest(post({ advanceMs: 1000 }), container);
     expect(response.status).toBe(404);
+  });
+
+  it('test endpoints answer 404 outside test mode', async () => {
+    const res = await handleTestRequest(new Request('http://x/__test/search/embed', { method: 'POST' }), {
+      env: { testMode: false },
+      testClock: null,
+    } as never);
+    expect(res.status).toBe(404);
+    const emb = await handleTestRequest(post({ available: false }, '/__test/embedding'), {
+      env: { testMode: false },
+      testClock: null,
+    } as never);
+    expect(emb.status).toBe(404);
   });
 
   it('advances the clock and reports the new time', async () => {
@@ -73,5 +134,33 @@ describe('handleTestRequest', () => {
     expect((await handleTestRequest(malformed, container)).status).toBe(422);
     expect((await handleTestRequest(post({}, '/__test/other'), container)).status).toBe(404);
     expect((await handleTestRequest(post({}, '/__test/clock', 'GET'), container)).status).toBe(405);
+  });
+
+  it('toggles embedding availability and validates /__test/embedding requests', async () => {
+    const { container } = setup(true);
+    const off = await handleTestRequest(post({ available: false }, '/__test/embedding'), container);
+    expect(off.status).toBe(200);
+    expect(await off.json()).toEqual({ status: 'error' });
+
+    const on = await handleTestRequest(post({ available: true }, '/__test/embedding'), container);
+    expect(on.status).toBe(200);
+    expect(await on.json()).toEqual({ status: 'ready' });
+
+    expect((await handleTestRequest(post({ available: 'yes' }, '/__test/embedding'), container)).status).toBe(422);
+    expect((await handleTestRequest(post({ available: true, extra: 1 }, '/__test/embedding'), container)).status).toBe(422);
+    expect((await handleTestRequest(new Request('http://localhost:3000/__test/embedding', { method: 'POST', body: '{' }), container)).status).toBe(422);
+    expect((await handleTestRequest(post({}, '/__test/embedding', 'GET'), container)).status).toBe(405);
+
+    const noSwitch = setup(true, false);
+    expect((await handleTestRequest(post({ available: false }, '/__test/embedding'), noSwitch.container)).status).toBe(404);
+  });
+
+  it('validates method and body on /__test/search/embed', async () => {
+    const { container } = setup(true);
+    expect((await handleTestRequest(post({}, '/__test/search/embed', 'GET'), container)).status).toBe(405);
+    expect((await handleTestRequest(post({ extra: true }, '/__test/search/embed'), container)).status).toBe(422);
+    expect(
+      (await handleTestRequest(new Request('http://localhost:3000/__test/search/embed', { method: 'POST', body: '{' }), container)).status,
+    ).toBe(422);
   });
 });

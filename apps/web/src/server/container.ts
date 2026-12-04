@@ -9,16 +9,22 @@ import {
   createAccountService,
   createAuthService,
   createBlobService,
+  createDisabledEmbeddingProvider,
+  createE5LocalEmbeddingProvider,
   createEventPublisher,
   createLinkService,
   createLocalDiskStorage,
   createLogger,
   createPasswordHasher,
+  createSearchIndexer,
+  createSearchService,
   createSecretBox,
   createSpaceService,
+  createSystemStatusService,
   createTagService,
   createTotp,
   createTreeService,
+  platformHandlers,
   PLATFORM_EVENTS,
 } from '@archlin/platform/server';
 import type {
@@ -26,17 +32,21 @@ import type {
   AuthDeps,
   AuthService,
   BlobService,
+  EmbeddingProvider,
   FileStorage,
+  SearchIndexer,
+  SearchService,
   SpaceService,
+  SystemStatusService,
   TagService,
   TreeService,
 } from '@archlin/platform/server';
 import type { Kysely } from 'kysely';
-import { migrationSets, moduleDrafts } from '../../../../archlin.config';
+import { embeddingManifest, migrationSets, moduleDrafts, searchSettings } from '../../../../archlin.config';
 import { loadWebEnv } from './env';
 import type { WebEnv } from './env';
-import { createControllableClock } from './test-mode';
-import type { ControllableClock } from './test-mode';
+import { createControllableClock, createEmbeddingSwitch } from './test-mode';
+import type { ControllableClock, EmbeddingSwitch } from './test-mode';
 
 export interface WebContainer {
   env: WebEnv;
@@ -52,10 +62,20 @@ export interface WebContainer {
   tags: TagService;
   files: FileStorage;
   blobs: BlobService;
+  embedding: EmbeddingProvider;
+  embeddingSwitch: EmbeddingSwitch | null;
+  searchIndexer: SearchIndexer;
+  search: SearchService;
+  systemStatus: SystemStatusService;
   knowledge: KnowledgeApi;
   auth: AuthService;
   account: AccountService;
   expectedMigrations: readonly string[];
+}
+
+function createEmbeddingProvider(env: WebEnv, logger: Logger): EmbeddingProvider {
+  if (env.embedding === 'off' || env.modelsDir === null) return createDisabledEmbeddingProvider(embeddingManifest.dimensions);
+  return createE5LocalEmbeddingProvider({ modelsDir: env.modelsDir, manifest: embeddingManifest, logger });
 }
 
 function buildContainer(): WebContainer {
@@ -70,7 +90,7 @@ function buildContainer(): WebContainer {
   const uow = createOwnerUnitOfWork(db);
   const testClock = env.testMode ? createControllableClock(new Date()) : null;
   const clock = testClock ?? systemClock;
-  const registry = buildRegistry(moduleDrafts({ ids: systemIds }), PLATFORM_EVENTS);
+  const registry = buildRegistry(moduleDrafts({ ids: systemIds }), PLATFORM_EVENTS, platformHandlers({ clock }));
   const publisher = createEventPublisher({ registry, ids: systemIds, clock });
   const spaces = createSpaceService({ registry, ids: systemIds, clock });
   const tree = createTreeService({ registry, publisher, clock, ids: systemIds });
@@ -78,7 +98,19 @@ function buildContainer(): WebContainer {
   const files = createLocalDiskStorage(env.filesDir);
   const blobs = createBlobService({ registry, files, clock });
   const links = createLinkService({ registry, ids: systemIds, clock });
-  const knowledge = createKnowledgeApi({ tree, tags, links, blobs, publisher, clock, ids: systemIds });
+  const baseEmbedding = createEmbeddingProvider(env, logger);
+  const embeddingSwitch = env.testMode ? createEmbeddingSwitch(baseEmbedding) : null;
+  const embedding: EmbeddingProvider = embeddingSwitch ?? baseEmbedding;
+  // Loading takes seconds, so the first request starts warm-up in the background while /health reports loading.
+  void embedding.warmUp().catch((err: unknown) => {
+    const errorCode =
+      typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string' ? err.code : 'unknown';
+    logger.error({ errorCode, err }, 'embedding warm-up failed');
+  });
+  const searchIndexer = createSearchIndexer({ registry, clock });
+  const search = createSearchService({ uow, registry, provider: embedding, settings: searchSettings, clock, ids: systemIds, logger });
+  const systemStatus = createSystemStatusService({ uow, provider: embedding, indexer: searchIndexer, clock });
+  const knowledge = createKnowledgeApi({ tree, tags, links, blobs, search: searchIndexer, publisher, clock, ids: systemIds });
 
   const authDeps: AuthDeps = {
     db,
@@ -108,6 +140,11 @@ function buildContainer(): WebContainer {
     tags,
     files,
     blobs,
+    embedding,
+    embeddingSwitch,
+    searchIndexer,
+    search,
+    systemStatus,
     knowledge,
     auth: createAuthService(authDeps),
     account: createAccountService(authDeps),

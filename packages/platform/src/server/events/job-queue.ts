@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HANDLER_ID_PATTERN } from '../../contracts/status';
 
 export const OUTBOX_QUEUE = 'outbox-deliver';
 
@@ -9,7 +10,7 @@ export const OUTBOX_QUEUE_OPTIONS = { retryLimit: 5, retryDelay: 10, retryBackof
 export const deliveryPointerSchema = z.strictObject({
   ownerId: z.uuid(),
   eventId: z.uuid(),
-  handlerId: z.string().regex(/^[a-z][a-z0-9]{1,15}\.[a-z][a-zA-Z0-9]{0,47}$/),
+  handlerId: z.string().regex(HANDLER_ID_PATTERN),
 });
 
 export type DeliveryPointer = z.infer<typeof deliveryPointerSchema>;

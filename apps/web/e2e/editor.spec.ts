@@ -185,7 +185,7 @@ test('find and replace changes every match', async ({ page }) => {
   await page.keyboard.type('kucing makan ikan lalu kucing tidur');
 
   await page.keyboard.press('ControlOrMeta+f');
-  const find = page.getByLabel('Cari', { exact: true });
+  const find = page.getByRole('textbox', { name: 'Cari', exact: true });
   await expect(find).toBeFocused();
   await find.fill('kucing');
   await expect(page.getByText('1 dari 2')).toBeVisible();

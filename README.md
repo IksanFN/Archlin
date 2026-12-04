@@ -87,6 +87,22 @@ Backup harian jam 02:00 (`BACKUP_TZ`) disimpan 14 hari di volume `backups` sebag
 - Ekstraksi teks PDF dan DOCX berjalan di proses anak dengan batas heap 512 MB dan timeout 60 detik. Memori native proses itu tidak dibatasi oleh flag heap. Bila perlu batas keras, beri container `worker` `mem_limit` di `docker/compose.yml` (opsional, spec 13.5). Risiko ini belum ditutup.
 - Ekstraksi memerlukan hasil build worker (`pnpm --filter @archlin/worker build`) karena proses anaknya adalah `dist/extract-child.mjs`; image `worker` sudah memuatnya.
 
+## Model pencarian makna
+
+Pencarian makna memakai model `multilingual-e5-small` yang dijalankan lokal. Jalankan `node scripts/fetch-model.mjs` sekali setelah clone: skrip mengunduh sekitar 135 MB ke `models/cache/`, memeriksa ukuran dan sha256 setiap berkas terhadap `models/multilingual-e5-small.json`, dan melewati berkas yang sudah benar. Ini satu-satunya koneksi ke Hugging Face, dan tidak ada data pengguna yang dikirim.
+
+- `ARCHLIN_MODELS_DIR` (path absolut, diisi `generate-env.mjs`) wajib selama `ARCHLIN_EMBEDDING=e5`, yang merupakan nilai bawaan.
+- `ARCHLIN_EMBEDDING=off` menjalankan aplikasi tanpa model; pencarian makna mati dan tidak ada direktori model yang diperlukan.
+- `pnpm test:e2e` dan `pnpm test:search` butuh model ini di `models/cache/`. `pnpm test:search` menjalankan test pencarian dan spike model, termasuk golden set kualitas.
+- Image `web` dan `worker` memuat model di `/app/models` (`ARCHLIN_MODELS_DIR=/app/models`, `ARCHLIN_EMBEDDING=e5`). Model diunduh dan diverifikasi saat build lewat `scripts/fetch-model.mjs`, tidak disalin dari mesin host, dan tidak ada unduhan saat container berjalan (`allowRemoteModels` mati). Build gagal bila ukuran atau sha256 sebuah berkas tidak cocok. Image `worker` juga membawa `node_modules` hasil `pnpm deploy` untuk runtime transformers dan binding native.
+- Ukuran image (diukur dengan `podman image ls`): `web` 475 MB, `worker` 751 MB (termasuk `node_modules` native sekitar 397 MB), `migrate` 241 MB. Model di dalam image sekitar 130 MB.
+- Untuk server dengan RAM kecil, set `ARCHLIN_EMBEDDING: "off"` pada `web` dan `worker` di `docker/compose.yml` (spec 14.2). Pencarian kata kunci tetap jalan.
+- Alamat `/search?q=...` tersimpan di riwayat browser (R08), sedangkan server tidak mencatat isi kueri.
+
+## Status sistem
+
+Halaman Status sistem menampilkan kondisi worker (detak jantung), model embedding di web dan worker, antrean job dan indeks pencarian, serta waktu backup terakhir. Backup mencatat hasilnya ke tabel `backup_runs`, jadi "Backup terakhir" terisi setelah backup pertama selesai. Halaman ini hanya memuat hitungan dan status; judul catatan hanya muncul untuk job yang gagal, isi catatan tidak pernah.
+
 ## Keamanan dan privasi
 
 - Isi catatan, kueri pencarian, dan embedding tidak keluar dari server; tidak ada telemetri dan tidak ada CDN. Log tidak mencatat isi catatan.

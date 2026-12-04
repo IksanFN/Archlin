@@ -1,11 +1,10 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
-import { resetAccount } from './helpers/db';
+import type { Locator, Page } from '@playwright/test';
+import { expectTouchHitArea, TOUCH_TARGET_PX } from './helpers/a11y';
+import { insertBlockedDelivery, resetAccount, setWorkerHeartbeat } from './helpers/db';
 import { completeSetup, gotoSettled, reloadSettled } from './helpers/flows';
 import { editorOf, pasteHtml, waitSaved } from './helpers/knowledge';
-
-// A 44px target measures as 43.99998 on a fractional device pixel ratio; this absorbs that float noise, not a real shortfall.
-const TOUCH_TARGET_PX = 44 - 0.01;
+import { serverNow } from './helpers/totp';
 
 test.beforeEach(async () => {
   await resetAccount();
@@ -392,4 +391,166 @@ test('long table controls reserve a shell viewport and preserve focus across res
   await editor.locator('p').filter({ hasText: 'Sesudah tabel' }).click();
   await expect(dock).toBeEmpty();
   await expect(content).toHaveCSS('display', 'contents');
+});
+
+async function expectTouchHeight(locator: Locator, label: string): Promise<void> {
+  const box = await locator.boundingBox();
+  expect(box?.height ?? 0, `${label} height`).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+}
+
+async function expectTouchSquare(locator: Locator, label: string): Promise<void> {
+  const box = await locator.boundingBox();
+  expect(box?.width ?? 0, `${label} width`).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  expect(box?.height ?? 0, `${label} height`).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+}
+
+test('the top bar search button opens full-screen spotlight with touch-sized controls', async ({ page }) => {
+  test.skip(!(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)), 'Touch layout requires a coarse pointer');
+  await startWithPage(page);
+
+  const searchTrigger = page.getByRole('banner').getByRole('button', { name: 'Cari', exact: true });
+  await expect(searchTrigger).toBeVisible();
+  await expectTouchSquare(searchTrigger, 'top bar Cari');
+
+  await searchTrigger.click();
+  const dialog = page.getByRole('dialog');
+  const input = page.getByRole('combobox', { name: 'Cari catatan' });
+  await expect(dialog).toBeVisible();
+  await expect(input).toBeFocused();
+
+  const viewport = page.viewportSize();
+  const box = await dialog.boundingBox();
+  if (viewport === null || box === null) throw new Error('the viewport and spotlight dialog must have sizes');
+  expect(Math.round(box.x)).toBe(0);
+  expect(Math.round(box.y)).toBe(0);
+  expect(Math.round(box.width)).toBe(viewport.width);
+  expect(Math.round(box.height)).toBe(viewport.height);
+
+  const closeButton = dialog.getByRole('button', { name: 'Tutup pencarian' });
+  await expect(closeButton).toBeVisible();
+  await expectTouchSquare(closeButton, 'spotlight Tutup pencarian');
+
+  await input.fill('Halaman ponsel');
+  const hit = dialog.getByRole('option', { name: /Halaman ponsel/ });
+  await expect(hit).toBeVisible();
+  await hit.click();
+  await expect(dialog).toBeHidden();
+
+  await searchTrigger.click();
+  await expect(dialog).toBeVisible();
+  const clearHistory = dialog.getByRole('button', { name: 'Hapus riwayat' });
+  await expect(clearHistory).toBeVisible();
+  await expectTouchHeight(clearHistory, 'spotlight Hapus riwayat');
+
+  await dialog.getByRole('button', { name: 'Tutup pencarian' }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test('search and system status have no horizontal overflow and touch-sized controls', async ({ page, request }) => {
+  test.skip(!(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)), 'Touch layout requires a coarse pointer');
+  await startWithPage(page);
+
+  // Record one query so the empty /search state renders the history list and its clear button.
+  await page.getByRole('banner').getByRole('button', { name: 'Cari', exact: true }).click();
+  const combobox = page.getByRole('combobox', { name: 'Cari catatan' });
+  await combobox.fill('Halaman');
+  await page.getByRole('option', { name: /Halaman ponsel/ }).click();
+  await expect(combobox).toBeHidden();
+
+  await expectNoHorizontalScroll('/search', page);
+  await expectTouchHeight(page.getByRole('button', { name: 'Hapus riwayat' }), 'search Hapus riwayat');
+
+  const filterTrigger = page.getByRole('button', { name: /^Filter/ });
+  await expectTouchHeight(filterTrigger, 'search Filter');
+  await filterTrigger.click();
+  const main = page.getByRole('main');
+  const spaceSelect = main.getByLabel('Space', { exact: true });
+  await expect(spaceSelect).toBeVisible();
+  await expectTouchHeight(spaceSelect, 'search Space');
+  await expectTouchHeight(main.getByLabel('Tipe', { exact: true }), 'search Tipe');
+  // Input wraps the native control in a bordered 44px frame that forwards taps to focus it.
+  await expectTouchHeight(main.getByLabel('Dari', { exact: true }).locator('..'), 'search Dari');
+  await expectTouchHeight(main.getByLabel('Sampai', { exact: true }).locator('..'), 'search Sampai');
+
+  await spaceSelect.selectOption({ label: 'Kerja' });
+  const clearFilter = main.getByRole('button', { name: 'Hapus filter' });
+  await expect(clearFilter).toBeVisible();
+  await expectTouchHeight(clearFilter, 'search Hapus filter');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+  await expectNoHorizontalScroll('/search?q=Halaman', page);
+  await expect(page.getByRole('article').first()).toContainText('Halaman ponsel');
+
+  await gotoSettled(page, '/search?q=xqzvplorbt');
+  await page.getByRole('button', { name: /^Filter/ }).click();
+  await main.getByLabel('Space', { exact: true }).selectOption({ label: 'Kerja' });
+  await expect(page.getByRole('heading', { name: /Tidak ada yang cocok/ })).toBeVisible();
+  await expectTouchHeight(main.getByRole('button', { name: 'Hapus filter' }).last(), 'empty state Hapus filter');
+
+  const now = await serverNow(request);
+  await setWorkerHeartbeat({ secondsAgo: 10, embedding: 'ready', now });
+  await insertBlockedDelivery({ handlerId: 'kb.mobileRetry', errorCode: 'send_failed', attempts: 10, now });
+  await insertBlockedDelivery({ handlerId: 'kb.mobileDismiss', errorCode: 'max_attempts', attempts: 10, now });
+
+  await expectNoHorizontalScroll('/settings/system', page);
+  await expect(page.getByRole('heading', { level: 1, name: 'Status sistem' })).toBeVisible();
+  await expectTouchHeight(page.getByRole('button', { name: 'Muat ulang' }), 'system Muat ulang');
+  await expectTouchHeight(page.getByRole('button', { name: 'Re-index semua' }), 'system Re-index semua');
+  const failures = page.getByRole('region', { name: 'Job gagal' });
+  await expectTouchHeight(failures.getByRole('button', { name: 'Coba lagi semua' }), 'system Coba lagi semua');
+  await expectTouchHeight(failures.getByRole('button', { name: 'Coba lagi', exact: true }).first(), 'system Coba lagi');
+  await expectTouchHeight(failures.getByRole('button', { name: 'Abaikan' }).first(), 'system Abaikan');
+});
+
+test('padded touch targets reach 44px without covering their neighbours', async ({ page }) => {
+  test.skip(!(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)), 'Touch layout requires a coarse pointer');
+  await startWithPage(page);
+
+  await page.getByRole('button', { name: 'Buka navigasi' }).click();
+  await page.getByRole('dialog', { name: 'Navigasi utama' }).getByRole('button', { name: 'Buat space' }).first().click();
+  const spaceDialog = page.getByRole('dialog', { name: 'Buat space' });
+  await expectTouchHitArea(spaceDialog.getByRole('button', { name: 'Batal' }), 'space dialog Batal');
+  await expectTouchHitArea(spaceDialog.getByRole('button', { name: 'Buat space' }), 'space dialog Buat space');
+  await spaceDialog.getByRole('button', { name: 'Batal' }).click();
+  await expect(spaceDialog).toBeHidden();
+  // The drawer stays open under the dialog and is hidden from the tree until the dialog has gone.
+  const drawer = page.getByRole('dialog', { name: 'Navigasi utama' });
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+
+  const searchTrigger = page.getByRole('banner').getByRole('button', { name: 'Cari', exact: true });
+  await searchTrigger.click();
+  const spotlight = page.getByRole('dialog');
+  const input = spotlight.getByRole('combobox', { name: 'Cari catatan' });
+  for (const name of ['Semua', 'Halaman', 'Lampiran']) {
+    await expectTouchHitArea(spotlight.getByRole('radio', { name }), `spotlight scope ${name}`);
+  }
+  await input.fill('status');
+  await expectTouchHeight(spotlight.getByRole('option', { name: 'Buka Status sistem' }), 'spotlight command row');
+  // See-all is offered only next to results.
+  await input.fill('Halaman');
+  await expectTouchHeight(spotlight.getByRole('option', { name: /^Lihat semua hasil/ }), 'spotlight see-all row');
+  await input.fill('Halaman ponsel');
+  await spotlight.getByRole('option', { name: /Halaman ponsel/ }).first().click();
+  await expect(spotlight).toBeHidden();
+  await searchTrigger.click();
+  await expectTouchHeight(spotlight.getByRole('option').filter({ hasText: /^Halaman ponsel$/ }), 'spotlight history row');
+  await spotlight.getByRole('button', { name: 'Tutup pencarian' }).click();
+
+  await gotoSettled(page, '/search?q=Halaman');
+  const main = page.getByRole('main');
+  for (const name of ['Semua', 'Halaman', 'Lampiran']) {
+    await expectTouchHitArea(main.getByRole('radio', { name }), `search scope ${name}`);
+  }
+  await page.getByRole('button', { name: /^Filter/ }).click();
+  await expectTouchHeight(main.locator('[data-slot="chip-input"] > div').first(), 'search Tag field');
+
+  await gotoSettled(page, '/settings/system');
+  await page.getByRole('button', { name: 'Re-index semua' }).click();
+  const reindex = page.getByRole('dialog', { name: 'Re-index semua catatan?' });
+  await expectTouchHitArea(reindex.getByRole('button', { name: 'Batal' }), 'reindex Batal');
+  await expectTouchHitArea(reindex.getByRole('button', { name: 'Re-index', exact: true }), 'reindex Re-index');
+  await reindex.getByRole('button', { name: 'Batal' }).click();
+  await expect(reindex).toBeHidden();
 });

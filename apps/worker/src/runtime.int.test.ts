@@ -3,6 +3,7 @@ import { createDatabase, createOwnerUnitOfWork } from '@archlin/db/runtime';
 import { buildRegistry, systemClock, systemIds } from '@archlin/kernel';
 import type { Clock, EventPublisher, Logger, OwnerScope } from '@archlin/kernel';
 import { issueOwnerScope } from '@archlin/kernel/trusted';
+import type { EmbeddingStatus } from '@archlin/platform/contracts';
 import { platformMigrations } from '@archlin/platform/migrations';
 import {
   BLOB_GC_GRACE_MS,
@@ -98,7 +99,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await asMigrator('truncate public.outbox_events, public.fixture_pings, public.fixture_audit, public.fixture_sync_marks, public.fixture_switches cascade');
+  await asMigrator('truncate public.outbox_events, public.fixture_pings, public.fixture_audit, public.fixture_sync_marks, public.fixture_switches, public.worker_status cascade');
   // Same connection settings the production worker uses: cortex_app, no migration, no schema creation.
   boss = new PgBoss({
     connectionString: urls.app,
@@ -326,5 +327,67 @@ describe('worker runtime', () => {
     await runtime.start();
     await expect.poll(() => new Set(seen), { timeout: 10_000, interval: 50 }).toEqual(new Set([ownerA, ownerB]));
     expect(logs.some((line) => line.task === 'test.probe' && line.level === 50)).toBe(true);
+  });
+
+  const heartbeatRuntime = (heartbeat: () => { embedding: EmbeddingStatus; modelKey: string | null }, logger: Logger = noopLogger) =>
+    createWorkerRuntime({
+      db,
+      uow,
+      registry: buildRegistry([fixtureModule]),
+      queue: createPgBossQueue(boss),
+      clock: systemClock,
+      logger,
+      expectedMigrations,
+      pollIntervalMs: 200,
+      sweepIntervalMs: 2000,
+      schemaPollMs: 200,
+      tree: defaultTree,
+      listOwnerIds,
+      files: createInMemoryStorage(systemClock),
+      tasks: [],
+      heartbeat,
+      heartbeatIntervalMs: 50,
+    });
+
+  const heartbeatRow = async () =>
+    (
+      await asMigrator<{ started_at: Date; seen_at: Date; embedding_status: string; model_key: string | null }>(
+        'select started_at, seen_at, embedding_status, model_key from public.worker_status',
+      )
+    ).rows[0];
+
+  it('writes a heartbeat at start and keeps it fresh', async () => {
+    let embedding: EmbeddingStatus = 'loading';
+    runtime = heartbeatRuntime(() => ({ embedding, modelKey: 'fake@1/fp32' }));
+    await runtime.start();
+    const first = await heartbeatRow();
+    expect(first).toMatchObject({ model_key: 'fake@1/fp32' });
+
+    embedding = 'ready';
+    await expect.poll(async () => (await heartbeatRow())?.embedding_status, { timeout: 10_000, interval: 50 }).toBe('ready');
+    const later = await heartbeatRow();
+    expect(later?.seen_at.getTime()).toBeGreaterThan(first?.seen_at.getTime() ?? Infinity);
+    expect(later?.started_at).toEqual(first?.started_at);
+  });
+
+  it('keeps running and logs when a heartbeat cannot be written', async () => {
+    const logs: Record<string, unknown>[] = [];
+    const capture: Logger = {
+      debug: () => undefined,
+      info: () => undefined,
+      warn: () => undefined,
+      error: (obj) => void logs.push({ ...obj }),
+      child: () => capture,
+    };
+    let broken = true;
+    runtime = heartbeatRuntime(() => {
+      if (broken) throw new Error('no status');
+      return { embedding: 'off', modelKey: null };
+    }, capture);
+    await runtime.start();
+    expect(logs.some((line) => line.loop === 'heartbeat')).toBe(true);
+
+    broken = false;
+    await expect.poll(heartbeatRow, { timeout: 10_000, interval: 50 }).toMatchObject({ embedding_status: 'off', model_key: null });
   });
 });

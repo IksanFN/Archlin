@@ -8,6 +8,7 @@ import type { TreeService } from './tree-service';
 
 export interface TagService {
   suggest(tx: ReadTx, prefix: string, limit?: number): Promise<TagRef[]>;
+  byIds(tx: ReadTx, ids: readonly string[]): Promise<TagRef[]>;
   forEntity(tx: ReadTx, entityId: string): Promise<TagRef[]>;
   setForEntity(tx: WriteTx, entityId: string, names: readonly string[]): Promise<TagRef[]>;
 }
@@ -118,6 +119,17 @@ export function createTagService(deps: { tree: TreeService; ids: Ids; clock: Clo
         .where(sql<boolean>`starts_with(lower(name), lower(${prefix}))`)
         .orderBy(sql`lower(name)`)
         .limit(limit)
+        .execute();
+      return rows.map(toRef);
+    },
+
+    async byIds(tx, ids) {
+      if (ids.length === 0) return [];
+      const rows = await dbOf(tx)
+        .selectFrom('tags')
+        .select(['id', 'name'])
+        .where('id', 'in', ids)
+        .orderBy(sql`lower(name)`)
         .execute();
       return rows.map(toRef);
     },

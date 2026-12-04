@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { Client } from 'pg';
@@ -20,9 +21,11 @@ async function withClient<T>(run: (client: Client) => Promise<T>): Promise<T> {
   }
 }
 
-// Gives every spec a first-run install: no account, no sessions, no failed-login history.
+// Gives every spec a first-run install: no account, no sessions, no failed-login history, no worker/backup rows.
 export async function resetAccount(): Promise<void> {
-  await withClient((client) => client.query('truncate public.users, public.auth_attempts restart identity cascade'));
+  await withClient((client) =>
+    client.query('truncate public.users, public.auth_attempts, public.worker_status, public.backup_runs restart identity cascade'),
+  );
 }
 
 export async function userCount(): Promise<number> {
@@ -93,5 +96,105 @@ export async function pageVersion(entityId: string): Promise<number> {
     const row = result.rows[0];
     if (row === undefined) throw new Error(`no kb page for entity ${entityId}`);
     return row.version;
+  });
+}
+
+// The E2E server runs no worker, so a spec seeds the heartbeat row directly.
+export async function setWorkerHeartbeat(opts: {
+  secondsAgo: number;
+  embedding: 'idle' | 'loading' | 'ready' | 'error' | 'off';
+  modelKey?: string | null;
+  now?: Date;
+}): Promise<void> {
+  const base = opts.now ?? new Date();
+  const seenAt = new Date(base.getTime() - opts.secondsAgo * 1000);
+  const startedAt = new Date(seenAt.getTime() - 60_000);
+  await withClient((client) =>
+    client.query(
+      `insert into public.worker_status (id, started_at, seen_at, embedding_status, model_key)
+       values ('worker', $1, $2, $3, $4)
+       on conflict (id) do update
+         set started_at = excluded.started_at,
+             seen_at = excluded.seen_at,
+             embedding_status = excluded.embedding_status,
+             model_key = excluded.model_key`,
+      [startedAt, seenAt, opts.embedding, opts.modelKey ?? null],
+    ),
+  );
+}
+
+export async function insertBlockedDelivery(opts?: {
+  handlerId?: string;
+  eventType?: string;
+  errorCode?: string;
+  attempts?: number;
+  secondsAgo?: number;
+  now?: Date;
+}): Promise<{ eventId: string; handlerId: string }> {
+  const base = opts?.now ?? new Date();
+  const createdAt = new Date(base.getTime() - (opts?.secondsAgo ?? 3600) * 1000);
+  const eventId = randomUUID();
+  const aggregateId = randomUUID();
+  const handlerId = opts?.handlerId ?? 'kb.attachmentExtraction';
+  const eventType = opts?.eventType ?? 'kb.page.updated';
+  const errorCode = opts?.errorCode ?? 'send_failed';
+  const attempts = opts?.attempts ?? 10;
+
+  return withClient(async (client) => {
+    const owner = await client.query<{ id: string }>('select id from public.users limit 1');
+    const ownerId = owner.rows[0]?.id;
+    if (ownerId === undefined) throw new Error('no user exists to own a blocked delivery');
+    await client.query(
+      `insert into public.outbox_events (owner_id, event_id, type, schema_version, aggregate_id, aggregate_revision, occurred_at, payload)
+       values ($1, $2, $3, 1, $4, 1, $5, '{}'::jsonb)`,
+      [ownerId, eventId, eventType, aggregateId, createdAt],
+    );
+    await client.query(
+      `insert into public.outbox_deliveries (owner_id, event_id, handler_id, status, attempts, next_attempt_at, last_error_code, created_at)
+       values ($1, $2, $3, 'blocked', $4, $5, $6, $5)`,
+      [ownerId, eventId, handlerId, attempts, createdAt, errorCode],
+    );
+    return { eventId, handlerId };
+  });
+}
+
+export async function setEmbeddingFailed(
+  entityId: string,
+  opts?: { attempts?: number; secondsAgo?: number; now?: Date },
+): Promise<void> {
+  const base = opts?.now ?? new Date();
+  const requestedAt = new Date(base.getTime() - (opts?.secondsAgo ?? 7200) * 1000);
+  await withClient(async (client) => {
+    const result = await client.query(
+      `update public.search_documents
+          set embed_error = 'provider_failed', embed_attempts = $2, embed_requested_at = $3
+        where entity_id = $1`,
+      [entityId, opts?.attempts ?? 3, requestedAt],
+    );
+    if (result.rowCount !== 1) throw new Error(`no search document for entity ${entityId}`);
+  });
+}
+
+export async function insertBackupRun(opts: { secondsAgo: number; sizeBytes: number; now?: Date }): Promise<void> {
+  const base = opts.now ?? new Date();
+  const finishedAt = new Date(base.getTime() - opts.secondsAgo * 1000);
+  await withClient((client) =>
+    client.query('insert into public.backup_runs (finished_at, size_bytes) values ($1, $2)', [finishedAt, opts.sizeBytes]),
+  );
+}
+
+export async function firstSearchableEntity(): Promise<{ entityId: string; title: string }> {
+  return withClient(async (client) => {
+    const result = await client.query<{ entity_id: string; title: string }>(
+      `select d.entity_id, e.title
+         from public.search_documents d
+         inner join public.entities e on e.owner_id = d.owner_id and e.id = d.entity_id
+        where e.deleted_at is null and e.title <> ''
+        order by e.created_at
+        limit 1`,
+    );
+    const row = result.rows[0];
+    if (row === undefined) throw new Error('no searchable entity exists');
+    return { entityId: row.entity_id, title: row.title };
   });
 }

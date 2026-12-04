@@ -80,7 +80,9 @@ function Button({
     onClick?.(event);
   };
 
-  const classes = cn(buttonVariants({ variant, size }), className);
+  // Ghost and row buttons sit in dense rows, where a wider hit area would cover the neighbours; icon-sm grows itself.
+  const touchHit = variant !== 'ghost' && (size ?? 'default') === 'default';
+  const classes = cn(buttonVariants({ variant, size }), touchHit && 'relative touch-hit', className);
 
   if (asChild) {
     return (

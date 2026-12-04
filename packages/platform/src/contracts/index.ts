@@ -31,6 +31,29 @@ export type {
 } from './auth';
 export { emojiIconSchema, isSingleEmoji } from './icons';
 export {
+  HISTORY_KEPT,
+  HISTORY_SHOWN,
+  RECENT_LIMIT,
+  recordSearchInputSchema,
+  SEARCH_KIND_PATTERN,
+  SEARCH_OFFSET_MAX,
+  SEARCH_PAGE_MAX,
+  SEARCH_QUERY_MAX,
+  searchInputSchema,
+  TITLE_SUGGESTION_LIMIT,
+} from './search';
+export type {
+  RecordSearchInput,
+  SearchHit,
+  SearchInput,
+  SearchReason,
+  SearchResponse,
+  SearchScope,
+  SearchStrategyId,
+  SnippetPart,
+  TitleSuggestion,
+} from './search';
+export {
   createSpaceInputSchema,
   listSpacesInputSchema,
   reorderInputSchema,
@@ -48,8 +71,8 @@ export type {
   SpaceSummary,
   UpdateSpaceInput,
 } from './spaces';
-export { setEntityTagsInputSchema, suggestTagsInputSchema, tagNameSchema } from './tags';
-export type { SetEntityTagsInput, SuggestTagsInput, TagRef } from './tags';
+export { setEntityTagsInputSchema, suggestTagsInputSchema, tagNameSchema, tagsByIdInputSchema } from './tags';
+export type { SetEntityTagsInput, SuggestTagsInput, TagRef, TagsByIdInput } from './tags';
 export {
   entityIdInputSchema,
   MAX_TREE_DEPTH,
@@ -79,3 +102,12 @@ export { LINK_SNIPPET_MAX, LINK_TITLE_MAX, linkKey } from './links';
 export type { InboundLink, LinkKind, LinkRef, LinkTarget, OutboundLink } from './links';
 export { blobKey, STAGING_PREFIX } from './files';
 export type { ExtractionErrorCode, ExtractResult, TextExtractor } from './files';
+export type { EmbeddingStatus } from './embedding';
+export {
+  deliveryRefInputSchema,
+  embeddingRefInputSchema,
+  FAILURES_SHOWN,
+  HANDLER_ID_PATTERN,
+  WORKER_STALE_MS,
+} from './status';
+export type { DeliveryRefInput, EmbeddingRefInput, FailureItem, SystemStatus, WorkerEmbeddingStatus, WorkerState } from './status';

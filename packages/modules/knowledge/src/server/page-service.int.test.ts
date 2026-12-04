@@ -9,9 +9,11 @@ import {
   createBlobService,
   createEventPublisher,
   createLinkService,
+  createSearchIndexer,
   createSpaceService,
   createTagService,
   createTreeService,
+  platformHandlers,
 } from '@archlin/platform/server';
 import type { EntitiesDatabase } from '@archlin/platform/server';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
@@ -33,8 +35,9 @@ const NOW = new Date('2026-11-12T00:00:00.000Z');
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EMPTY_CONTEXT = { summary: null, whenToUse: null, source: null, aliases: [] as string[] };
 
-const registry = buildRegistry([createKnowledgeModule({ ids: systemIds })], PLATFORM_EVENTS);
 const clock = new FakeClock(NOW);
+const registry = buildRegistry([createKnowledgeModule({ ids: systemIds })], PLATFORM_EVENTS, platformHandlers({ clock }));
+const search = createSearchIndexer({ registry, clock });
 const ids = new SequenceIds();
 const publisher = createEventPublisher({ registry, ids: systemIds, clock });
 const spaces = createSpaceService({ registry, ids: systemIds, clock });
@@ -43,7 +46,7 @@ const tags = createTagService({ tree, ids: systemIds, clock });
 const links = createLinkService({ registry, ids: systemIds, clock });
 const storage = createInMemoryStorage(clock);
 const blobs = createBlobService({ registry, files: storage, clock });
-const api = createKnowledgeApi({ tree, tags, links, blobs, publisher, clock, ids });
+const api = createKnowledgeApi({ tree, tags, links, blobs, publisher, clock, ids, search });
 
 let urls: TestDbUrls;
 let ownerA: string;
@@ -723,8 +726,6 @@ describe('PageService links', () => {
     write((tx) => api.pages.renamePage(tx, { entityId: page.entityId, title }));
   const screenOf = (page: { entityId: string }, recordView = false) =>
     write((tx) => api.pages.screen(tx, { entityId: page.entityId, recordView }));
-  const suggest = (q: string, excludeId: string | null = null) =>
-    read((tx) => api.pages.suggestPages(tx, { q, spaceId: defaultSpaceId, excludeId }));
   const pageVersionOf = async (page: { entityId: string }) =>
     (await read((tx) => api.pages.getPage(tx, page.entityId))).version;
   const viewCountOf = async (page: { entityId: string }) =>
@@ -783,7 +784,8 @@ describe('PageService links', () => {
     const linked = await write((tx) => api.pages.createLinkedPage(tx, { sourceEntityId: source.entityId, title: 'rapat' }));
 
     expect(linked.entityId).toBe(target.entityId);
-    expect((await suggest('Rapat')).map((suggestion) => suggestion.entityId)).toEqual([target.entityId]);
+    const roots = await read((tx) => tree.children(tx, { spaceId: defaultSpaceId, parentId: null }));
+    expect(roots.filter((node) => node.title === 'Rapat').map((node) => node.id)).toEqual([target.entityId]);
     expect((await screenOf(source)).linkTargets[0]?.target?.id).toBe(target.entityId);
   });
 
@@ -800,14 +802,6 @@ describe('PageService links', () => {
     await expect(
       write((tx) => api.pages.createLinkedPage(tx, { sourceEntityId: source.entityId, title: 'Rapat' })),
     ).rejects.toMatchObject({ code: 'link_target_ambiguous' });
-  });
-
-  it('suggestPages puts exact title matches first so they are never cut off by the limit', async () => {
-    const exact = await createPageTitled('Rapat', otherSpaceId);
-    for (let index = 0; index < 10; index += 1) await createPageTitled(`Rapat mingguan ${index}`);
-    const found = await suggest('rapat');
-    expect(found).toHaveLength(10);
-    expect(found[0]?.entityId).toBe(exact.entityId);
   });
 
   it('createLinkedPage puts a quick note at the root of the source space', async () => {
@@ -861,49 +855,12 @@ describe('PageService links', () => {
     expect((await screenOf(target)).backlinks).toEqual([]);
   });
 
-  it('suggestPages finds by title or alias, current space first, and escapes LIKE characters', async () => {
-    const other = await createPageTitled('Deploy ke production', otherSpaceId);
-    const here = await createPageTitled('Deploy staging');
-    await save(here, docWith(), { aliases: ['rilis'] });
-    await createPageTitled('100% selesai');
-    expect((await suggest('deploy')).map((suggestion) => suggestion.entityId)).toEqual([here.entityId, other.entityId]);
-    expect((await suggest('rilis')).map((suggestion) => suggestion.entityId)).toEqual([here.entityId]);
-    expect((await suggest('0%')).map((suggestion) => suggestion.title)).toEqual(['100% selesai']);
-    expect((await suggest('_')).length).toBe(0);
-  });
-
-  it('suggestPages ignores accents, trashed pages, archived spaces and the excluded page', async () => {
-    const cafe = await createPageTitled('Café harian');
-    const trashed = await createPageTitled('Cafe lama');
-    await write((tx) => tree.trash(tx, trashed.entityId));
-    const archivedSpace = (await uow.write(scopeA(), (tx) => spaces.create(tx, { name: 'Arsip', icon: null }))).id;
-    await createPageTitled('Cafe arsip', archivedSpace);
-    await write((tx) => spaces.archive(tx, archivedSpace));
-    expect((await suggest('cafe')).map((suggestion) => suggestion.entityId)).toEqual([cafe.entityId]);
-    expect(await suggest('cafe', cafe.entityId)).toEqual([]);
-  });
-
-  it('suggestPages with an empty query lists the latest pages, current space first', async () => {
-    const other = await createPageTitled('Di tempat lain', otherSpaceId);
-    const here = await createPageTitled('Di sini');
-    expect((await suggest('')).map((suggestion) => suggestion.entityId)).toEqual([here.entityId, other.entityId]);
-  });
-
   it('createLinkedPage refuses a source that is in trash', async () => {
     const source = await createPageTitled('Indeks');
     await write((tx) => tree.trash(tx, source.entityId));
     await expect(
       write((tx) => api.pages.createLinkedPage(tx, { sourceEntityId: source.entityId, title: 'X' })),
     ).rejects.toMatchObject({ code: 'page_in_trash' });
-  });
-
-  it('owner B cannot suggest pages of owner A', async () => {
-    await createPageTitled('Rahasia A');
-    const spaceB = (await uow.write(scopeB(), (tx) => spaces.create(tx, { name: 'B', icon: null }))).id;
-    const found = await uow.read(scopeB(), (tx) =>
-      api.pages.suggestPages(tx, { q: 'rahasia', spaceId: spaceB, excludeId: null }),
-    );
-    expect(found).toEqual([]);
   });
 });
 

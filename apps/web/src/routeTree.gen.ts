@@ -15,6 +15,7 @@ import { Route as HealthRouteImport } from './routes/health'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as FilesAttachmentIdRouteImport } from './routes/files.$attachmentId'
 import { Route as LoginIndexRouteImport } from './routes/login.index'
@@ -22,6 +23,7 @@ import { Route as LoginTotpRouteImport } from './routes/login.totp'
 import { Route as AppSSpaceSlugRouteImport } from './routes/_app/s/$spaceSlug'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 import { Route as AppSettingsSecurityRouteImport } from './routes/_app/settings/security'
+import { Route as AppSettingsSystemRouteImport } from './routes/_app/settings/system'
 import { Route as AppSettingsTrashRouteImport } from './routes/_app/settings/trash'
 import { Route as AppSSpaceSlugIndexRouteImport } from './routes/_app/s/$spaceSlug/index'
 import { Route as AppSettingsNoteTypesIndexRouteImport } from './routes/_app/settings/note-types/index'
@@ -55,6 +57,11 @@ const SetupRoute = SetupRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSearchRoute = AppSearchRouteImport.update({
+  id: '/search',
+  path: '/search',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -92,6 +99,11 @@ const AppSettingsSecurityRoute = AppSettingsSecurityRouteImport.update({
   path: '/security',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsSystemRoute = AppSettingsSystemRouteImport.update({
+  id: '/system',
+  path: '/system',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsTrashRoute = AppSettingsTrashRouteImport.update({
   id: '/trash',
   path: '/trash',
@@ -126,12 +138,14 @@ export interface FileRoutesByFullPath {
   '/health': typeof HealthRoute
   '/login': typeof LoginRouteWithChildren
   '/setup': typeof SetupRoute
+  '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/files/$attachmentId': typeof FilesAttachmentIdRoute
   '/login/totp': typeof LoginTotpRoute
   '/login/': typeof LoginIndexRoute
   '/s/$spaceSlug': typeof AppSSpaceSlugRouteWithChildren
   '/settings/security': typeof AppSettingsSecurityRoute
+  '/settings/system': typeof AppSettingsSystemRoute
   '/settings/trash': typeof AppSettingsTrashRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/settings/note-types/$noteTypeId': typeof AppSettingsNoteTypesNoteTypeIdRoute
@@ -143,11 +157,13 @@ export interface FileRoutesByTo {
   '/files': typeof FilesRouteWithChildren
   '/health': typeof HealthRoute
   '/setup': typeof SetupRoute
+  '/search': typeof AppSearchRoute
   '/files/$attachmentId': typeof FilesAttachmentIdRoute
   '/login/totp': typeof LoginTotpRoute
   '/': typeof AppIndexRoute
   '/login': typeof LoginIndexRoute
   '/settings/security': typeof AppSettingsSecurityRoute
+  '/settings/system': typeof AppSettingsSystemRoute
   '/settings/trash': typeof AppSettingsTrashRoute
   '/settings': typeof AppSettingsIndexRoute
   '/settings/note-types/$noteTypeId': typeof AppSettingsNoteTypesNoteTypeIdRoute
@@ -162,6 +178,7 @@ export interface FileRoutesById {
   '/health': typeof HealthRoute
   '/login': typeof LoginRouteWithChildren
   '/setup': typeof SetupRoute
+  '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/files/$attachmentId': typeof FilesAttachmentIdRoute
   '/login/totp': typeof LoginTotpRoute
@@ -169,6 +186,7 @@ export interface FileRoutesById {
   '/login/': typeof LoginIndexRoute
   '/_app/s/$spaceSlug': typeof AppSSpaceSlugRouteWithChildren
   '/_app/settings/security': typeof AppSettingsSecurityRoute
+  '/_app/settings/system': typeof AppSettingsSystemRoute
   '/_app/settings/trash': typeof AppSettingsTrashRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/settings/note-types/$noteTypeId': typeof AppSettingsNoteTypesNoteTypeIdRoute
@@ -184,12 +202,14 @@ export interface FileRouteTypes {
     | '/health'
     | '/login'
     | '/setup'
+    | '/search'
     | '/settings'
     | '/files/$attachmentId'
     | '/login/totp'
     | '/login/'
     | '/s/$spaceSlug'
     | '/settings/security'
+    | '/settings/system'
     | '/settings/trash'
     | '/settings/'
     | '/settings/note-types/$noteTypeId'
@@ -201,11 +221,13 @@ export interface FileRouteTypes {
     | '/files'
     | '/health'
     | '/setup'
+    | '/search'
     | '/files/$attachmentId'
     | '/login/totp'
     | '/'
     | '/login'
     | '/settings/security'
+    | '/settings/system'
     | '/settings/trash'
     | '/settings'
     | '/settings/note-types/$noteTypeId'
@@ -219,6 +241,7 @@ export interface FileRouteTypes {
     | '/health'
     | '/login'
     | '/setup'
+    | '/_app/search'
     | '/_app/settings'
     | '/files/$attachmentId'
     | '/login/totp'
@@ -226,6 +249,7 @@ export interface FileRouteTypes {
     | '/login/'
     | '/_app/s/$spaceSlug'
     | '/_app/settings/security'
+    | '/_app/settings/system'
     | '/_app/settings/trash'
     | '/_app/settings/'
     | '/_app/settings/note-types/$noteTypeId'
@@ -286,6 +310,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/search': {
+      id: '/_app/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof AppSearchRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/settings': {
       id: '/_app/settings'
       path: '/settings'
@@ -335,6 +366,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsSecurityRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/system': {
+      id: '/_app/settings/system'
+      path: '/system'
+      fullPath: '/settings/system'
+      preLoaderRoute: typeof AppSettingsSystemRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/trash': {
       id: '/_app/settings/trash'
       path: '/trash'
@@ -375,6 +413,7 @@ declare module '@tanstack/react-router' {
 
 interface AppSettingsRouteChildren {
   AppSettingsSecurityRoute: typeof AppSettingsSecurityRoute
+  AppSettingsSystemRoute: typeof AppSettingsSystemRoute
   AppSettingsTrashRoute: typeof AppSettingsTrashRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
   AppSettingsNoteTypesNoteTypeIdRoute: typeof AppSettingsNoteTypesNoteTypeIdRoute
@@ -383,6 +422,7 @@ interface AppSettingsRouteChildren {
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsSecurityRoute: AppSettingsSecurityRoute,
+  AppSettingsSystemRoute: AppSettingsSystemRoute,
   AppSettingsTrashRoute: AppSettingsTrashRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
   AppSettingsNoteTypesNoteTypeIdRoute: AppSettingsNoteTypesNoteTypeIdRoute,
@@ -408,12 +448,14 @@ const AppSSpaceSlugRouteWithChildren = AppSSpaceSlugRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
   AppSSpaceSlugRoute: typeof AppSSpaceSlugRouteWithChildren
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
   AppSSpaceSlugRoute: AppSSpaceSlugRouteWithChildren,

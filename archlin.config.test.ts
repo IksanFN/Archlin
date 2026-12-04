@@ -1,12 +1,14 @@
-import { buildRegistry, systemIds } from '@archlin/kernel';
-import { PLATFORM_EVENTS } from '@archlin/platform/server';
+import { buildRegistry, systemClock, systemIds } from '@archlin/kernel';
+import { platformHandlers, PLATFORM_EVENTS } from '@archlin/platform/server';
 import { describe, expect, it } from 'vitest';
 import type { PeriodicTask, WorkerModuleDeps } from '@archlin/platform/server';
-import { collectWorkerTasks, migrationSets, moduleDrafts, modules } from './archlin.config';
+import { collectWorkerTasks, embeddingManifest, migrationSets, moduleDrafts, modules, searchSettings } from './archlin.config';
 
 describe('archlin.config', () => {
   it('builds a valid module registry from the configured modules', () => {
-    expect(() => buildRegistry(moduleDrafts({ ids: systemIds }), PLATFORM_EVENTS)).not.toThrow();
+    expect(() =>
+      buildRegistry(moduleDrafts({ ids: systemIds }), PLATFORM_EVENTS, platformHandlers({ clock: systemClock })),
+    ).not.toThrow();
   });
 
   it('puts platform migrations first', () => {
@@ -39,5 +41,19 @@ describe('archlin.config', () => {
     const probe = (id: string): PeriodicTask => ({ id, intervalMs: 1000, run: async () => undefined });
     const tasks = collectWorkerTasks([{ createWorkerTasks: () => [probe('a')] }, {}, { createWorkerTasks: () => [probe('b')] }], deps);
     expect(tasks.map((task) => task.id)).toEqual(['a', 'b']);
+  });
+
+  it('pins the embedding model to a valid manifest with the dimensions the chunk table stores', () => {
+    expect(embeddingManifest).toMatchObject({ name: 'multilingual-e5-small', dtype: 'q8', dimensions: 384 });
+  });
+
+  it('exports validated search settings pinned to the embedding manifest', () => {
+    expect(searchSettings).toEqual({
+      weights: { fulltext: 1.0, fuzzy: 0.6, semantic: 1.0 },
+      semanticThreshold: 0.8,
+      fuzzyThreshold: 0.35,
+      strategyTimeoutMs: 300,
+      embedding: { model: embeddingManifest.name, dimensions: 384 },
+    });
   });
 });

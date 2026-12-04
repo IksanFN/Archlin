@@ -1,7 +1,10 @@
 import { KnowledgeClientProvider } from '@archlin/modules-knowledge/web';
+import { Button } from '@archlin/ui/components/button';
 import { AppShell } from '@archlin/ui/shell/app-shell';
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/ssr';
 import { createFileRoute, Outlet, redirect, useLocation, useMatches } from '@tanstack/react-router';
 import { AppSidebar } from '~/components/app-sidebar';
+import { SpotlightProvider, useSpotlight } from '~/components/search/spotlight-provider';
 import { messages } from '~/i18n/id';
 import { knowledgeClient } from '~/lib/knowledge-client';
 import { AppError } from '~/server/errors';
@@ -35,6 +38,15 @@ function mobileTitleFromMatches(matches: ReadonlyArray<{ loaderData?: unknown }>
   return pathname.startsWith('/settings') ? messages.nav.settings : messages.nav.today;
 }
 
+function MobileSearchAction() {
+  const { open } = useSpotlight();
+  return (
+    <Button variant="ghost" aria-label={messages.search.navLabel} className="size-11 px-0 text-fg-secondary" onClick={open}>
+      <MagnifyingGlassIcon aria-hidden="true" size={20} />
+    </Button>
+  );
+}
+
 function AppLayout() {
   const { viewer } = Route.useRouteContext();
   const { pathname } = useLocation();
@@ -42,17 +54,20 @@ function AppLayout() {
   return (
     // The provider also keeps knowledge server functions in the client graph so their stable ids are emitted.
     <KnowledgeClientProvider client={knowledgeClient}>
-      <AppShell
-        title={title}
-        sidebar={<AppSidebar displayName={viewer.displayName} />}
-        labels={{
-          skipToContent: messages.common.skipToContent,
-          navigation: messages.nav.label,
-          openNavigation: messages.nav.openNavigation,
-        }}
-      >
-        <Outlet />
-      </AppShell>
+      <SpotlightProvider>
+        <AppShell
+          title={title}
+          sidebar={<AppSidebar displayName={viewer.displayName} />}
+          mobileActions={<MobileSearchAction />}
+          labels={{
+            skipToContent: messages.common.skipToContent,
+            navigation: messages.nav.label,
+            openNavigation: messages.nav.openNavigation,
+          }}
+        >
+          <Outlet />
+        </AppShell>
+      </SpotlightProvider>
     </KnowledgeClientProvider>
   );
 }

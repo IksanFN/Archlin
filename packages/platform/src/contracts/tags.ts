@@ -17,3 +17,9 @@ export interface TagRef {
   id: string;
   name: string;
 }
+
+// Twenty is the most tag ids a search URL may carry.
+export const tagsByIdInputSchema = z.strictObject({
+  ids: z.array(z.uuid()).min(1).max(20),
+});
+export type TagsByIdInput = z.infer<typeof tagsByIdInputSchema>;

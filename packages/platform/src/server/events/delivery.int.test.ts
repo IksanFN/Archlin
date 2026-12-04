@@ -228,6 +228,21 @@ describe('outbox relay and delivery consumer', () => {
     expect(await pingCount()).toBe(1);
   });
 
+  it('a dismissed delivery is never handled', async () => {
+    await publishPing();
+    await relay.tick();
+    await asMigrator(
+      `update public.outbox_deliveries set status = 'dismissed', last_error_code = 'max_attempts' where owner_id = $1`,
+      [ownerA],
+    );
+    expect(await consumer.handle(pointerFor(RECORD_PING))).toBe('dismissed');
+    expect(await pingCount()).toBe(0);
+    clock.advance(ENQUEUED_TIMEOUT_MS + 1);
+    expect(await relay.sweep()).toEqual({ requeued: 0, blocked: 0 });
+    expect(await relay.tick()).toEqual({ enqueued: 0 });
+    expect((await deliveryRows()).map((row) => row.status)).toEqual(['dismissed', 'dismissed']);
+  });
+
   it('rejects malformed pointers without retry', async () => {
     expect(await consumer.handle({ ownerId: 'x' })).toBe('invalid_pointer');
     expect(await consumer.handle(null)).toBe('invalid_pointer');

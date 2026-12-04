@@ -18,6 +18,8 @@ const ENV_ENTRIES = [
   ['ARCHLIN_SETUP_TOKEN', () => secret(32)],
   ['ARCHLIN_PUBLIC_ORIGIN', () => 'http://localhost:3000'],
   ['ARCHLIN_FILES_DIR', () => resolve(rootDir, '.data', 'files')],
+  ['ARCHLIN_MODELS_DIR', () => resolve(rootDir, 'models', 'cache')],
+  ['ARCHLIN_EMBEDDING', () => 'e5'],
   ['LOG_LEVEL', () => 'info'],
   // The local compose stack (pnpm stack:up). Distinct from the dev-only passwords of docker/compose.dev.yml.
   ['POSTGRES_PASSWORD', () => secret(24)],

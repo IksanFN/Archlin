@@ -1,11 +1,13 @@
 import { pdfFixture } from '@archlin/testing/files';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { resetAccount } from './helpers/db';
+import { resetAccount, setWorkerHeartbeat } from './helpers/db';
 import { expectNoA11yViolations } from './helpers/a11y';
 import { ACCOUNT, completeSetup, openAccountMenu, signOut, gotoSettled, reloadSettled } from './helpers/flows';
 import { filePayload } from './helpers/files';
 import { createPage, createSpace, editorOf, insertWikiLink, menu, typeInEditor, waitSaved } from './helpers/knowledge';
+import { createPageWithBody, setEmbeddingAvailable, tagCurrentPage } from './helpers/search';
+import { serverNow } from './helpers/totp';
 
 for (const theme of ['light', 'dark'] as const) {
   test(`has no axe violations in ${theme} mode`, async ({ page }) => {
@@ -286,5 +288,62 @@ test('clicking the input surface focuses the input', async ({ page }) => {
       await page.mouse.click(box.x + point.x, box.y + point.y);
       await expect(input).toBeFocused();
     }
+  }
+});
+
+test('M3 degraded, filtered, hovered and status dialog surfaces pass axe in light and dark', async ({ page, request }) => {
+  test.setTimeout(240_000);
+  await resetAccount();
+  await completeSetup(page);
+  const { slug } = await createSpace(page, 'Kerja');
+  await createPageWithBody(page, { space: slug, title: 'Rotasi sertifikat TLS', body: 'pasang rantai intermediate' });
+  await tagCurrentPage(page, 'jaringan');
+  const now = await serverNow(request);
+  await setWorkerHeartbeat({ secondsAgo: 5, embedding: 'ready', now });
+
+  for (const theme of ['light', 'dark'] as const) {
+    await applyTheme(page, theme);
+
+    await setEmbeddingAvailable(page, false);
+    try {
+      await gotoSettled(page, '/');
+      await expect(page.getByRole('tree', { name: 'Halaman dan space' }).getByRole('link', { name: 'Kerja', exact: true })).toBeVisible();
+      await page.keyboard.press('Control+k');
+      const combobox = page.getByRole('combobox', { name: 'Cari catatan' });
+      await expect(combobox).toBeFocused();
+      await combobox.fill('rotasi');
+      await expect(page.getByText('Pencarian makna sedang tidak tersedia. Hasil memakai kata saja.')).toBeVisible();
+      await expect(page.getByRole('option', { name: /Rotasi sertifikat TLS/ })).toBeVisible();
+      await expectNoA11yViolations(page);
+
+      await combobox.fill('xqzvplorbt');
+      await expect(page.getByText('Tidak ada yang cocok dengan “xqzvplorbt”.')).toBeVisible();
+      await expectNoA11yViolations(page);
+      await page.keyboard.press('Escape');
+      await expect(combobox).toBeHidden();
+
+      await gotoSettled(page, '/search?q=rotasi');
+      const main = page.getByRole('main');
+      await main.getByLabel('Space', { exact: true }).selectOption({ label: 'Kerja' });
+      const tags = main.getByRole('combobox', { name: 'Tag', exact: true });
+      await tags.fill('jar');
+      await main.getByRole('option', { name: 'jaringan' }).click();
+      await expect(main.getByRole('button', { name: 'Hapus filter' })).toBeVisible();
+      await expect(page.locator('[data-slot="inline-status"]').filter({ hasText: 'Pencarian makna sedang tidak tersedia.' })).toBeVisible();
+      await page.getByRole('article').first().hover();
+      await expectNoA11yViolations(page);
+    } finally {
+      await setEmbeddingAvailable(page, true);
+    }
+
+    await gotoSettled(page, '/settings/system');
+    await expect(page.getByRole('region', { name: 'Job gagal' }).getByText('Tidak ada job gagal.')).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    await page.getByRole('button', { name: 'Re-index semua' }).click();
+    await expect(page.getByRole('dialog', { name: 'Re-index semua catatan?' })).toBeVisible();
+    await expectNoA11yViolations(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Re-index semua catatan?' })).toBeHidden();
   }
 });

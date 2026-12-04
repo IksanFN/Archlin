@@ -2,7 +2,7 @@ import { ValidationError } from '@archlin/kernel';
 import { describe, expect, it } from 'vitest';
 import { emptyDocument, headingDocument } from '../shared/document-schema';
 import { documentAttachmentIds } from './attachment-refs';
-import { documentText, normalizeDocument, parseDocument } from './document';
+import { documentSections, documentText, normalizeDocument, parseDocument } from './document';
 
 function expectRejected(json: unknown, code: 'invalid_document' | 'unsafe_url') {
   try {
@@ -236,5 +236,60 @@ describe('attachment nodes', () => {
 
   it('documentAttachmentIds is empty for a document without attachments', () => {
     expect(documentAttachmentIds(parseDocument(emptyDocument()))).toEqual([]);
+  });
+});
+
+describe('documentSections', () => {
+  const heading = (level: number, value: string) => ({ type: 'heading', attrs: { level }, content: [text(value)] });
+  const paragraph = (value: string) => ({ type: 'paragraph', content: [text(value)] });
+  const docOf = (...blocks: unknown[]) => parseDocument({ type: 'doc', content: blocks });
+
+  it('groups blocks under their h1 to h3 path', () => {
+    const doc = docOf(
+      heading(1, 'Tujuan'),
+      paragraph('A'),
+      heading(2, 'Detail'),
+      paragraph('B'),
+      paragraph('C'),
+      heading(1, 'Langkah'),
+      paragraph('D'),
+    );
+    expect(documentSections(doc)).toEqual([
+      { headingPath: 'Tujuan', text: 'A' },
+      { headingPath: 'Tujuan › Detail', text: 'B\nC' },
+      { headingPath: 'Langkah', text: 'D' },
+    ]);
+  });
+
+  it('keeps text before the first heading under an empty path and drops sections without text', () => {
+    const doc = docOf(paragraph('Pembuka'), heading(1, 'Kosong'), { type: 'paragraph' }, heading(1, 'Isi'), paragraph('X'));
+    expect(documentSections(doc)).toEqual([
+      { headingPath: '', text: 'Pembuka' },
+      { headingPath: 'Isi', text: 'X' },
+    ]);
+  });
+
+  it('replaces the heading at its own level and drops the deeper ones', () => {
+    const doc = docOf(
+      heading(1, 'A'),
+      heading(2, 'B'),
+      heading(3, 'C'),
+      paragraph('x'),
+      heading(2, 'D'),
+      paragraph('y'),
+      heading(3, 'E'),
+      paragraph('z'),
+    );
+    expect(documentSections(doc).map((section) => section.headingPath)).toEqual(['A › B › C', 'A › D', 'A › D › E']);
+  });
+
+  it('reads a heading deeper than h3 as plain text of the current section', () => {
+    const doc = docOf(heading(1, 'A'), paragraph('x'), heading(4, 'Kecil'), paragraph('y'));
+    expect(documentSections(doc)).toEqual([{ headingPath: 'A', text: 'x\nKecil\ny' }]);
+  });
+
+  it('reads the title of a link inside a block', () => {
+    const doc = docOf(heading(1, 'A'), { type: 'paragraph', content: [text('Lihat '), wiki(null, 'Deploy')] });
+    expect(documentSections(doc)).toEqual([{ headingPath: 'A', text: 'Lihat Deploy' }]);
   });
 });

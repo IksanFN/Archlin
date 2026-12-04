@@ -20,6 +20,7 @@
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "catalog:",
     "@fontsource/geist": "catalog:",
     "@fontsource/geist-mono": "catalog:",
+    "@huggingface/transformers": "catalog:",
     "@node-rs/argon2": "catalog:",
     "@phosphor-icons/react": "catalog:",
     "@tailwindcss/vite": "catalog:",

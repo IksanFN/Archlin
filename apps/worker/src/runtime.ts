@@ -1,7 +1,14 @@
 import { readSchemaStatus } from '@archlin/db/migrations';
 import type { Clock, Logger, ModuleRegistry, OwnerUnitOfWork } from '@archlin/kernel';
 import { issueOwnerScope } from '@archlin/kernel/trusted';
-import { BLOB_GC_GRACE_MS, createDeliveryConsumer, createOutboxRelay } from '@archlin/platform/server';
+import type { EmbeddingStatus } from '@archlin/platform/contracts';
+import {
+  BLOB_GC_GRACE_MS,
+  createDeliveryConsumer,
+  createOutboxRelay,
+  HEARTBEAT_INTERVAL_MS,
+  writeWorkerHeartbeat,
+} from '@archlin/platform/server';
 import type { FileStorage, PeriodicTask, TreeService } from '@archlin/platform/server';
 import type { Kysely } from 'kysely';
 import type { WorkerQueue } from './pg-boss-queue';
@@ -18,6 +25,8 @@ export interface WorkerRuntimeDeps {
   files: FileStorage;
   listOwnerIds: () => Promise<string[]>;
   tasks: readonly PeriodicTask[];
+  heartbeat?: () => { embedding: EmbeddingStatus; modelKey: string | null };
+  heartbeatIntervalMs?: number;
   pollIntervalMs?: number;
   sweepIntervalMs?: number;
   schemaPollMs?: number;
@@ -35,12 +44,13 @@ export class SchemaMismatchError extends Error {
 }
 
 export function createWorkerRuntime(deps: WorkerRuntimeDeps): WorkerRuntime {
-  const { db, uow, registry, queue, clock, logger, expectedMigrations, tree, files, listOwnerIds, tasks } = deps;
+  const { db, uow, registry, queue, clock, logger, expectedMigrations, tree, files, listOwnerIds, tasks, heartbeat } = deps;
   const pollIntervalMs = deps.pollIntervalMs ?? 1000;
   const sweepIntervalMs = deps.sweepIntervalMs ?? 30_000;
   const schemaPollMs = deps.schemaPollMs ?? 5000;
   const trashPurgeIntervalMs = deps.trashPurgeIntervalMs ?? 3_600_000;
   const stagingSweepIntervalMs = deps.stagingSweepIntervalMs ?? 21_600_000;
+  const heartbeatIntervalMs = deps.heartbeatIntervalMs ?? HEARTBEAT_INTERVAL_MS;
 
   const relay = createOutboxRelay({ db, uow, queue, clock, logger });
   const consumer = createDeliveryConsumer({ uow, registry, clock, logger });
@@ -64,18 +74,28 @@ export function createWorkerRuntime(deps: WorkerRuntimeDeps): WorkerRuntime {
       stopping.signal.addEventListener('abort', done, { once: true });
     });
 
+  async function attempt(name: string, work: () => Promise<unknown>): Promise<void> {
+    try {
+      await work();
+    } catch (err) {
+      logger.error({ err, loop: name }, 'worker loop iteration failed');
+    }
+  }
+
   // A loop awaits its own work before sleeping, so a slow tick can never overlap the next one.
-  function loop(name: string, intervalMs: number, work: () => Promise<unknown>): Promise<void> {
-    return (async () => {
-      while (!stopping.signal.aborted) {
-        try {
-          await work();
-        } catch (err) {
-          logger.error({ err, loop: name }, 'worker loop iteration failed');
-        }
-        await sleep(intervalMs);
-      }
-    })();
+  async function loop(name: string, intervalMs: number, work: () => Promise<unknown>): Promise<void> {
+    while (!stopping.signal.aborted) {
+      await attempt(name, work);
+      await sleep(intervalMs);
+    }
+  }
+
+  // The first beat is awaited, so a started worker is visible before any other loop gets going.
+  async function startHeartbeat(read: NonNullable<WorkerRuntimeDeps['heartbeat']>): Promise<void> {
+    const startedAt = clock.now();
+    const beat = async () => writeWorkerHeartbeat(db, { ...read(), startedAt, now: clock.now() });
+    await attempt('heartbeat', beat);
+    loops.push(sleep(heartbeatIntervalMs).then(() => loop('heartbeat', heartbeatIntervalMs, beat)));
   }
 
   // Never process events against a schema this build does not match: wait while migrations are pending, stop when the
@@ -127,6 +147,7 @@ export function createWorkerRuntime(deps: WorkerRuntimeDeps): WorkerRuntime {
       await waitForSchema();
       if (stopping.signal.aborted) return;
       await queue.work((data) => consumer.handle(data));
+      if (heartbeat) await startHeartbeat(heartbeat);
       loops.push(
         loop('relay', pollIntervalMs, () => relay.tick()),
         loop('sweep', sweepIntervalMs, () => relay.sweep()),

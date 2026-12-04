@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { expectNoA11yViolations } from './helpers/a11y';
+import { expectNoA11yViolations, TOUCH_TARGET_PX } from './helpers/a11y';
 import { resetAccount } from './helpers/db';
 import { completeSetup, gotoSettled, reloadSettled } from './helpers/flows';
 import { createNoteType, createSpace } from './helpers/knowledge';
@@ -188,8 +188,8 @@ test('type names and controls stay usable in compact layouts', async ({ page }) 
         expect(geometry.ellipsis).not.toBe('ellipsis');
         for (const button of await link.locator('xpath=ancestor::li').getByRole('button').all()) {
           const box = await button.boundingBox();
-          expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
-          expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+          expect(box?.width ?? 0).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+          expect(box?.height ?? 0).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
         }
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);

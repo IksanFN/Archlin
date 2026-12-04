@@ -223,6 +223,25 @@ describe('TagService', () => {
     expect(await uow.read(scopeA(), (tx) => tags.suggest(tx, 'b'))).toEqual([]);
   });
 
+  it('byIds names any of the owner tags, not only the first suggestions, and skips unknown or foreign ids', async () => {
+    const spaceA = await makeSpace('Banyak');
+    const itemA = await makeItem(spaceA.id, 'A');
+    const names = ['a01', 'a02', 'a03', 'a04', 'a05', 'a06', 'a07', 'a08', 'a09', 'a10', 'zona'];
+    const ownTags = await uow.write(scopeA(), (tx) => tags.setForEntity(tx, itemA.id, names));
+    const zona = ownTags.find((tag) => tag.name === 'zona');
+    const a01 = ownTags.find((tag) => tag.name === 'a01');
+
+    const spaceB = await uow.write(scopeB(), (tx) => spaces.create(tx, { name: 'MilikB', icon: null }));
+    const itemB = await uow.write(scopeB(), (tx) =>
+      tree.create(tx, { kind: KIND, spaceId: spaceB.id, parentId: null, title: 'B', icon: null, placement: 'last' }),
+    );
+    const [foreign] = await uow.write(scopeB(), (tx) => tags.setForEntity(tx, itemB.id, ['rahasia']));
+
+    const ids = [zona?.id, a01?.id, foreign?.id, '00000000-0000-7000-8000-000000000000'].filter((id) => id !== undefined);
+    const found = await uow.read(scopeA(), (tx) => tags.byIds(tx, ids));
+    expect(found.map((tag) => tag.name)).toEqual(['a01', 'zona']);
+  });
+
   it('setting tags on a trashed entity is rejected with entity_in_trash', async () => {
     const space = await makeSpace('Sampah');
     const item = await makeItem(space.id, 'Item');

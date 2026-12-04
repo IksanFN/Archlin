@@ -4,6 +4,7 @@ import type { ModuleDraft, ModuleServerDeps } from '@archlin/kernel';
 import { accountCreated } from '@archlin/platform/server';
 import { z } from 'zod';
 import type { KnowledgeDatabase } from './schema';
+import { attachmentSearchProvider, pageSearchProvider } from './search-providers';
 import { seedSystemNoteTypes } from './seed';
 
 export const KB_MODULE_ID = 'kb';
@@ -29,8 +30,8 @@ export function createKnowledgeModule(deps: ModuleServerDeps): ModuleDraft {
   return defineModule({
     id: KB_MODULE_ID,
     entityKinds: {
-      page: { label: 'Halaman', icon: 'file-text', treeable: true },
-      attachment: { label: 'Lampiran', icon: 'paperclip', treeable: false },
+      page: { label: 'Halaman', icon: 'file-text', treeable: true, search: pageSearchProvider },
+      attachment: { label: 'Lampiran', icon: 'paperclip', treeable: false, search: attachmentSearchProvider },
     },
     blobReferences: [{ table: 'kb_attachments', column: 'blob_sha256' }],
     events: [noteTypeUpdated],

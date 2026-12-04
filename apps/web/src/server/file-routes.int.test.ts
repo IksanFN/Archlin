@@ -12,9 +12,11 @@ import {
   createEventPublisher,
   createLinkService,
   createLocalDiskStorage,
+  createSearchIndexer,
   createSpaceService,
   createTagService,
   createTreeService,
+  platformHandlers,
 } from '@archlin/platform/server';
 import type { AuthContext } from '@archlin/platform/server';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
@@ -37,8 +39,9 @@ const ORIGIN = 'http://localhost:3000';
 const NOW = new Date('2026-11-16T00:00:00.000Z');
 const SESSIONS = new Map<string, string>();
 
-const registry = buildRegistry([createKnowledgeModule({ ids: systemIds })], PLATFORM_EVENTS);
 const clock = new FakeClock(NOW);
+const registry = buildRegistry([createKnowledgeModule({ ids: systemIds })], PLATFORM_EVENTS, platformHandlers({ clock }));
+const search = createSearchIndexer({ registry, clock });
 const publisher = createEventPublisher({ registry, ids: systemIds, clock });
 const spaces = createSpaceService({ registry, ids: systemIds, clock });
 const tree = createTreeService({ registry, publisher, clock, ids: systemIds });
@@ -69,7 +72,7 @@ beforeAll(async () => {
   filesRoot = await mkdtemp(join(tmpdir(), 'archlin-routes-'));
   storage = createLocalDiskStorage(filesRoot);
   const blobs = createBlobService({ registry, files: storage, clock });
-  knowledge = createKnowledgeApi({ tree, tags, links, blobs, publisher, clock, ids: systemIds });
+  knowledge = createKnowledgeApi({ tree, tags, links, blobs, publisher, clock, ids: systemIds, search });
 });
 
 afterAll(async () => {

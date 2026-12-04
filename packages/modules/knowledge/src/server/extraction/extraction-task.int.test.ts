@@ -9,10 +9,12 @@ import {
   createBlobService,
   createEventPublisher,
   createLinkService,
+  createSearchIndexer,
   createSpaceService,
   createTagService,
   createTreeService,
   entityUpdated,
+  platformHandlers,
 } from '@archlin/platform/server';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
 import type { TestDbUrls } from '@archlin/testing/db';
@@ -38,8 +40,9 @@ const probe = defineModule({
   id: 'probe',
   eventHandlers: [defineHandler({ id: 'seen', event: entityUpdated, mode: 'async', handle: async () => undefined })],
 });
-const registry = buildRegistry([createKnowledgeModule({ ids: systemIds }), probe], PLATFORM_EVENTS);
 const clock = new FakeClock(NOW);
+const registry = buildRegistry([createKnowledgeModule({ ids: systemIds }), probe], PLATFORM_EVENTS, platformHandlers({ clock }));
+const search = createSearchIndexer({ registry, clock });
 const ids = new SequenceIds();
 const storage = createInMemoryStorage(clock);
 const publisher = createEventPublisher({ registry, ids: systemIds, clock });
@@ -48,7 +51,7 @@ const tree = createTreeService({ registry, publisher, clock, ids: systemIds });
 const tags = createTagService({ tree, ids: systemIds, clock });
 const links = createLinkService({ registry, ids: systemIds, clock });
 const blobs = createBlobService({ registry, files: storage, clock });
-const api = createKnowledgeApi({ tree, tags, links, blobs, publisher, clock, ids });
+const api = createKnowledgeApi({ tree, tags, links, blobs, publisher, clock, ids, search });
 
 const bytesOf = async (stream: ReadableStream<Uint8Array>): Promise<Uint8Array> => {
   const chunks: Uint8Array[] = [];

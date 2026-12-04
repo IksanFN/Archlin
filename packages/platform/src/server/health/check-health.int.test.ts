@@ -21,13 +21,18 @@ afterAll(async () => {
 
 describe('checkHealth', () => {
   it('reports ok when the database is reachable and migrations match', async () => {
-    await expect(checkHealth({ db, expectedMigrations: expected })).resolves.toEqual({ db: 'ok', migrations: 'ok' });
+    await expect(checkHealth({ db, expectedMigrations: expected })).resolves.toEqual({
+      db: 'ok',
+      migrations: 'ok',
+      embeddingModel: 'off',
+    });
   });
 
   it('reports pending when an expected migration is missing', async () => {
     await expect(checkHealth({ db, expectedMigrations: [...expected, 'platform:209901010000_future'] })).resolves.toEqual({
       db: 'ok',
       migrations: 'pending',
+      embeddingModel: 'off',
     });
   });
 
@@ -35,6 +40,7 @@ describe('checkHealth', () => {
     await expect(checkHealth({ db, expectedMigrations: expected.slice(0, -1) })).resolves.toEqual({
       db: 'ok',
       migrations: 'unknown_migrations',
+      embeddingModel: 'off',
     });
   });
 
@@ -45,9 +51,12 @@ describe('checkHealth', () => {
       max: 1,
     });
     try {
-      await expect(checkHealth({ db: unreachable, expectedMigrations: expected, timeoutMs: 500 })).resolves.toEqual({
+      await expect(
+        checkHealth({ db: unreachable, expectedMigrations: expected, timeoutMs: 500, embeddingStatus: () => 'ready' }),
+      ).resolves.toEqual({
         db: 'error',
         migrations: 'error',
+        embeddingModel: 'ready',
       });
     } finally {
       await unreachable.destroy();
@@ -73,6 +82,7 @@ describe('checkHealth', () => {
       await expect(checkHealth({ db: stalled, expectedMigrations: expected, timeoutMs: 300 })).resolves.toEqual({
         db: 'error',
         migrations: 'error',
+        embeddingModel: 'off',
       });
       expect(Date.now() - started).toBeLessThan(2000);
     } finally {
@@ -80,5 +90,23 @@ describe('checkHealth', () => {
       server.close();
       void stalled.destroy();
     }
+  });
+
+  it('reports the embedding model state without changing overall health', async () => {
+    expect(await checkHealth({ db, expectedMigrations: expected, embeddingStatus: () => 'idle' })).toMatchObject({
+      db: 'ok',
+      migrations: 'ok',
+      embeddingModel: 'loading',
+    });
+    expect(await checkHealth({ db, expectedMigrations: expected, embeddingStatus: () => 'error' })).toMatchObject({
+      db: 'ok',
+      migrations: 'ok',
+      embeddingModel: 'error',
+    });
+    expect(await checkHealth({ db, expectedMigrations: expected, embeddingStatus: () => 'ready' })).toMatchObject({
+      db: 'ok',
+      migrations: 'ok',
+      embeddingModel: 'ready',
+    });
   });
 });
