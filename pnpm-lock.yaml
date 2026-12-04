@@ -726,9 +726,6 @@ importers:
       diff-match-patch:
         specifier: 'catalog:'
         version: 1.0.5
-      file-type:
-        specifier: 'catalog:'
-        version: 22.3.0(supports-color@7.2.0)
       fractional-indexing:
         specifier: 'catalog:'
         version: 4.0.0
