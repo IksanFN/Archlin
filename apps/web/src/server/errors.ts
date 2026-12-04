@@ -75,6 +75,10 @@ function isUnstorableText(err: unknown): boolean {
   return err instanceof Error && 'code' in err && typeof err.code === 'string' && UNSTORABLE_TEXT.has(err.code);
 }
 
+export function payloadTooLarge(): AppError {
+  return new AppError({ code: 'payload_too_large', message: 'Permintaan terlalu besar', status: 413 });
+}
+
 export function toAppError(err: unknown, requestId: string | null): AppError {
   if (err instanceof AppError) return err;
   if (err instanceof DomainError) {

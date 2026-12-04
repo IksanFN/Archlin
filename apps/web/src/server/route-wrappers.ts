@@ -4,7 +4,7 @@ import type { AuthContext, AuthService } from '@archlin/platform/server';
 import type { z } from 'zod';
 import { getContainer } from './container';
 import { SESSION_COOKIE } from './cookie-names';
-import { AppError, toAppError } from './errors';
+import { AppError, payloadTooLarge, toAppError } from './errors';
 import { MAX_BODY_BYTES } from './limits';
 import { createFixedWindowLimiter } from './rate-limiter';
 import type { FixedWindowLimiter } from './rate-limiter';
@@ -69,14 +69,10 @@ async function respond(
   }
 }
 
-function tooLarge(): AppError {
-  return new AppError({ code: 'payload_too_large', message: 'Permintaan terlalu besar', status: 413 });
-}
-
 // Reads at most MAX_BODY_BYTES even when the client sent no content-length (chunked bodies).
-async function readJsonBody(request: Request): Promise<unknown> {
+export async function readJsonBody(request: Request): Promise<unknown> {
   const declared = Number(request.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw tooLarge();
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw payloadTooLarge();
 
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -88,7 +84,7 @@ async function readJsonBody(request: Request): Promise<unknown> {
       total += value.byteLength;
       if (total > MAX_BODY_BYTES) {
         await reader.cancel();
-        throw tooLarge();
+        throw payloadTooLarge();
       }
       chunks.push(value);
     }

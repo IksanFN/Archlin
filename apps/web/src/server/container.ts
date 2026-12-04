@@ -1,14 +1,16 @@
 import '@tanstack/react-start/server-only';
 import { qualifiedMigrationNames } from '@archlin/db/migrations';
 import { createDatabase, createOwnerUnitOfWork } from '@archlin/db/runtime';
-import { buildRegistry, systemClock, systemIds } from '@archlin/kernel';
-import type { Clock, EventPublisher, Logger, ModuleRegistry, OwnerUnitOfWork } from '@archlin/kernel';
+import { buildCaptureTargets, buildRegistry, systemClock, systemIds } from '@archlin/kernel';
+import type { CaptureTargetRegistry, Clock, EventPublisher, Logger, ModuleRegistry, OwnerUnitOfWork } from '@archlin/kernel';
 import { createKnowledgeApi } from '@archlin/modules-knowledge/server';
 import type { KnowledgeApi } from '@archlin/modules-knowledge/server';
 import {
   createAccountService,
+  createApiTokenService,
   createAuthService,
   createBlobService,
+  createCaptureService,
   createDisabledEmbeddingProvider,
   createE5LocalEmbeddingProvider,
   createEventPublisher,
@@ -29,9 +31,11 @@ import {
 } from '@archlin/platform/server';
 import type {
   AccountService,
+  ApiTokenService,
   AuthDeps,
   AuthService,
   BlobService,
+  CaptureService,
   EmbeddingProvider,
   FileStorage,
   SearchIndexer,
@@ -42,7 +46,7 @@ import type {
   TreeService,
 } from '@archlin/platform/server';
 import type { Kysely } from 'kysely';
-import { embeddingManifest, migrationSets, moduleDrafts, searchSettings } from '../../../../archlin.config';
+import { captureSettings, captureTargets as moduleCaptureTargets, embeddingManifest, migrationSets, moduleDrafts, searchSettings } from '../../../../archlin.config';
 import { loadWebEnv } from './env';
 import type { WebEnv } from './env';
 import { createControllableClock, createEmbeddingSwitch } from './test-mode';
@@ -68,6 +72,9 @@ export interface WebContainer {
   search: SearchService;
   systemStatus: SystemStatusService;
   knowledge: KnowledgeApi;
+  captureTargets: CaptureTargetRegistry;
+  capture: CaptureService;
+  apiTokens: ApiTokenService;
   auth: AuthService;
   account: AccountService;
   expectedMigrations: readonly string[];
@@ -111,6 +118,22 @@ function buildContainer(): WebContainer {
   const search = createSearchService({ uow, registry, provider: embedding, settings: searchSettings, clock, ids: systemIds, logger });
   const systemStatus = createSystemStatusService({ uow, provider: embedding, indexer: searchIndexer, clock });
   const knowledge = createKnowledgeApi({ tree, tags, links, blobs, search: searchIndexer, publisher, clock, ids: systemIds });
+  const captureTargets = buildCaptureTargets(
+    registry.moduleIds,
+    moduleCaptureTargets({ tree, tags, links, blobs, search: searchIndexer, publisher, clock, ids: systemIds }),
+  );
+  const capture = createCaptureService({
+    uow,
+    blobs,
+    targets: captureTargets,
+    registry,
+    search,
+    settings: captureSettings,
+    clock,
+    ids: systemIds,
+    logger,
+  });
+  const apiTokens = createApiTokenService({ uow, clock, ids: systemIds, logger });
 
   const authDeps: AuthDeps = {
     db,
@@ -146,6 +169,9 @@ function buildContainer(): WebContainer {
     search,
     systemStatus,
     knowledge,
+    captureTargets,
+    capture,
+    apiTokens,
     auth: createAuthService(authDeps),
     account: createAccountService(authDeps),
     expectedMigrations: qualifiedMigrationNames(migrationSets()),
