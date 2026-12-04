@@ -336,6 +336,7 @@ export const GOLDEN_QUERIES: readonly GoldenQuery[] = [
   query('monitring grafana', 'typo', 'heldout', 'g12'),
   query('cara naikin server ke production', 'synonym', 'tuning', 'g02'),
   query('cara balikin db kalau migrasi gagal', 'synonym', 'tuning', 'g01'),
+  query('balikin db', 'synonym', 'tuning', 'g01'),
   query('antrean job tidak diproses', 'synonym', 'tuning', 'g04'),
   query('penyimpanan server hampir habis', 'synonym', 'tuning', 'g05'),
   query('bagaimana menagih pembayaran klien yang telat', 'synonym', 'heldout', 'g31'),
