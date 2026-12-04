@@ -15,7 +15,7 @@ import { withDeadline } from './deadline';
 import type { EmbeddingProvider } from './embedding';
 import { candidateFilter, resolveFilters } from './filters';
 import type { ResolvedFilters } from './filters';
-import { fuseRrf } from './fusion';
+import { fuseRrf, limitSemanticOnly, SEMANTIC_ONLY_LIMIT } from './fusion';
 import type { FusedHit, StrategyResult } from './fusion';
 import { hydrateHits } from './hydrate';
 import { parseQuery, toTsQueries } from './query-parser';
@@ -168,7 +168,7 @@ export function createSearchService(deps: {
       degraded.push(strategy.id);
       logger.warn({ strategy: strategy.id, errorCode: degradationCode(outcome.reason) }, 'search strategy degraded');
     });
-    return { hits: fuseRrf(results), degraded };
+    return { hits: limitSemanticOnly(fuseRrf(results), SEMANTIC_ONLY_LIMIT), degraded };
   }
 
   async function ranked(scope: OwnerScope, input: SearchInput, filters: ResolvedFilters): Promise<SearchResponse> {

@@ -61,3 +61,16 @@ export function fuseRrf(results: readonly StrategyResult[], k: number = RRF_K): 
     )
     .map(({ entityId, score, strategies, alias, snippets }) => ({ entityId, score, strategies, alias, snippets }));
 }
+
+// The model scores unrelated text near the threshold, so a query with no answer filled the page with semantic-only
+// hits; only the best few stay, and nothing a word strategy found is dropped.
+export const SEMANTIC_ONLY_LIMIT = 5;
+
+export function limitSemanticOnly(hits: readonly FusedHit[], max: number): FusedHit[] {
+  let kept = 0;
+  return hits.filter((hit) => {
+    if (hit.strategies.length !== 1 || hit.strategies[0] !== 'semantic') return true;
+    kept += 1;
+    return kept <= max;
+  });
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fuseRrf, type RankedHit } from './fusion';
+import { fuseRrf, limitSemanticOnly, type RankedHit } from './fusion';
 
 const hit = (id: string): RankedHit => ({ entityId: id, score: 1, snippet: null, alias: false });
 
@@ -45,5 +45,16 @@ describe('fuseRrf', () => {
     ]);
     expect(fused).toHaveLength(1);
     expect(fused[0]).toMatchObject({ alias: true, snippets: { fulltext: snippet } });
+  });
+});
+
+describe('limitSemanticOnly', () => {
+  it('keeps every hit a word strategy found and only the first semantic-only hits, in order', () => {
+    const fused = fuseRrf([
+      { id: 'fulltext', weight: 1, hits: [hit('k1')] },
+      { id: 'fuzzy', weight: 0.6, hits: [hit('k2')] },
+      { id: 'semantic', weight: 1, hits: [hit('s1'), hit('k1'), hit('s2'), hit('s3'), hit('k2'), hit('s4')] },
+    ]);
+    expect(limitSemanticOnly(fused, 2)).toEqual(fused.filter((h) => h.entityId !== 's3' && h.entityId !== 's4'));
   });
 });
