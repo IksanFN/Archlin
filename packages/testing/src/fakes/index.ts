@@ -6,3 +6,4 @@ export { SequenceIds } from './sequence-ids';
 export { noopLogger } from './noop-logger';
 export { createFakeEmbeddingProvider } from './fake-embedding-provider';
 export type { FakeEmbeddingProvider, FakeEmbeddingProviderOptions } from './fake-embedding-provider';
+export { noRelatedSearch } from './no-related-search';

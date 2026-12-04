@@ -3,6 +3,7 @@ import { platformHandlers, PLATFORM_EVENTS } from '@archlin/platform/server';
 import { describe, expect, it } from 'vitest';
 import type { CaptureModuleDeps, PeriodicTask, WorkerModuleDeps } from '@archlin/platform/server';
 import {
+  captureSettings,
   captureTargets,
   collectWorkerTasks,
   embeddingManifest,
@@ -57,6 +58,10 @@ describe('archlin.config', () => {
     expect(targets.map((target) => target.id)).toEqual(['kb.newPage', 'kb.appendToPage']);
     const moduleIds = moduleDrafts({ ids: systemIds }).map((draft) => draft.id);
     expect(buildCaptureTargets(moduleIds, targets).ids).toEqual(['kb.newPage', 'kb.appendToPage']);
+  });
+
+  it('exports the duplicate thresholds of spec 8.3', () => {
+    expect(captureSettings).toEqual({ duplicateThresholds: { semantic: 0.92, trigram: 0.8 } });
   });
 
   it('pins the embedding model to a valid manifest with the dimensions the chunk table stores', () => {

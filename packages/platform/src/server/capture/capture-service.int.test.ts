@@ -4,7 +4,7 @@ import { issueOwnerScope } from '@archlin/kernel/trusted';
 import { SENTINEL } from '@archlin/testing/auth';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
 import type { TestDbUrls } from '@archlin/testing/db';
-import { createInMemoryStorage, FakeClock } from '@archlin/testing/fakes';
+import { createInMemoryStorage, FakeClock, noRelatedSearch } from '@archlin/testing/fakes';
 import { PNG_BYTES, pdfFixture, utf8 } from '@archlin/testing/files';
 import { fixtureMigrations, fixtureModule } from '@archlin/testing/fixture-module';
 import { createMemoryDestination } from '@archlin/testing/logging';
@@ -66,6 +66,9 @@ beforeEach(async () => {
     uow,
     blobs: createBlobService({ registry, files: storage, clock }),
     targets: buildCaptureTargets([], []),
+    registry,
+    search: noRelatedSearch,
+    settings: { duplicateThresholds: { semantic: 0.92, trigram: 0.8 } },
     clock,
     ids: systemIds,
     logger: createLogger({ level: 'debug', service: 'test', destination: logs }),

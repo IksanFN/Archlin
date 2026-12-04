@@ -3,7 +3,7 @@ import { buildCaptureTargets, buildRegistry, systemIds } from '@archlin/kernel';
 import { issueOwnerScope } from '@archlin/kernel/trusted';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
 import type { TestDbUrls } from '@archlin/testing/db';
-import { createInMemoryStorage, FakeClock, noopLogger } from '@archlin/testing/fakes';
+import { createInMemoryStorage, FakeClock, noopLogger, noRelatedSearch } from '@archlin/testing/fakes';
 import { utf8 } from '@archlin/testing/files';
 import { fixtureMigrations, fixtureModule } from '@archlin/testing/fixture-module';
 import pg from 'pg';
@@ -66,7 +66,17 @@ beforeEach(async () => {
   storage = createInMemoryStorage(clock);
   blobs = createBlobService({ registry, files: storage, clock });
   const targets = buildCaptureTargets([], []);
-  service = createCaptureService({ uow, blobs, targets, clock, ids: systemIds, logger: noopLogger });
+  service = createCaptureService({
+    uow,
+    blobs,
+    targets,
+    registry,
+    search: noRelatedSearch,
+    settings: { duplicateThresholds: { semantic: 0.92, trigram: 0.8 } },
+    clock,
+    ids: systemIds,
+    logger: noopLogger,
+  });
 });
 
 const capture = async (

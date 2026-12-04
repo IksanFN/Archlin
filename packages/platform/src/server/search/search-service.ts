@@ -19,6 +19,8 @@ import { fuseRrf, limitSemanticOnly, SEMANTIC_ONLY_LIMIT } from './fusion';
 import type { FusedHit, StrategyResult } from './fusion';
 import { hydrateHits } from './hydrate';
 import { parseQuery, toTsQueries } from './query-parser';
+import { createRelatedWordStrategy, describeRelated, RELATED_CANDIDATES } from './related';
+import type { RelatedInput, RelatedResult } from './related';
 import type { SearchSettings } from './settings';
 import { plainSnippet } from './snippet';
 import { createFullTextStrategy, createFuzzyStrategy, createSemanticStrategy } from './strategies';
@@ -38,6 +40,8 @@ export interface SearchService {
   clearHistory(tx: WriteTx): Promise<number>;
   suggestTitles(tx: ReadTx, input: SuggestTitlesInput): Promise<TitleSuggestion[]>;
   scopes(): SearchScope[];
+  // Notes that resemble a long text, where search() would clip it and require every word.
+  related(scope: OwnerScope, input: RelatedInput): Promise<RelatedResult>;
 }
 
 type DegradationCode = 'deadline' | 'embedding_unavailable' | '57014' | 'error';
@@ -86,11 +90,13 @@ export function createSearchService(deps: {
   logger: Logger;
 }): SearchService {
   const { uow, registry, provider, settings, clock, ids, logger } = deps;
+  const semantic = createSemanticStrategy({ uow, provider, settings });
   const strategies: readonly SearchStrategy[] = [
     createFullTextStrategy({ uow, settings }),
     createFuzzyStrategy({ uow, settings }),
-    createSemanticStrategy({ uow, provider, settings }),
+    semantic,
   ];
+  const relatedStrategies: readonly SearchStrategy[] = [createRelatedWordStrategy({ uow, settings }), semantic];
 
   async function emptyState(scope: OwnerScope): Promise<SearchResponse> {
     const kinds = registry.searchableKinds.filter((kind) => registry.treeableKinds.includes(kind));
@@ -148,8 +154,11 @@ export function createSearchService(deps: {
     });
   }
 
-  async function fused(ctx: StrategyContext): Promise<{ hits: FusedHit[]; degraded: SearchStrategyId[] }> {
-    const active = STRATEGY_ORDER.flatMap((id) => strategies.filter((strategy) => strategy.id === id)).filter(
+  async function runStrategies(
+    candidates: readonly SearchStrategy[],
+    ctx: StrategyContext,
+  ): Promise<{ results: StrategyResult[]; degraded: SearchStrategyId[] }> {
+    const active = STRATEGY_ORDER.flatMap((id) => candidates.filter((strategy) => strategy.id === id)).filter(
       (strategy) => settings.weights[strategy.id] > 0,
     );
     const settled = await Promise.allSettled(
@@ -168,7 +177,57 @@ export function createSearchService(deps: {
       degraded.push(strategy.id);
       logger.warn({ strategy: strategy.id, errorCode: degradationCode(outcome.reason) }, 'search strategy degraded');
     });
+    return { results, degraded };
+  }
+
+  async function fused(ctx: StrategyContext): Promise<{ hits: FusedHit[]; degraded: SearchStrategyId[] }> {
+    const { results, degraded } = await runStrategies(strategies, ctx);
     return { hits: limitSemanticOnly(fuseRrf(results), SEMANTIC_ONLY_LIMIT), degraded };
+  }
+
+  async function related(scope: OwnerScope, input: RelatedInput): Promise<RelatedResult> {
+    const filters: ResolvedFilters = {
+      kinds: [...input.kinds],
+      spaceIds: null,
+      noteTypeIds: null,
+      tagIds: null,
+      updatedFrom: null,
+      updatedBefore: null,
+    };
+    // Both strategies read the whole text; only the parsed fields of a typed query would clip it.
+    const query = { ...parseQuery(input.text), text: input.text };
+    const ts = { positive: null, excluded: null, phrase: null };
+    const { results, degraded } = await runStrategies(relatedStrategies, { scope, query, ts, filters });
+    const capped = results.map((result) => ({ ...result, hits: result.hits.slice(0, RELATED_CANDIDATES) }));
+    const top = fuseRrf(capped).slice(0, input.limit);
+    logger.debug({ textLength: input.text.length, results: top.length, degraded }, 'related search');
+    if (top.length === 0) return { items: [], degraded };
+
+    const scores = new Map(
+      capped.flatMap((result) => (result.id === 'semantic' ? result.hits.map((hit) => [hit.entityId, hit.score] as const) : [])),
+    );
+    const items = await uow.read(scope, async (tx) => {
+      const details = await describeRelated(
+        tx,
+        input.text,
+        top.map((hit) => hit.entityId),
+      );
+      const hits = await hydrateHits(
+        tx,
+        top.map((hit) => ({
+          entityId: hit.entityId,
+          score: hit.score,
+          reasons: reasonsOf(hit),
+          snippet: hit.snippets.semantic ?? plainSnippet(details.get(hit.entityId)?.snippetSource ?? ''),
+        })),
+      );
+      return hits.map((hit) => ({
+        hit,
+        semantic: scores.get(hit.entityId) ?? null,
+        trigram: details.get(hit.entityId)?.trigram ?? 0,
+      }));
+    });
+    return { items, degraded };
   }
 
   async function ranked(scope: OwnerScope, input: SearchInput, filters: ResolvedFilters): Promise<SearchResponse> {
@@ -200,6 +259,8 @@ export function createSearchService(deps: {
   }
 
   return {
+    related,
+
     async search(scope, input) {
       const query = parseQuery(input.q);
       if (query.isEmpty && hasNoFilters(input)) return emptyState(scope);

@@ -13,7 +13,7 @@ import pg from 'pg';
 import { afterAll } from 'vitest';
 import { createFixtureCaptureTargets, fixtureMigrations, fixtureModule } from '../../fixtures/fixture-module';
 import { captureTargetContract } from '../contracts';
-import { createInMemoryStorage, FakeClock, noopLogger } from '../fakes';
+import { createInMemoryStorage, FakeClock, noopLogger, noRelatedSearch } from '../fakes';
 import { createTwoOwnerDatabase } from './multi-owner';
 
 const registry = buildRegistry([fixtureModule], PLATFORM_EVENTS);
@@ -41,6 +41,9 @@ async function setupFixtureNote() {
     uow,
     blobs,
     targets: buildCaptureTargets(['fixture'], [target]),
+    registry,
+    search: noRelatedSearch,
+    settings: { duplicateThresholds: { semantic: 0.92, trigram: 0.8 } },
     clock,
     ids: systemIds,
     logger: noopLogger,

@@ -6,6 +6,7 @@ import type {
   CaptureTargetRegistry,
   Clock,
   Ids,
+  KindLookup,
   Logger,
   OwnerScope,
   OwnerUnitOfWork,
@@ -23,10 +24,13 @@ import {
   INBOX_PAGE_SIZE,
   SOURCE_LABEL_SUGGESTIONS,
   sourceLabelSchema,
+  SUGGESTION_LIMIT,
+  SUGGESTION_TEXT_CHARS,
 } from '../../contracts';
 import type {
   CaptureReceipt,
   CaptureSourceAdapter,
+  CaptureSuggestions,
   InboxBadge,
   InboxItemIdInput,
   InboxItemView,
@@ -42,9 +46,11 @@ import type {
 import { normalizeFilename, sniffMime } from '../files';
 import type { BlobService, StagedFile } from '../files';
 import { DEFAULT_TIMEZONE } from '../search/filters';
+import type { SearchService } from '../search/search-service';
 import { isAcceptedCaptureMime } from './accepted-mime';
 import { captureFingerprint } from './fingerprint';
 import type { CaptureDatabase, InboxItemsTable } from './schema';
+import type { CaptureSettings } from './settings';
 import { SNOOZE_LOCAL_TIME, snoozeDate } from './snooze';
 import { parseSource } from './source-parser';
 
@@ -75,6 +81,9 @@ export interface CaptureServiceDeps {
   uow: OwnerUnitOfWork;
   blobs: BlobService;
   targets: CaptureTargetRegistry;
+  registry: KindLookup;
+  search: Pick<SearchService, 'related'>;
+  settings: CaptureSettings;
   clock: Clock;
   ids: Ids;
   logger: Logger;
@@ -92,6 +101,7 @@ export interface CaptureService {
   discard(tx: WriteTx, input: InboxItemIdInput): Promise<InboxItemView>;
   restore(tx: WriteTx, input: InboxItemIdInput): Promise<InboxItemView>;
   triage(tx: WriteTx, input: TriageInput): Promise<TriageResult>;
+  suggestions(scope: OwnerScope, input: InboxItemIdInput): Promise<CaptureSuggestions>;
 }
 
 type ItemRow = Selectable<InboxItemsTable>;
@@ -163,6 +173,9 @@ function cleanUrl(raw: string | null): string | null {
   return parsed.data;
 }
 
+// A code point is at most two UTF-16 units, so twice the count always holds the first `max` of them.
+const firstCodePoints = (text: string, max: number): string => Array.from(text.slice(0, max * 2)).slice(0, max).join('');
+
 async function acceptFile(file: IncomingFile) {
   if (file.staged.size === 0) throw new ValidationError('file_empty', 'File kosong');
   const mime = await sniffMime({ head: file.staged.head, declaredMime: file.declaredMime });
@@ -232,7 +245,7 @@ async function createdEntity(tx: ReadTx, entityId: string): Promise<TriageResult
 }
 
 export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
-  const { uow, blobs, targets, clock, ids, logger } = deps;
+  const { uow, blobs, targets, registry, search, settings, clock, ids, logger } = deps;
 
   function parsedOf(row: ItemRow): ParsedCapture {
     const parsed = parsedCaptureSchema.safeParse(row.parsed);
@@ -481,6 +494,19 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
       await db.deleteFrom('inbox_item_files').where('inbox_item_id', '=', row.id).execute();
       logger.info({ targetId: input.targetId, files: files.length, outcome: 'triaged' }, 'capture triaged');
       return createdEntity(tx, entityId);
+    },
+
+    async suggestions(scope, input) {
+      const { rawText, url } = await uow.read(scope, (tx) => item(tx, input.inboxItemId));
+      const text = rawText.trim() === '' ? (url ?? '') : firstCodePoints(rawText, SUGGESTION_TEXT_CHARS);
+      if (text.trim() === '') return { related: [], possibleDuplicate: null, degraded: [] };
+      const kinds = registry.searchableKinds.filter((kind) => registry.treeableKinds.includes(kind));
+      const { items, degraded } = await search.related(scope, { text, kinds, limit: SUGGESTION_LIMIT });
+      const [top] = items;
+      const { semantic, trigram } = settings.duplicateThresholds;
+      const duplicated =
+        top !== undefined && ((top.semantic !== null && top.semantic >= semantic) || top.trigram >= trigram);
+      return { related: items.map((entry) => entry.hit), possibleDuplicate: duplicated ? top.hit : null, degraded };
     },
 
     item,

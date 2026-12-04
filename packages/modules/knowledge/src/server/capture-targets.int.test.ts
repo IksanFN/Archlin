@@ -20,7 +20,7 @@ import { captureTargetContract } from '@archlin/testing/contracts';
 import type { CaptureTargetHarness } from '@archlin/testing/contracts';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
 import type { TestDbUrls } from '@archlin/testing/db';
-import { createInMemoryStorage, FakeClock, noopLogger } from '@archlin/testing/fakes';
+import { createInMemoryStorage, FakeClock, noopLogger, noRelatedSearch } from '@archlin/testing/fakes';
 import { PNG_BYTES, pdfFixture, utf8 } from '@archlin/testing/files';
 import { fixtureMigrations } from '@archlin/testing/fixture-module';
 import type { JSONContent } from '@tiptap/core';
@@ -75,6 +75,9 @@ beforeAll(async () => {
     uow,
     blobs,
     targets: buildCaptureTargets(registry.moduleIds, targets),
+    registry,
+    search: noRelatedSearch,
+    settings: { duplicateThresholds: { semantic: 0.92, trigram: 0.8 } },
     clock,
     ids: systemIds,
     logger: noopLogger,

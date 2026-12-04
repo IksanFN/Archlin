@@ -5,7 +5,7 @@ import type { CaptureItem, CaptureTarget, WriteTx } from '@archlin/kernel';
 import { issueOwnerScope } from '@archlin/kernel/trusted';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
 import type { TestDbUrls } from '@archlin/testing/db';
-import { createInMemoryStorage, FakeClock, noopLogger } from '@archlin/testing/fakes';
+import { createInMemoryStorage, FakeClock, noopLogger, noRelatedSearch } from '@archlin/testing/fakes';
 import { utf8 } from '@archlin/testing/files';
 import { createFixtureCaptureTargets, fixtureMigrations, fixtureModule } from '@archlin/testing/fixture-module';
 import { sql } from 'kysely';
@@ -89,6 +89,9 @@ beforeEach(async () => {
     uow,
     blobs: createBlobService({ registry, files: storage, clock }),
     targets: buildCaptureTargets(['fixture'], createFixtureCaptureTargets({ tree }).map(observed)),
+    registry,
+    search: noRelatedSearch,
+    settings: { duplicateThresholds: { semantic: 0.92, trigram: 0.8 } },
     clock,
     ids: systemIds,
     logger: noopLogger,

@@ -3,8 +3,8 @@ import type { CaptureTarget, ModuleDraft, ModuleServerDeps } from '@archlin/kern
 import { knowledgeMigrations } from '@archlin/modules-knowledge/migrations';
 import { createKnowledgeCaptureTargets, createKnowledgeModule, createKnowledgeWorkerTasks } from '@archlin/modules-knowledge/server';
 import { platformMigrations } from '@archlin/platform/migrations';
-import { parseModelManifest, parseSearchSettings } from '@archlin/platform/server';
-import type { CaptureModuleDeps, ModelManifest, PeriodicTask, SearchSettings, WorkerModuleDeps } from '@archlin/platform/server';
+import { parseCaptureSettings, parseModelManifest, parseSearchSettings } from '@archlin/platform/server';
+import type { CaptureModuleDeps, CaptureSettings, ModelManifest, PeriodicTask, SearchSettings, WorkerModuleDeps } from '@archlin/platform/server';
 import manifestJson from './models/multilingual-e5-small.json' with { type: 'json' };
 
 // The one model the platform embeds with; apps pick the provider, this pins which files it may load.
@@ -20,6 +20,11 @@ export const searchSettings: SearchSettings = parseSearchSettings(
   },
   embeddingManifest,
 );
+
+// The top suggestion at or above either score is flagged as a possible duplicate (spec 8.3, 14.5).
+export const captureSettings: CaptureSettings = parseCaptureSettings({
+  duplicateThresholds: { semantic: 0.92, trigram: 0.8 },
+});
 
 export interface ArchlinModuleEntry {
   createServer(deps: ModuleServerDeps): ModuleDraft;
