@@ -57,8 +57,9 @@ export interface PageService {
   saveConflictCopy(tx: WriteTx, input: SavePageInput): Promise<{ versionId: string }>;
   overwritePage(tx: WriteTx, input: OverwritePageInput): Promise<SaveResult>;
   summaries(tx: ReadTx, entityIds: readonly string[]): Promise<Map<string, string | null>>;
-  // Takes the page row for the rest of the transaction and refuses anything that is not a live page.
-  lockLivePage(tx: WriteTx, entityId: string): Promise<void>;
+  // Takes the page for the rest of the transaction. Captured content is new content, which a page in the Trash or in an
+  // archived space does not take, the rule tree.create keeps for new entities.
+  lockCaptureDestination(tx: WriteTx, entityId: string): Promise<void>;
   prependCapture(
     tx: WriteTx,
     input: { entityId: string; blocks: readonly JSONContent[]; source: string | null },
@@ -492,8 +493,14 @@ export function createPageService(deps: {
       return summaries;
     },
 
-    async lockLivePage(tx, entityId) {
-      await lockAlive(tx, entityId);
+    async lockCaptureDestination(tx, entityId) {
+      const locked = await lockAlive(tx, entityId);
+      const space = await dbOf(tx)
+        .selectFrom('spaces')
+        .select('archived_at')
+        .where('id', '=', locked.spaceId)
+        .executeTakeFirst();
+      if (space !== undefined && space.archived_at !== null) throw new ValidationError('space_archived', 'Space diarsipkan');
     },
 
     async prependCapture(tx, input) {

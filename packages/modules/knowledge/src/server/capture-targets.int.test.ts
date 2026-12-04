@@ -369,6 +369,18 @@ describe('kb capture targets', () => {
     expect((await getPage(pageId)).version).toBe(1);
   });
 
+  it('append refuses a page in an archived space with or without files and changes nothing', async () => {
+    const archived = (await makeSpace()).id;
+    const pageId = await makePage(archived);
+    await write((tx) => spaces.archive(tx, archived));
+    for (const files of [[], [await png()]]) {
+      const id = await captureItem({ files });
+      await expect(append(id, pageId)).rejects.toMatchObject({ code: 'space_archived' });
+      expect(await itemOf(id)).toMatchObject({ status: 'new', resultEntityId: null });
+    }
+    expect((await getPage(pageId)).version).toBe(1);
+  });
+
   it('append to something that is not a page is refused', async () => {
     const pageId = await makePage(spaceId);
     await append(await captureItem({ files: [await png()] }), pageId);
@@ -419,7 +431,7 @@ describe('kb capture targets', () => {
     let purging: Promise<unknown> = Promise.resolve();
     const appending = write(async (tx) => {
       // The two steps of kb.appendToPage, with a Trash purge of the same page started between them.
-      await api.pages.lockLivePage(tx, pageId);
+      await api.pages.lockCaptureDestination(tx, pageId);
       purging = write(async (purge) => {
         await tree.trash(purge, pageId);
         await tree.purge(purge, pageId);

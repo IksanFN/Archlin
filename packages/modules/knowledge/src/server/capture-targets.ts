@@ -56,7 +56,7 @@ export function createKnowledgeCaptureTargets(deps: CaptureModuleDeps): CaptureT
       inputSchema: captureAppendInputSchema,
       async commit(item, input, tx) {
         await lockBlobsFor(tx, item);
-        await pages.lockLivePage(tx, input.entityId);
+        await pages.lockCaptureDestination(tx, input.entityId);
         const attachmentIds = await attachFiles(tx, input.entityId, item);
         await pages.appendCapture(tx, {
           entityId: input.entityId,
