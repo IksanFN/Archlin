@@ -20,6 +20,8 @@ import {
   CAPTURE_MAX_FILES,
   CAPTURE_TEXT_MAX_CHARS,
   captureUrlSchema,
+  exceedsCodePoints,
+  firstCodePoints,
   INBOX_AGING_DAYS,
   INBOX_PAGE_SIZE,
   SOURCE_LABEL_SUGGESTIONS,
@@ -154,10 +156,6 @@ async function wakeTime(tx: ReadTx, now: Date, input: SnoozeInput): Promise<Date
 // Postgres rejects NUL in text and an unpaired surrogate in jsonb, and a JSON body can carry both.
 const storable = (value: string): string => value.replaceAll('\u0000', '').replace(/\p{Surrogate}/gu, '�');
 
-// A code point is at most two UTF-16 units, so only the band in between needs counting.
-const exceedsCodePoints = (text: string, max: number): boolean =>
-  text.length > max && (text.length > max * 2 || [...text].length > max);
-
 function cleanLabel(raw: string | null): string | null {
   if (raw === null) return null;
   const label = storable(raw).trim();
@@ -174,9 +172,6 @@ function cleanUrl(raw: string | null): string | null {
   if (!parsed.success) throw new ValidationError('invalid_url', 'URL tidak valid');
   return parsed.data;
 }
-
-// A code point is at most two UTF-16 units, so twice the count always holds the first `max` of them.
-const firstCodePoints = (text: string, max: number): string => Array.from(text.slice(0, max * 2)).slice(0, max).join('');
 
 async function acceptFile(file: IncomingFile) {
   if (file.staged.size === 0) throw new ValidationError('file_empty', 'File kosong');

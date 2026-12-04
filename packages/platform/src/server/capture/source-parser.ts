@@ -1,3 +1,4 @@
+import { firstCodePoints } from '../../contracts';
 import type { ParsedCapture, ParsedMessage } from '../../contracts';
 
 export const SOURCE_PARSER_MAX_CHARS = 100_000;
@@ -45,7 +46,7 @@ function messageText(lines: string[]): string {
 // Never throws: anything that does not start with a WhatsApp line is stored as plain text.
 export function parseSource(text: string): ParsedCapture {
   // Bounded before any regex runs, counted in code points so a surrogate pair is never split (spec 13.4 K4).
-  const bounded = text.length > SOURCE_PARSER_MAX_CHARS ? [...text].slice(0, SOURCE_PARSER_MAX_CHARS).join('') : text;
+  const bounded = firstCodePoints(text, SOURCE_PARSER_MAX_CHARS);
   const drafts: { sender: string; sentAt: string | null; lines: string[] }[] = [];
   for (const raw of bounded.split(/\r?\n/)) {
     const line = raw.replace(LEADING_BIDI_MARKS, '');
