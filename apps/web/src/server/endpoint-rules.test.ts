@@ -18,6 +18,17 @@ describe('checkServerEndpoints', () => {
     ).toEqual([]);
   });
 
+  it('accepts a route handler wrapped in tokenStreamRoute', () => {
+    expect(
+      checkServerEndpoints([
+        {
+          path: 'src/routes/api.capture.ts',
+          text: "createFileRoute('/api/capture')({ server: { handlers: { POST: tokenStreamRoute('capture:write', h) } } })",
+        },
+      ]),
+    ).toEqual([]);
+  });
+
   it('accepts guarded server functions and wrapped route handlers', () => {
     const functions = `${FN_IMPORT}
 export const loginFn = publicFn.validator(strictInput(z.strictObject({}))).handler(async () => ({ ok: true }));

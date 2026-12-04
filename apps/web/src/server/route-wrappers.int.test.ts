@@ -3,12 +3,12 @@ import { ConflictError } from '@archlin/kernel';
 import { createAuthHarness, TEST_META, VALID_SETUP } from '@archlin/testing/auth';
 import type { AuthHarness } from '@archlin/testing/auth';
 import { sql } from 'kysely';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { SESSION_COOKIE } from './cookie-names';
 import type { RouteDeps } from './route-wrappers';
-import { authedRoute, publicRoute, tokenRoute } from './route-wrappers';
+import { authedRoute, publicRoute, tokenRoute, tokenStreamRoute } from './route-wrappers';
 
 const URL_BASE = 'http://localhost:3000';
 const captureSchema = z.strictObject({ text: z.string().max(100) });
@@ -34,7 +34,7 @@ beforeEach(async () => {
 
 async function insertApiToken(revoked = false): Promise<{ token: string; tokenId: string }> {
   const token = randomBytes(32).toString('base64url');
-  const tokenId = '00000000-0000-7000-8000-0000000000bb';
+  const tokenId = randomUUID();
   const ctx = await h.auth.authenticate(sessionToken);
   const revokedAt = revoked ? h.clock.now() : null;
   await h.uow.write(ctx.scope, (tx) =>
@@ -136,6 +136,68 @@ describe('tokenRoute', () => {
     const response = await callRoute(post(JSON.stringify({ text: 'hello' }), bearer(token)));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ text: 'hello', ownerId, tokenId });
+  });
+});
+
+describe('tokenStreamRoute', () => {
+  const callStream = (request: Request, routeDeps: RouteDeps = deps) =>
+    tokenStreamRoute(
+      'capture:write',
+      async ({ request: req, owner, tokenId }) => {
+        const body = await req.text();
+        return Response.json({ body, ownerId: owner.ownerId, tokenId });
+      },
+      routeDeps,
+    )({ request });
+
+  it('authenticates, checks the scope and rate limits without reading the body', async () => {
+    const { token, tokenId } = await insertApiToken();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('raw-stream-payload'));
+        controller.close();
+      },
+    });
+    const request = new Request(`${URL_BASE}/api/capture`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain', ...bearer(token) },
+      body: stream,
+      duplex: 'half',
+    } as RequestInit);
+    const response = await callStream(request);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ body: 'raw-stream-payload', ownerId, tokenId });
+  });
+
+  it('answers 401 for a revoked token and 403 for a missing scope', async () => {
+    const { token: revoked } = await insertApiToken(true);
+    const unauthorized = await callStream(post('x', bearer(revoked)));
+    expect(unauthorized.status).toBe(401);
+    expect(unauthorized.headers.get('www-authenticate')).toBe('Bearer');
+
+    const scoped = {
+      ...deps,
+      auth: { ...h.auth, authenticateApiToken: async (token: string) => ({ ...(await h.auth.authenticateApiToken(token)), scopes: [] }) },
+    };
+    const valid = await insertApiToken();
+    const forbidden = await callStream(post('x', bearer(valid.token)), scoped);
+    expect(forbidden.status).toBe(403);
+    expect((await errorBody(forbidden)).error.code).toBe('insufficient_scope');
+  });
+
+  it('answers 429 with Retry-After on the sixty-first request in a minute', async () => {
+    const { token } = await insertApiToken();
+    const handler = tokenStreamRoute('capture:write', async () => new Response(null, { status: 204 }), deps);
+    for (let i = 0; i < 60; i++) {
+      expect((await handler({ request: post('x', bearer(token)) })).status).toBe(204);
+    }
+    const limited = await handler({ request: post('x', bearer(token)) });
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect((await errorBody(limited)).error.code).toBe('rate_limited');
+
+    h.clock.advance(60_000);
+    expect((await handler({ request: post('x', bearer(token)) })).status).toBe(204);
   });
 });
 

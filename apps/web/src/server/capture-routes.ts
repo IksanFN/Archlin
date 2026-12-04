@@ -1,6 +1,7 @@
-import { systemIds, ValidationError } from '@archlin/kernel';
-import type { Ids, Logger, OwnerUnitOfWork } from '@archlin/kernel';
-import { blobKey, CAPTURE_BODY_MAX_BYTES, captureUrlSchema } from '@archlin/platform/contracts';
+import { systemIds, UnsupportedMediaTypeError, ValidationError } from '@archlin/kernel';
+import type { Ids, Logger, OwnerScope, OwnerUnitOfWork } from '@archlin/kernel';
+import { apiCaptureJsonSchema, blobKey, CAPTURE_BODY_MAX_BYTES, captureUrlSchema } from '@archlin/platform/contracts';
+import type { CaptureReceipt, CaptureSourceAdapter } from '@archlin/platform/contracts';
 import { FileMissingError } from '@archlin/platform/server';
 import type { AuthContext, CaptureService, FileStorage, IncomingFile } from '@archlin/platform/server';
 import { z } from 'zod';
@@ -8,6 +9,7 @@ import { getContainer } from './container';
 import { AppError } from './errors';
 import { asAppError, contentDisposition } from './file-routes';
 import { readMultipart } from './multipart';
+import { readJsonBody } from './route-wrappers';
 
 export interface CaptureRouteDeps {
   uow: OwnerUnitOfWork;
@@ -26,6 +28,14 @@ interface ShareRouteArgs {
   request: Request;
   auth: AuthContext;
 }
+
+interface ApiRouteArgs {
+  request: Request;
+  owner: OwnerScope;
+  tokenId: string;
+}
+
+const API_CAPTURE_FIELDS = ['text', 'url', 'sourceLabel', 'clientCaptureId'] as const;
 
 const INBOX_FILE_PATH = /^\/files\/inbox\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const inboxFileNotFound = () => new AppError({ code: 'inbox_file_not_found', message: 'File Inbox tidak ditemukan', status: 404 });
@@ -65,6 +75,29 @@ export async function stageCaptureFiles(files: readonly File[], storage: FileSto
   }
 }
 
+async function storeCapture(
+  scope: OwnerScope,
+  draft: {
+    sourceAdapter: CaptureSourceAdapter;
+    clientCaptureId: string;
+    text: string;
+    url: string | null;
+    sourceLabel: string | null;
+  },
+  files: readonly File[],
+  deps: CaptureRouteDeps,
+): Promise<CaptureReceipt> {
+  let incoming: IncomingFile[] = [];
+  try {
+    incoming = await stageCaptureFiles(files, deps.files);
+    return await deps.capture.capture(scope, { ...draft, files: incoming });
+  } catch (err) {
+    throw asAppError(err);
+  } finally {
+    for (const file of incoming) await deps.files.discard(file.staged);
+  }
+}
+
 export async function handleShareCapture({ request, auth }: ShareRouteArgs, deps: CaptureRouteDeps): Promise<Response> {
   const { fields, files } = await readMultipart(request, CAPTURE_BODY_MAX_BYTES, 'files');
   const clientIdParsed = z.uuid().safeParse(fields.get('clientCaptureId'));
@@ -78,28 +111,65 @@ export async function handleShareCapture({ request, auth }: ShareRouteArgs, deps
   });
   const sourceLabel = fields.get('sourceLabel') ?? null;
 
-  let incoming: IncomingFile[] = [];
-  try {
-    incoming = await stageCaptureFiles(files, deps.files);
-    const receipt = await deps.capture.capture(auth.scope, {
+  const receipt = await storeCapture(
+    auth.scope,
+    {
       sourceAdapter: 'share',
       clientCaptureId: clientIdParsed.data,
       text: normalized.text,
       url: normalized.url,
       sourceLabel,
-      files: incoming,
-    });
-    // Share payloads hold personal content, so only counts and outcome reach the log (K7).
-    deps.logger.info({ files: incoming.length, created: receipt.created }, 'share capture stored');
-    return Response.json(
-      { id: receipt.inboxItemId, created: receipt.created },
-      { status: receipt.created ? 201 : 200, headers: { 'cache-control': 'no-store' } },
-    );
-  } catch (err) {
-    throw asAppError(err);
-  } finally {
-    for (const file of incoming) await deps.files.discard(file.staged);
+    },
+    files,
+    deps,
+  );
+  // Share payloads hold personal content, so only counts and outcome reach the log (K7).
+  deps.logger.info({ files: files.length, created: receipt.created }, 'share capture stored');
+  return Response.json(
+    { id: receipt.inboxItemId, created: receipt.created },
+    { status: receipt.created ? 201 : 200, headers: { 'cache-control': 'no-store' } },
+  );
+}
+
+export async function handleApiCapture({ request, owner, tokenId }: ApiRouteArgs, deps: CaptureRouteDeps): Promise<Response> {
+  const contentType = request.headers.get('content-type') ?? '';
+  const essence = contentType.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+  let body: z.infer<typeof apiCaptureJsonSchema>;
+  let files: readonly File[] = [];
+
+  if (essence === 'application/json') {
+    body = apiCaptureJsonSchema.parse(await readJsonBody(request));
+  } else if (essence === 'multipart/form-data') {
+    const multipart = await readMultipart(request, CAPTURE_BODY_MAX_BYTES, 'files');
+    const candidate: Record<string, string> = {};
+    for (const key of API_CAPTURE_FIELDS) {
+      const value = multipart.fields.get(key);
+      if (value !== undefined) candidate[key] = value;
+    }
+    body = apiCaptureJsonSchema.parse(candidate);
+    files = multipart.files;
+  } else {
+    throw new UnsupportedMediaTypeError('unsupported_content_type', 'Tipe konten tidak didukung');
   }
+
+  const receipt = await storeCapture(
+    owner,
+    {
+      sourceAdapter: 'api',
+      clientCaptureId: body.clientCaptureId ?? deps.ids.uuidv7(),
+      text: body.text,
+      url: body.url ?? null,
+      sourceLabel: body.sourceLabel ?? null,
+    },
+    files,
+    deps,
+  );
+  // Capture contents stay out of logs; record only token identity, file count and creation flag (K7).
+  deps.logger.info({ tokenId, created: receipt.created, files: files.length }, 'api capture stored');
+  return Response.json(
+    { id: receipt.inboxItemId },
+    { status: receipt.created ? 201 : 200, headers: { 'cache-control': 'no-store' } },
+  );
 }
 
 export async function handleInboxFileDownload({ request, auth }: ShareRouteArgs, deps: CaptureRouteDeps): Promise<Response> {

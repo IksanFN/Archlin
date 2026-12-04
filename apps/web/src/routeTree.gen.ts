@@ -17,6 +17,7 @@ import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as ApiCaptureRouteImport } from './routes/api.capture'
 import { Route as CaptureShareRouteImport } from './routes/capture.share'
 import { Route as FilesAttachmentIdRouteImport } from './routes/files.$attachmentId'
 import { Route as LoginIndexRouteImport } from './routes/login.index'
@@ -70,6 +71,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => AppRoute,
+} as any)
+const ApiCaptureRoute = ApiCaptureRouteImport.update({
+  id: '/api/capture',
+  path: '/api/capture',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const CaptureShareRoute = CaptureShareRouteImport.update({
   id: '/capture/share',
@@ -152,6 +158,7 @@ export interface FileRoutesByFullPath {
   '/setup': typeof SetupRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
+  '/api/capture': typeof ApiCaptureRoute
   '/capture/share': typeof CaptureShareRoute
   '/files/$attachmentId': typeof FilesAttachmentIdRoute
   '/login/totp': typeof LoginTotpRoute
@@ -172,6 +179,7 @@ export interface FileRoutesByTo {
   '/health': typeof HealthRoute
   '/setup': typeof SetupRoute
   '/search': typeof AppSearchRoute
+  '/api/capture': typeof ApiCaptureRoute
   '/capture/share': typeof CaptureShareRoute
   '/files/$attachmentId': typeof FilesAttachmentIdRoute
   '/login/totp': typeof LoginTotpRoute
@@ -196,6 +204,7 @@ export interface FileRoutesById {
   '/setup': typeof SetupRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
+  '/api/capture': typeof ApiCaptureRoute
   '/capture/share': typeof CaptureShareRoute
   '/files/$attachmentId': typeof FilesAttachmentIdRoute
   '/login/totp': typeof LoginTotpRoute
@@ -222,6 +231,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/search'
     | '/settings'
+    | '/api/capture'
     | '/capture/share'
     | '/files/$attachmentId'
     | '/login/totp'
@@ -242,6 +252,7 @@ export interface FileRouteTypes {
     | '/health'
     | '/setup'
     | '/search'
+    | '/api/capture'
     | '/capture/share'
     | '/files/$attachmentId'
     | '/login/totp'
@@ -265,6 +276,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/_app/search'
     | '/_app/settings'
+    | '/api/capture'
     | '/capture/share'
     | '/files/$attachmentId'
     | '/login/totp'
@@ -288,6 +300,7 @@ export interface RootRouteChildren {
   HealthRoute: typeof HealthRoute
   LoginRoute: typeof LoginRouteWithChildren
   SetupRoute: typeof SetupRoute
+  ApiCaptureRoute: typeof ApiCaptureRoute
   CaptureShareRoute: typeof CaptureShareRoute
 }
 
@@ -348,6 +361,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/api/capture': {
+      id: '/api/capture'
+      path: '/api/capture'
+      fullPath: '/api/capture'
+      preLoaderRoute: typeof ApiCaptureRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/capture/share': {
       id: '/capture/share'
@@ -532,6 +552,7 @@ const rootRouteChildren: RootRouteChildren = {
   HealthRoute: HealthRoute,
   LoginRoute: LoginRouteWithChildren,
   SetupRoute: SetupRoute,
+  ApiCaptureRoute: ApiCaptureRoute,
   CaptureShareRoute: CaptureShareRoute,
 }
 export const routeTree = rootRouteImport

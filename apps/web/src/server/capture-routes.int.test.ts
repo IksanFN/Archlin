@@ -7,9 +7,11 @@ import { createKnowledgeCaptureTargets, createKnowledgeModule } from '@archlin/m
 import { CAPTURE_BODY_MAX_BYTES } from '@archlin/platform/contracts';
 import {
   PLATFORM_EVENTS,
+  createApiTokenService,
   createBlobService,
   createCaptureService,
   createEventPublisher,
+  createIdentityGateway,
   createLinkService,
   createLocalDiskStorage,
   createSearchIndexer,
@@ -17,22 +19,23 @@ import {
   createTreeService,
   platformHandlers,
 } from '@archlin/platform/server';
-import type { AuthContext, CaptureService } from '@archlin/platform/server';
-import { SENTINEL } from '@archlin/testing/auth';
+import type { ApiTokenService, AuthContext, CaptureService } from '@archlin/platform/server';
+import { SENTINEL, TEST_META } from '@archlin/testing/auth';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
 import type { TestDbUrls } from '@archlin/testing/db';
 import { FakeClock, noRelatedSearch } from '@archlin/testing/fakes';
 import { PNG_BYTES, docxFixture, pdfFixture, utf8 } from '@archlin/testing/files';
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { captureSettings } from '../../../../archlin.config';
-import { handleInboxFileDownload, handleShareCapture } from './capture-routes';
+import { handleApiCapture, handleInboxFileDownload, handleShareCapture } from './capture-routes';
 import type { CaptureRouteDeps } from './capture-routes';
 import { SESSION_COOKIE } from './cookie-names';
-import { authedStreamRoute } from './route-wrappers';
+import { authedStreamRoute, tokenStreamRoute } from './route-wrappers';
 import type { RouteDeps } from './route-wrappers';
 
 const ORIGIN = 'http://localhost:3000';
@@ -55,6 +58,7 @@ let uow: ReturnType<typeof createOwnerUnitOfWork>;
 let filesRoot: string;
 let storage: ReturnType<typeof createLocalDiskStorage>;
 let capture: CaptureService;
+let apiTokens: ApiTokenService;
 let logged: Record<string, unknown>[];
 let logger: Logger;
 
@@ -71,6 +75,13 @@ beforeAll(async () => {
     registry.moduleIds,
     createKnowledgeCaptureTargets({ tree, tags, links, blobs, search: searchIndexer, publisher, clock, ids: systemIds }),
   );
+  const sink: Logger = {
+    debug: () => undefined,
+    info: (o) => void logged.push({ ...o }),
+    warn: (o) => void logged.push({ ...o }),
+    error: (o) => void logged.push({ ...o }),
+    child: () => logger,
+  };
   capture = createCaptureService({
     uow,
     blobs,
@@ -80,8 +91,9 @@ beforeAll(async () => {
     settings: captureSettings,
     clock,
     ids: systemIds,
-    logger: { debug: () => undefined, info: (o) => void logged.push({ ...o }), warn: (o) => void logged.push({ ...o }), error: (o) => void logged.push({ ...o }), child: () => logger },
+    logger: sink,
   });
+  apiTokens = createApiTokenService({ uow, clock, ids: systemIds, logger: sink });
 });
 
 afterAll(async () => {
@@ -104,6 +116,8 @@ beforeEach(async () => {
   try {
     await client.query('DELETE FROM public.inbox_item_files');
     await client.query('DELETE FROM public.inbox_items');
+    await client.query('DELETE FROM public.api_tokens');
+    await client.query('DELETE FROM public.security_events');
     await client.query('DELETE FROM public.entities');
     await client.query('DELETE FROM public.spaces');
     await client.query('DELETE FROM public.blobs');
@@ -119,8 +133,13 @@ const routeDeps: RouteDeps = {
       if (owner === undefined) throw new UnauthorizedError();
       return { scope: issueOwnerScope(owner), sessionPublicId: 'test', reauthUntil: null };
     },
-    async authenticateApiToken() {
-      throw new UnauthorizedError();
+    async authenticateApiToken(token) {
+      const record = await createIdentityGateway(db).resolveApiToken(
+        createHash('sha256').update(token).digest('hex'),
+        clock.now(),
+      );
+      if (!record) throw new UnauthorizedError();
+      return { owner: issueOwnerScope(record.ownerId), tokenId: record.tokenId, scopes: record.scopes };
     },
   },
   clock,
@@ -313,5 +332,95 @@ describe('share capture and inbox files', () => {
     const dumped = JSON.stringify(logged);
     expect(logged.some((entry) => entry.created === true && entry.files === 1)).toBe(true);
     expect(dumped).not.toContain(SENTINEL);
+  });
+});
+
+describe('api capture', () => {
+  async function createToken(owner: string = ownerA) {
+    const authCtx: AuthContext = {
+      scope: issueOwnerScope(owner),
+      sessionPublicId: systemIds.uuidv7(),
+      reauthUntil: new Date(NOW.getTime() + 60_000),
+    };
+    return apiTokens.create(authCtx, { name: 'ios-shortcut' }, TEST_META);
+  }
+
+  function callApi(body: BodyInit, token: string, headers: Record<string, string> = {}): Promise<Response> {
+    const request = new Request(`${ORIGIN}/api/capture`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, ...headers },
+      body,
+      duplex: 'half',
+    } as RequestInit);
+    return tokenStreamRoute('capture:write', (args) => handleApiCapture(args, captureDeps()), routeDeps)({ request });
+  }
+
+  it('a JSON capture answers 201 { id } and a repeated clientCaptureId answers 200 with the same id', async () => {
+    const { token } = await createToken();
+    const clientCaptureId = systemIds.uuidv7();
+    const payload = JSON.stringify({ text: 'Beli kabel UTP', url: 'https://toko.id', sourceLabel: 'Shortcut', clientCaptureId });
+    const first = await callApi(payload, token, { 'content-type': 'application/json' });
+    expect(first.status).toBe(201);
+    expect(first.headers.get('cache-control')).toBe('no-store');
+    const firstBody = await json<{ id: string }>(first);
+
+    const again = await callApi(payload, token, { 'content-type': 'application/json' });
+    expect(again.status).toBe(200);
+    expect(await json<{ id: string }>(again)).toEqual({ id: firstBody.id });
+  });
+
+  it('a JSON capture without clientCaptureId is stored every time', async () => {
+    const { token } = await createToken();
+    const payload = JSON.stringify({ text: 'Catat tanpa kunci' });
+    const first = await callApi(payload, token, { 'content-type': 'application/json' });
+    const second = await callApi(payload, token, { 'content-type': 'application/json' });
+    expect([first.status, second.status]).toEqual([201, 201]);
+    expect((await json<{ id: string }>(first)).id).not.toBe((await json<{ id: string }>(second)).id);
+  });
+
+  it('a multipart capture with a file is stored as an api capture', async () => {
+    const { token } = await createToken();
+    const form = new FormData();
+    form.set('text', 'Foto papan tulis');
+    form.set('sourceLabel', 'API');
+    form.append('files', png('board.png'));
+    const res = await callApi(form, token);
+    expect(res.status).toBe(201);
+    const { id } = await json<{ id: string }>(res);
+    const view = await uow.read(issueOwnerScope(ownerA), (tx) => capture.item(tx, id));
+    expect(view.sourceAdapter).toBe('api');
+    expect(view.files).toHaveLength(1);
+    expect(await stagingKeys()).toEqual([]);
+  });
+
+  it('an unknown JSON key answers 422 and a text/plain body 415', async () => {
+    const { token } = await createToken();
+    const unknownKey = await callApi(JSON.stringify({ text: 'hi', extra: 1 }), token, { 'content-type': 'application/json' });
+    expect([unknownKey.status, (await json<{ error: { code: string } }>(unknownKey)).error.code]).toEqual([422, 'invalid_input']);
+
+    const plain = await callApi('halo', token, { 'content-type': 'text/plain' });
+    expect([plain.status, (await json<{ error: { code: string } }>(plain)).error.code]).toEqual([
+      415,
+      'unsupported_content_type',
+    ]);
+  });
+
+  it('a capture with neither text, url nor file answers 422 capture_empty', async () => {
+    const { token } = await createToken();
+    const empty = await callApi(JSON.stringify({}), token, { 'content-type': 'application/json' });
+    expect([empty.status, (await json<{ error: { code: string } }>(empty)).error.code]).toEqual([422, 'capture_empty']);
+  });
+
+  it('logs only tokenId, created and files for API captures', async () => {
+    const { token, summary } = await createToken();
+    logged = [];
+    const res = await callApi(
+      JSON.stringify({ text: `Secret ${SENTINEL}`, url: `https://x.id/${SENTINEL}`, sourceLabel: `Label ${SENTINEL}` }),
+      token,
+      { 'content-type': 'application/json' },
+    );
+    expect(res.status).toBe(201);
+    expect(logged.some((entry) => entry.tokenId === summary.id && entry.created === true && entry.files === 0)).toBe(true);
+    expect(JSON.stringify(logged)).not.toContain(SENTINEL);
   });
 });
