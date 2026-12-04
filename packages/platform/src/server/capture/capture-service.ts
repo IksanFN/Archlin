@@ -24,8 +24,8 @@ import {
   firstCodePoints,
   INBOX_AGING_DAYS,
   INBOX_PAGE_SIZE,
+  SOURCE_LABEL_MAX_CHARS,
   SOURCE_LABEL_SUGGESTIONS,
-  sourceLabelSchema,
   SUGGESTION_LIMIT,
   SUGGESTION_TEXT_CHARS,
 } from '../../contracts';
@@ -160,7 +160,7 @@ function cleanLabel(raw: string | null): string | null {
   if (raw === null) return null;
   const label = storable(raw).trim();
   if (label === '') return null;
-  if (!sourceLabelSchema.safeParse(label).success) {
+  if (exceedsCodePoints(label, SOURCE_LABEL_MAX_CHARS)) {
     throw new ValidationError('source_label_too_long', 'Label sumber terlalu panjang');
   }
   return label;

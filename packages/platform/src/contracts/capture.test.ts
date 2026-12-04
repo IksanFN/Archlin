@@ -9,6 +9,7 @@ import {
   quickCaptureInputSchema,
   snoozeInputSchema,
   triageInputSchema,
+  updateSourceInputSchema,
 } from './capture';
 
 const id = '0197c000-0000-7000-8000-000000000000';
@@ -22,10 +23,16 @@ describe('capture contracts', () => {
     expect(captureUrlSchema.safeParse(`https://example.com/${'a'.repeat(CAPTURE_URL_MAX_CHARS)}`).success).toBe(false);
   });
 
-  it('trims a source label and refuses an empty one', () => {
-    const input = { clientCaptureId: id, text: 'x', url: null, sourceLabel: '  Grup WA  ' };
-    expect(quickCaptureInputSchema.parse(input).sourceLabel).toBe('Grup WA');
-    expect(quickCaptureInputSchema.safeParse({ ...input, sourceLabel: '   ' }).success).toBe(false);
+  // Every adapter, the multipart share included, then answers the same capture codes from the service.
+  it('leaves text, url and label rules to the capture service', () => {
+    const input = { clientCaptureId: id, text: '😀'.repeat(100_000), url: 'bukan url', sourceLabel: '😀'.repeat(121) };
+    expect(quickCaptureInputSchema.parse(input)).toEqual(input);
+    expect(apiCaptureJsonSchema.parse({ text: input.text, url: input.url, sourceLabel: '   ' })).toEqual({
+      text: input.text,
+      url: input.url,
+      sourceLabel: '   ',
+    });
+    expect(updateSourceInputSchema.parse({ inboxItemId: id, sourceLabel: '   ' })).toEqual({ inboxItemId: id, sourceLabel: '   ' });
   });
 
   it('defaults the API capture text and refuses unknown keys', () => {

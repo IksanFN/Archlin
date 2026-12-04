@@ -88,26 +88,25 @@ export interface CaptureSuggestions {
   degraded: SearchStrategyId[];
 }
 
-export const sourceLabelSchema = z.string().trim().min(1).max(SOURCE_LABEL_MAX_CHARS);
 export const captureUrlSchema = z.url({ protocol: /^https?$/ }).max(CAPTURE_URL_MAX_CHARS);
-export const captureTextSchema = z.string().max(CAPTURE_TEXT_MAX_CHARS);
 
+// Shape only: CaptureService owns the text, url and label rules, so the multipart share route answers the same codes.
 export const quickCaptureInputSchema = z.strictObject({
   clientCaptureId: z.uuid(),
-  text: captureTextSchema,
-  url: captureUrlSchema.nullable(),
-  sourceLabel: sourceLabelSchema.nullable(),
+  text: z.string(),
+  url: z.string().nullable(),
+  sourceLabel: z.string().nullable(),
 });
 
 export const apiCaptureJsonSchema = z.strictObject({
-  text: captureTextSchema.default(''),
-  url: captureUrlSchema.optional(),
-  sourceLabel: sourceLabelSchema.optional(),
+  text: z.string().default(''),
+  url: z.string().optional(),
+  sourceLabel: z.string().optional(),
   clientCaptureId: z.uuid().optional(),
 });
 
 export const inboxItemIdInputSchema = z.strictObject({ inboxItemId: z.uuid() });
-export const updateSourceInputSchema = z.strictObject({ inboxItemId: z.uuid(), sourceLabel: sourceLabelSchema.nullable() });
+export const updateSourceInputSchema = z.strictObject({ inboxItemId: z.uuid(), sourceLabel: z.string().nullable() });
 export const snoozeInputSchema = z.union([
   z.strictObject({ inboxItemId: z.uuid(), preset: z.enum(['tomorrow', 'next_monday']) }),
   z.strictObject({ inboxItemId: z.uuid(), date: z.iso.date() }),
