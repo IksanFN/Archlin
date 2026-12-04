@@ -1,6 +1,10 @@
 export {
+  API_TOKEN_ACTIVE_MAX,
+  API_TOKEN_SCOPES,
+  apiTokenIdInputSchema,
   changePasswordInputSchema,
   confirmTotpInputSchema,
+  createApiTokenInputSchema,
   loginInputSchema,
   PASSWORD_MIN_CHARS,
   reauthInputSchema,
@@ -13,9 +17,14 @@ export {
   updateProfileInputSchema,
 } from './auth';
 export type {
+  ApiTokenIdInput,
+  ApiTokenScope,
+  ApiTokenSummary,
   AuthState,
   ChangePasswordInput,
   ConfirmTotpInput,
+  CreateApiTokenInput,
+  CreatedApiToken,
   LoginInput,
   LoginOutcome,
   ReauthInput,
