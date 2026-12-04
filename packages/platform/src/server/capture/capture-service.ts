@@ -511,8 +511,10 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
     },
 
     async suggestions(scope, input) {
-      const { rawText, url } = await uow.read(scope, (tx) => item(tx, input.inboxItemId));
-      const text = rawText.trim() === '' ? (url ?? '') : firstCodePoints(rawText, SUGGESTION_TEXT_CHARS);
+      const { rawText, url, parsed } = await uow.read(scope, (tx) => item(tx, input.inboxItemId));
+      // The date, time and sender in front of every copied chat line say nothing about its subject.
+      const body = parsed.format === 'whatsapp' ? parsed.messages.map((message) => message.text).join('\n') : rawText;
+      const text = visibleText(body) === '' ? (url ?? '') : firstCodePoints(body, SUGGESTION_TEXT_CHARS);
       if (text.trim() === '') return { related: [], possibleDuplicate: null, degraded: [] };
       const kinds = registry.searchableKinds.filter((kind) => registry.treeableKinds.includes(kind));
       const { items, degraded } = await search.related(scope, { text, kinds, limit: SUGGESTION_LIMIT });

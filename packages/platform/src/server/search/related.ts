@@ -35,9 +35,26 @@ export interface RelatedResult {
   degraded: SearchStrategyId[];
 }
 
-// A captured message is not a typed query, so nothing in it is clipped or read as search syntax.
-function relatedTerms(text: string): string[] {
-  return [...new Set(wordsOf(text))].filter((term) => term.length >= TERM_MIN_CHARS).slice(0, RELATED_TERMS);
+// Function words and chat filler of Indonesian and English: they match nearly every note and push real keywords out.
+const COMMON_WORDS: ReadonlySet<string> = new Set(
+  (
+    'yang dan untuk dengan ini itu ada dari pada juga akan sudah belum tidak bisa saja atau karena jadi kalau kami kita ' +
+    'saya aku kamu anda mereka dia oleh sebagai dalam lagi masih tapi tetapi bahwa agar supaya harus sangat lebih para ' +
+    'hal tersebut adalah yaitu iya oke sip siap tolong mohon terima kasih makasih baik apa bagaimana gimana kenapa ' +
+    'mengapa kapan siapa mana sini situ begitu gitu aja deh dong kok sih nih tuh cek jam hari ' +
+    'the and for with this that from are was were have has had you your they them their not but can will just what ' +
+    'when where which who how all any our out about into then than also been being there here its'
+  ).split(' '),
+);
+const NUMBER_ONLY = /^\p{N}+$/u;
+
+// A captured message is not a typed query, so nothing in it is clipped or read as search syntax. Longer words go first
+// (the sort is stable), because they tend to name the subject while short ones are common to many notes.
+export function relatedTerms(text: string): string[] {
+  return [...new Set(wordsOf(text))]
+    .filter((term) => term.length >= TERM_MIN_CHARS && !COMMON_WORDS.has(term) && !NUMBER_ONLY.test(term))
+    .sort((a, b) => b.length - a.length)
+    .slice(0, RELATED_TERMS);
 }
 
 // Any shared word qualifies and ranking sorts them out; a long capture would almost never match every word.

@@ -106,6 +106,11 @@ describe('CaptureService.suggestions', () => {
     expect(asked).toEqual([{ text: `${'a'.repeat(999)}😀`, kinds: ['fixture.item'], limit: 3 }]);
   });
 
+  it('sends the message text of a WhatsApp copy, without the date, time and sender of each line', async () => {
+    await suggestions(await capture({ text: '[04/12/26 14.05] Rudi: server nginx mati\nmohon cek\n[04/12/26 14.06] Sari: sudah restart' }));
+    expect(asked.map((input) => input.text)).toEqual(['server nginx mati\nmohon cek\nsudah restart']);
+  });
+
   it('searches by the url when the capture has no text', async () => {
     await suggestions(await capture({ text: '  ', url: 'https://x.id/nginx' }));
     expect(asked.map((input) => input.text)).toEqual(['https://x.id/nginx']);
