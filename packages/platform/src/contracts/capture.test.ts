@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import {
+  apiCaptureJsonSchema,
+  CAPTURE_TARGET_ID_PATTERN,
+  CAPTURE_URL_MAX_CHARS,
+  captureUrlSchema,
+  inboxListInputSchema,
+  INBOX_OFFSET_MAX,
+  quickCaptureInputSchema,
+  snoozeInputSchema,
+  triageInputSchema,
+} from './capture';
+
+const id = '0197c000-0000-7000-8000-000000000000';
+
+describe('capture contracts', () => {
+  it('accepts only http and https urls up to the limit', () => {
+    expect(captureUrlSchema.safeParse('https://example.com/a?b=1').success).toBe(true);
+    for (const url of ['javascript:alert(1)', 'data:text/html,x', 'ftp://example.com', 'bukan url', '']) {
+      expect(captureUrlSchema.safeParse(url).success, url).toBe(false);
+    }
+    expect(captureUrlSchema.safeParse(`https://example.com/${'a'.repeat(CAPTURE_URL_MAX_CHARS)}`).success).toBe(false);
+  });
+
+  it('trims a source label and refuses an empty one', () => {
+    const input = { clientCaptureId: id, text: 'x', url: null, sourceLabel: '  Grup WA  ' };
+    expect(quickCaptureInputSchema.parse(input).sourceLabel).toBe('Grup WA');
+    expect(quickCaptureInputSchema.safeParse({ ...input, sourceLabel: '   ' }).success).toBe(false);
+  });
+
+  it('defaults the API capture text and refuses unknown keys', () => {
+    expect(apiCaptureJsonSchema.parse({})).toEqual({ text: '' });
+    expect(apiCaptureJsonSchema.safeParse({ text: 'x', tag: 'y' }).success).toBe(false);
+  });
+
+  it('snooze takes a preset or a date, never both', () => {
+    expect(snoozeInputSchema.safeParse({ inboxItemId: id, preset: 'tomorrow' }).success).toBe(true);
+    expect(snoozeInputSchema.safeParse({ inboxItemId: id, date: '2026-12-05' }).success).toBe(true);
+    expect(snoozeInputSchema.safeParse({ inboxItemId: id, preset: 'tomorrow', date: '2026-12-05' }).success).toBe(false);
+    expect(snoozeInputSchema.safeParse({ inboxItemId: id, date: '2026-02-31' }).success).toBe(false);
+    expect(snoozeInputSchema.safeParse({ inboxItemId: id }).success).toBe(false);
+  });
+
+  it('pages the inbox from zero up to the offset limit', () => {
+    expect(inboxListInputSchema.parse({ tab: 'new' })).toEqual({ tab: 'new', offset: 0 });
+    expect(inboxListInputSchema.safeParse({ tab: 'new', offset: INBOX_OFFSET_MAX + 1 }).success).toBe(false);
+    expect(inboxListInputSchema.safeParse({ tab: 'triaged' }).success).toBe(false);
+  });
+
+  it('triage names a namespaced target', () => {
+    expect(CAPTURE_TARGET_ID_PATTERN.test('kb.appendToPage')).toBe(true);
+    expect(CAPTURE_TARGET_ID_PATTERN.test('appendToPage')).toBe(false);
+    expect(triageInputSchema.safeParse({ inboxItemId: id, targetId: 'kb.newPage', input: { title: 'x' } }).success).toBe(true);
+    expect(triageInputSchema.safeParse({ inboxItemId: id, targetId: 'kb.New', input: {} }).success).toBe(false);
+  });
+});

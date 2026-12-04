@@ -5,3 +5,5 @@ export { createLocalDiskStorage } from './local-disk-storage';
 export { assertStorageKey, normalizeStoragePrefix } from './storage-key';
 export { BLOB_GC_GRACE_MS, BLOB_LOCK_CLASS, createBlobMaintenanceTask, createBlobService } from './blob-service';
 export type { BlobRef, BlobService } from './blob-service';
+export { normalizeFilename } from './filename';
+export { sniffMime } from './sniff';

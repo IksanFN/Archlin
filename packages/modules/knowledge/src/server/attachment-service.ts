@@ -1,13 +1,13 @@
 import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import { ConflictError, NotFoundError } from '@archlin/kernel';
 import type { Clock, Ids, ReadTx, WriteTx } from '@archlin/kernel';
+import { normalizeFilename } from '@archlin/platform/server';
 import type { BlobService, EntitiesDatabase, SearchIndexer, StagedFile, TreeService } from '@archlin/platform/server';
 import { sql } from 'kysely';
 import { attachmentKindOf } from '../shared/attachment-kind';
 import type { ExtractionStatus } from '../shared/attachment-kind';
 import type { AttachmentIdInput, CopyAttachmentsInput, TrashOrphansInput } from '../shared/inputs';
 import type { AttachmentView } from '../shared/types';
-import { normalizeFilename } from './filename';
 import { classifyFile } from './mime';
 import { ATTACHMENT_KIND, PAGE_KIND } from './module';
 import { pageInTrash } from './page-writer';

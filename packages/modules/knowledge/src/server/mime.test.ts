@@ -1,6 +1,6 @@
 import { docxFixture, PNG_HEAD, pdfFixture, utf8 } from '@archlin/testing/files';
 import { describe, expect, it } from 'vitest';
-import { classifyFile } from './mime';
+import { classifyFile, classifyMime } from './mime';
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -47,5 +47,15 @@ describe('classifyFile', () => {
 
   it('trusts the bytes over a declared pdf type', async () => {
     expect(await classifyFile({ head: PNG_HEAD, declaredMime: 'application/pdf' })).toMatchObject({ mime: 'image/png' });
+  });
+});
+
+describe('classifyMime', () => {
+  it('classifies a stored type without reading the bytes again', () => {
+    expect(classifyMime('text/markdown')).toEqual({ mime: 'text/markdown', kind: 'file', extractable: true });
+    expect(classifyMime('image/jpeg')).toEqual({ mime: 'image/jpeg', kind: 'image', extractable: false });
+    expect(classifyMime('application/pdf')).toEqual({ mime: 'application/pdf', kind: 'pdf', extractable: true });
+    expect(classifyMime(DOCX_MIME)).toEqual({ mime: DOCX_MIME, kind: 'file', extractable: true });
+    expect(classifyMime('application/octet-stream')).toEqual({ mime: 'application/octet-stream', kind: 'file', extractable: false });
   });
 });

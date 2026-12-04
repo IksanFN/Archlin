@@ -1,15 +1,16 @@
 import type { ColumnType } from 'kysely';
+import type { CaptureSourceAdapter, InboxStatus } from '../../contracts';
 
 export interface InboxItemsTable {
   id: string;
   owner_id: string;
-  source_adapter: 'share' | 'quick' | 'api';
+  source_adapter: CaptureSourceAdapter;
   source_label: string | null;
   raw_text: string;
   url: string | null;
   // jsonb ParsedCapture, validated when read.
   parsed: unknown;
-  status: 'new' | 'snoozed' | 'triaged' | 'discarded';
+  status: InboxStatus;
   snoozed_until: Date | null;
   result_entity_id: string | null;
   client_capture_id: string;
