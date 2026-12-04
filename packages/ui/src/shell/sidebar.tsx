@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Button } from '../components/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/tooltip';
 import { cn } from '../lib/utils';
+import { ArchlinMark } from './logo-mark';
 
 export type SidebarVariant = 'full' | 'rail' | 'drawer';
 
@@ -17,22 +18,15 @@ interface ShellState {
 // One sidebar tree renders as the full column, the icon rail and the mobile drawer; each part reads the variant.
 export const ShellContext = createContext<ShellState>({ variant: 'full', collapse: null, expand: null });
 
-function LogoMark({ name }: { name: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-inverse text-[14px] font-semibold text-inverse-fg"
-    >
-      {name.charAt(0)}
-    </span>
-  );
+function LogoMark() {
+  return <ArchlinMark className="h-[27px] w-[26px] shrink-0 text-fg" />;
 }
 
 function Logo({ name, className }: { name: string; className?: string }) {
   return (
     <span className={cn('flex items-center gap-3', className)}>
-      <LogoMark name={name} />
-      <span className="text-ui font-semibold text-fg">{name}</span>
+      <LogoMark />
+      <span className="text-ui font-medium tracking-[-0.01em] text-fg">{name}</span>
     </span>
   );
 }
@@ -45,7 +39,7 @@ function SidebarHeader({ name, hideLabel, showLabel }: { name: string; hideLabel
   if (variant === 'rail') {
     return (
       <div className="mb-3 flex flex-col items-center gap-2 pt-2">
-        <LogoMark name={name} />
+        <LogoMark />
         {expand === null ? null : (
           <Tooltip>
             <TooltipTrigger asChild>

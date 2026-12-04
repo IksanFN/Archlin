@@ -52,6 +52,8 @@ const linkMessages = {
 
 export const messages = {
   appName: 'Archlin',
+  // The full name sits beside the mark and names the installed app; titles and the launcher label stay short.
+  productName: 'Archlin Cortex',
   common: {
     loading: 'Memuat',
     retry: 'Coba lagi',

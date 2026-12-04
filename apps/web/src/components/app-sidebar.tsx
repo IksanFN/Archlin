@@ -24,7 +24,7 @@ export function AppSidebar({ displayName }: { displayName: string }) {
 
   return (
     <Sidebar>
-      <SidebarHeader name={messages.appName} hideLabel={messages.nav.hideSidebar} showLabel={messages.nav.showSidebar} />
+      <SidebarHeader name={messages.productName} hideLabel={messages.nav.hideSidebar} showLabel={messages.nav.showSidebar} />
       <nav aria-label={messages.nav.label} className="flex flex-1 flex-col gap-1">
         <NavItem to="/" icon={SunHorizonIcon} label={messages.nav.today} selected={pathname === '/'} />
         <NavAction

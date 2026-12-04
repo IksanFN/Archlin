@@ -16,7 +16,7 @@ export function AuthLayout({ title, description, children }: AuthLayoutProps) {
     <div className="flex min-h-dvh flex-col">
       <SkipLink label={messages.common.skipToContent} targetId="konten" />
       <header className="flex h-[72px] shrink-0 items-center px-4 nav:px-10">
-        <Logo name={messages.appName} />
+        <Logo name={messages.productName} />
       </header>
       <main id="konten" tabIndex={-1} className="flex flex-1 items-center justify-center px-4 py-8 outline-none">
         <div className="flex w-full max-w-[380px] flex-col gap-6">
