@@ -153,6 +153,15 @@ const dueAt = (now: Date): RawBuilder<boolean> =>
   sql<boolean>`(status = 'new' or (status = 'snoozed' and snoozed_until <= ${now}))`;
 const snoozedAt = (now: Date): RawBuilder<boolean> => sql<boolean>`(status = 'snoozed' and snoozed_until > ${now})`;
 
+// One count per tab, each matching that tab's partial index, so triaged rows (never deleted) are never read.
+// Exported so the integration test runs EXPLAIN on the exact SQL list() executes.
+export function inboxCountsSql(now: Date): RawBuilder<{ due: number; snoozed: number; discarded: number }> {
+  return sql<{ due: number; snoozed: number; discarded: number }>`
+    select (select count(*)::int from public.inbox_items where ${dueAt(now)}) as due,
+           (select count(*)::int from public.inbox_items where ${snoozedAt(now)}) as snoozed,
+           (select count(*)::int from public.inbox_items where status = 'discarded') as discarded`;
+}
+
 async function ownerTimeZone(tx: ReadTx): Promise<string> {
   const { rows } = await sql<{ timezone: string }>`
     select timezone from public.user_settings where owner_id = ${ownerOf(tx)}::uuid`.execute(dbOf(tx));
@@ -481,11 +490,7 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
     async list(tx, input) {
       const now = clock.now();
       const rows = await listPage(tx, input.tab, input.offset, now);
-      const counted = await sql<{ due: number; snoozed: number; discarded: number }>`
-        select count(*) filter (where ${dueAt(now)})::int as due,
-               count(*) filter (where ${snoozedAt(now)})::int as snoozed,
-               count(*) filter (where status = 'discarded')::int as discarded
-        from public.inbox_items`.execute(dbOf(tx));
+      const counted = await inboxCountsSql(now).execute(dbOf(tx));
       const counts = counted.rows[0];
       return {
         tab: input.tab,

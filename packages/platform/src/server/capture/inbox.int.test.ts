@@ -1,4 +1,5 @@
 import { createDatabase, createOwnerUnitOfWork } from '@archlin/db/runtime';
+import { sqlFor } from '@archlin/db/scoped';
 import { buildCaptureTargets, buildRegistry, systemIds } from '@archlin/kernel';
 import { issueOwnerScope } from '@archlin/kernel/trusted';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
@@ -6,6 +7,7 @@ import type { TestDbUrls } from '@archlin/testing/db';
 import { createInMemoryStorage, FakeClock, noopLogger, noRelatedSearch } from '@archlin/testing/fakes';
 import { utf8 } from '@archlin/testing/files';
 import { fixtureMigrations, fixtureModule } from '@archlin/testing/fixture-module';
+import { sql } from 'kysely';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { blobKey, INBOX_PREVIEW_CHARS } from '../../contracts';
@@ -13,7 +15,7 @@ import type { InboxTab, SnoozeInput } from '../../contracts';
 import { createBlobService } from '../files';
 import type { FileStorage } from '../files';
 import { PLATFORM_EVENTS } from '../platform-events';
-import { createCaptureService } from './capture-service';
+import { createCaptureService, inboxCountsSql } from './capture-service';
 import type { CaptureService, IncomingFile } from './capture-service';
 import { createInboxPurgeTask, INBOX_PURGE_INTERVAL_MS, purgeDiscardedItems } from './purge-task';
 
@@ -128,7 +130,35 @@ const statusInDb = (inboxItemId: string) =>
 const countItems = () =>
   asMigrator(async (client) => Number((await client.query('SELECT count(*) AS n FROM public.inbox_items')).rows[0].n));
 
+interface PlanNode {
+  'Relation Name'?: string;
+  'Actual Rows'?: number;
+  'Actual Loops'?: number;
+  'Rows Removed by Filter'?: number;
+  Plans?: PlanNode[];
+}
+
+// Rows a plan pulled from a table, whether it kept them or filtered them out afterwards.
+const rowsRead = (node: PlanNode, table: string): number =>
+  (node['Relation Name'] === table
+    ? (node['Actual Rows'] ?? 0) * (node['Actual Loops'] ?? 1) + (node['Rows Removed by Filter'] ?? 0)
+    : 0) + (node.Plans ?? []).reduce((total, child) => total + rowsRead(child, table), 0);
+
 describe('Inbox tabs and badge', () => {
+  it('counts the tabs without reading triaged items, which are never deleted', async () => {
+    await capture('baru');
+    for (let i = 0; i < 20; i += 1) await markTriaged(await capture(`selesai ${i}`));
+    const read = await uow.read(scopeA(), async (tx) => {
+      // Without it a twenty-row table is always scanned whole, whatever indexes exist.
+      await sql`set local enable_seqscan = off`.execute(sqlFor(tx));
+      const { rows } = await sql<{ 'QUERY PLAN': { Plan: PlanNode }[] }>`
+        explain (analyze, format json) ${inboxCountsSql(clock.now())}`.execute(sqlFor(tx));
+      const [explained] = rows[0]?.['QUERY PLAN'] ?? [];
+      return explained === undefined ? Number.NaN : rowsRead(explained.Plan, 'inbox_items');
+    });
+    expect(read).toBe(1);
+  });
+
   it('the Baru tab lists new and due snoozed items oldest first; Ditunda lists future snoozes; Dibuang newest discard first', async () => {
     const first = await capture('pertama');
     const soon = await capture('tunda besok');
