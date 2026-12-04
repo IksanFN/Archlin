@@ -28,6 +28,7 @@ import {
   SOURCE_LABEL_SUGGESTIONS,
   SUGGESTION_LIMIT,
   SUGGESTION_TEXT_CHARS,
+  visibleText,
 } from '../../contracts';
 import type {
   CaptureReceipt,
@@ -158,7 +159,7 @@ const storable = (value: string): string => value.replaceAll('\u0000', '').repla
 
 function cleanLabel(raw: string | null): string | null {
   if (raw === null) return null;
-  const label = storable(raw).trim();
+  const label = visibleText(storable(raw));
   if (label === '') return null;
   if (exceedsCodePoints(label, SOURCE_LABEL_MAX_CHARS)) {
     throw new ValidationError('source_label_too_long', 'Label sumber terlalu panjang');
@@ -191,7 +192,7 @@ async function prepare(input: CaptureInput) {
   if (input.files.length > CAPTURE_MAX_FILES) throw new ValidationError('too_many_files', 'Terlalu banyak file');
   const files = [];
   for (const file of input.files) files.push(await acceptFile(file));
-  if (text.trim() === '' && url === null && files.length === 0) {
+  if (visibleText(text) === '' && url === null && files.length === 0) {
     throw new ValidationError('capture_empty', 'Tidak ada yang bisa disimpan');
   }
   const requestHash = captureFingerprint({

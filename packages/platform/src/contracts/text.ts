@@ -11,3 +11,12 @@ export function firstCodePoints(text: string, max: number): string {
     .slice(0, max)
     .join('');
 }
+
+// Controls and format marks draw nothing: bidi marks, zero-width spaces, a byte order mark. The zero-width joiner and the
+// tag characters stay, because emoji sequences are built from them.
+const INVISIBLE = /(?![\u200D\u{E0020}-\u{E007F}])[\p{Cc}\p{Cf}]/gu;
+
+// For short names a person reads back (source labels, token names), so a name of only invisible marks counts as empty.
+export function visibleText(value: string): string {
+  return value.replace(/\s+/g, ' ').replace(INVISIBLE, '').replace(/\s+/g, ' ').trim();
+}

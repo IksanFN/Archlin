@@ -2,7 +2,7 @@ import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import { NotFoundError, ValidationError } from '@archlin/kernel';
 import type { Clock, Ids, Logger, OwnerUnitOfWork } from '@archlin/kernel';
 import { sql } from 'kysely';
-import { API_TOKEN_ACTIVE_MAX, API_TOKEN_SCOPES } from '../../contracts';
+import { API_TOKEN_ACTIVE_MAX, API_TOKEN_SCOPES, visibleText } from '../../contracts';
 import type { ApiTokenIdInput, ApiTokenScope, ApiTokenSummary, CreateApiTokenInput, CreatedApiToken } from '../../contracts';
 import { requireRecentReauth } from './reauth';
 import { recordSecurityEvent } from './security-events';
@@ -58,7 +58,7 @@ export function createApiTokenService(deps: { uow: OwnerUnitOfWork; clock: Clock
       requireRecentReauth(ctx, now);
       const token = generateToken();
       const id = ids.uuidv7();
-      const name = input.name.trim();
+      const name = visibleText(input.name);
       const scopes: ApiTokenScope[] = ['capture:write'];
       await uow.write(ctx.scope, async (tx) => {
         const trx = sqlFor(tx);

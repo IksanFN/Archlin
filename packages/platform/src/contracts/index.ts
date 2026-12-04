@@ -84,7 +84,7 @@ export type {
   UpdateSourceInput,
 } from './capture';
 export { emojiIconSchema, isSingleEmoji } from './icons';
-export { exceedsCodePoints, firstCodePoints } from './text';
+export { exceedsCodePoints, firstCodePoints, visibleText } from './text';
 export {
   HISTORY_KEPT,
   HISTORY_SHOWN,

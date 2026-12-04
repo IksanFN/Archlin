@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { visibleText } from './text';
 
 // Shared with the browser so the length meter and the server rule cannot drift apart.
 export const PASSWORD_MIN_CHARS = 12;
@@ -42,7 +43,7 @@ export const securityEventsInputSchema = z.strictObject({ limit: z.number().int(
 export const API_TOKEN_SCOPES = ['capture:write'] as const;
 export type ApiTokenScope = (typeof API_TOKEN_SCOPES)[number];
 export const API_TOKEN_ACTIVE_MAX = 20;
-export const createApiTokenInputSchema = z.strictObject({ name: z.string().trim().min(1).max(80) });
+export const createApiTokenInputSchema = z.strictObject({ name: z.string().transform(visibleText).pipe(z.string().min(1).max(80)) });
 export const apiTokenIdInputSchema = z.strictObject({ tokenId: z.uuid() });
 
 export type CreateApiTokenInput = z.infer<typeof createApiTokenInputSchema>;

@@ -229,6 +229,12 @@ describe('CaptureService.capture', () => {
     expect(await count('blobs', ownerA)).toBe(0);
   });
 
+  it('a label of only invisible marks is no label, and a capture of only them is empty', async () => {
+    const { inboxItemId } = await service.capture(scopeA(), quick({ text: 'isi', sourceLabel: '‎‏' }));
+    expect((await uow.read(scopeA(), (tx) => service.item(tx, inboxItemId))).sourceLabel).toBeNull();
+    await expect(service.capture(scopeA(), quick({ text: '‎​\n' }))).rejects.toMatchObject({ code: 'capture_empty' });
+  });
+
   it('counts the text limit in code points', async () => {
     await expect(service.capture(scopeA(), quick({ text: '😀'.repeat(100_000) }))).resolves.toMatchObject({
       created: true,

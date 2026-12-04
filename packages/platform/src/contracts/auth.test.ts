@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loginInputSchema, setupInputSchema, totpLoginInputSchema } from './index';
+import { createApiTokenInputSchema, loginInputSchema, setupInputSchema, totpLoginInputSchema } from './index';
 
 const setup = {
   setupToken: 'token',
@@ -19,6 +19,11 @@ describe('auth input schemas', () => {
   it('rejects an invalid email and an empty display name at setup', () => {
     expect(setupInputSchema.safeParse({ ...setup, email: 'bukan-email' }).success).toBe(false);
     expect(setupInputSchema.safeParse({ ...setup, displayName: '   ' }).success).toBe(false);
+  });
+
+  it('cleans an API token name of invisible marks and refuses one made only of them', () => {
+    expect(createApiTokenInputSchema.parse({ name: '‮ HP Android ‬' }).name).toBe('HP Android');
+    expect(createApiTokenInputSchema.safeParse({ name: '‎‏' }).success).toBe(false);
   });
 
   it('accepts either a totp code or a recovery code, never both', () => {
