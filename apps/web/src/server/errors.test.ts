@@ -4,6 +4,7 @@ import {
   NotFoundError,
   RateLimitedError,
   UnauthorizedError,
+  UnsupportedMediaTypeError,
   ValidationError,
 } from '@archlin/kernel';
 import { describe, expect, it } from 'vitest';
@@ -18,6 +19,7 @@ describe('toAppError', () => {
     [new ForbiddenError('reauth_required', 'x'), 403],
     [new UnauthorizedError(), 401],
     [new RateLimitedError('slow', 'x', { retryAfterSeconds: 1 }), 429],
+    [new UnsupportedMediaTypeError(), 415],
   ])('maps %o to %i', (error, status) => {
     const mapped = toAppError(error, 'req-1');
     expect(mapped).toBeInstanceOf(AppError);

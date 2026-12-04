@@ -9,6 +9,7 @@ export {
   NotFoundError,
   RateLimitedError,
   UnauthorizedError,
+  UnsupportedMediaTypeError,
   ValidationError,
 } from './errors';
 export type {
@@ -18,6 +19,8 @@ export type {
   ValidationDetails,
   ValidationIssue,
 } from './errors';
+export { buildCaptureTargets, defineCaptureTarget } from './capture';
+export type { CaptureFile, CaptureItem, CaptureResult, CaptureTarget, CaptureTargetRegistry } from './capture';
 export { defineEvent } from './events';
 export type { EventDefinition, EventEnvelope, EventPublisher, NewDomainEvent, PayloadSchema } from './events';
 export { buildRegistry, defineHandler, defineModule, RegistryError } from './module';

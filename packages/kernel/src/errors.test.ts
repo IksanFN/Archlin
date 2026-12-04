@@ -6,6 +6,7 @@ import {
   NotFoundError,
   RateLimitedError,
   UnauthorizedError,
+  UnsupportedMediaTypeError,
   ValidationError,
 } from './errors';
 
@@ -17,6 +18,7 @@ describe('domain errors', () => {
     ['ForbiddenError', new ForbiddenError('forbidden', 'Dilarang'), 'forbidden'],
     ['UnauthorizedError', new UnauthorizedError(), 'unauthorized'],
     ['RateLimitedError', new RateLimitedError('too_many', 'Terlalu banyak', { retryAfterSeconds: 30 }), 'rate_limited'],
+    ['UnsupportedMediaTypeError', new UnsupportedMediaTypeError(), 'unsupported_media_type'],
   ] as const)('%s is a DomainError with kind %s', (name, error, kind) => {
     expect(error).toBeInstanceOf(DomainError);
     expect(error).toBeInstanceOf(Error);
@@ -47,6 +49,15 @@ describe('domain errors', () => {
   it('defaults UnauthorizedError to the unauthenticated code', () => {
     expect(new UnauthorizedError().code).toBe('unauthenticated');
     expect(new UnauthorizedError('session_expired', 'x').code).toBe('session_expired');
+  });
+
+  it('UnsupportedMediaTypeError carries its kind and default code', () => {
+    expect(new UnsupportedMediaTypeError()).toMatchObject({
+      kind: 'unsupported_media_type',
+      code: 'unsupported_file_type',
+      message: 'Jenis file tidak didukung',
+      name: 'UnsupportedMediaTypeError',
+    });
   });
 
   it('stores retryAfterSeconds on RateLimitedError', () => {

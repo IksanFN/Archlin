@@ -64,6 +64,7 @@ const STATUS_BY_KIND: Record<DomainErrorKind, number> = {
   forbidden: 403,
   unauthorized: 401,
   rate_limited: 429,
+  unsupported_media_type: 415,
 };
 
 export function toAppError(err: unknown, requestId: string | null): AppError {

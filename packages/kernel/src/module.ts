@@ -77,7 +77,9 @@ export type RegistryErrorCode =
   | 'duplicate_event_type'
   | 'unknown_event'
   | 'duplicate_handler_id'
-  | 'invalid_blob_reference';
+  | 'invalid_blob_reference'
+  | 'invalid_capture_target'
+  | 'duplicate_capture_target';
 
 export class RegistryError extends Error {
   override readonly name = 'RegistryError';
@@ -99,7 +101,7 @@ export function defineModule<const T extends ModuleDraft>(draft: T): T {
 }
 
 const MODULE_ID = /^[a-z][a-z0-9]{1,15}$/;
-const LOCAL_NAME = /^[a-z][a-zA-Z0-9]{0,47}$/;
+export const LOCAL_NAME = /^[a-z][a-zA-Z0-9]{0,47}$/;
 const RESERVED_MODULE_IDS: ReadonlySet<string> = new Set(['platform', 'core', 'kernel', 'system', 'pgboss']);
 const BLOB_COLUMN = /^[a-z][a-z0-9_]{0,48}$/;
 const PLATFORM_EVENT_PREFIXES = ['platform.', 'entity.'] as const;

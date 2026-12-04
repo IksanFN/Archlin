@@ -4,7 +4,8 @@ export type DomainErrorKind =
   | 'conflict'
   | 'forbidden'
   | 'unauthorized'
-  | 'rate_limited';
+  | 'rate_limited'
+  | 'unsupported_media_type';
 
 // Use cases throw only DomainError subclasses; web adapters map `kind` to a transport status (spec 12.1).
 // `name` is set explicitly on each subclass because bundlers may mangle class names.
@@ -65,6 +66,15 @@ export class UnauthorizedError extends DomainError {
   override readonly name = 'UnauthorizedError';
 
   constructor(code = 'unauthenticated', message = 'Autentikasi diperlukan', details?: unknown) {
+    super(code, message, details);
+  }
+}
+
+export class UnsupportedMediaTypeError extends DomainError {
+  readonly kind = 'unsupported_media_type';
+  override readonly name = 'UnsupportedMediaTypeError';
+
+  constructor(code = 'unsupported_file_type', message = 'Jenis file tidak didukung', details?: unknown) {
     super(code, message, details);
   }
 }
