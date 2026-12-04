@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { messages } from '~/i18n/id';
 import { activeFilterCount, patchParams } from '~/lib/search-params';
 import type { SearchPageParams } from '~/lib/search-params';
-import { suggestTagsFn } from '~/server/functions/tags';
+import { suggestTagsFn, tagsByIdFn } from '~/server/functions/tags';
 
 const copy = messages.search.filters;
 const MAX_TAGS = 20;
@@ -33,7 +33,7 @@ function withKnown(known: readonly TagRef[], found: readonly TagRef[]): TagRef[]
   return [...merged.values()];
 }
 
-// The URL holds tag ids and the field shows names. Names come from the suggestions seen so far.
+// The URL holds tag ids and the field shows names; a name not seen in the suggestions is fetched by id.
 function useTagField(params: SearchPageParams, onUpdate: SearchFiltersProps['onUpdate']) {
   const [known, setKnown] = useState<TagRef[]>([]);
   const [suggestions, setSuggestions] = useState<TagRef[]>([]);
@@ -42,12 +42,13 @@ function useTagField(params: SearchPageParams, onUpdate: SearchFiltersProps['onU
   const sequence = useRef(0);
 
   const selectedIds = useMemo(() => params.tags ?? [], [params.tags]);
-  const unresolved = selectedIds.some((id) => !known.some((tag) => tag.id === id));
+  // A string key, so an id that never resolves (a deleted tag) is fetched once, not again on every suggestion.
+  const unresolvedKey = selectedIds.filter((id) => !known.some((tag) => tag.id === id)).join(',');
 
   useEffect(() => {
-    if (!unresolved) return;
+    if (unresolvedKey === '') return;
     let cancelled = false;
-    suggestTagsFn({ data: { prefix: '' } }).then(
+    tagsByIdFn({ data: { ids: unresolvedKey.split(',') } }).then(
       (found) => {
         if (!cancelled) setKnown((current) => withKnown(current, found));
       },
@@ -58,7 +59,7 @@ function useTagField(params: SearchPageParams, onUpdate: SearchFiltersProps['onU
     return () => {
       cancelled = true;
     };
-  }, [unresolved]);
+  }, [unresolvedKey]);
 
   useEffect(
     () => () => {

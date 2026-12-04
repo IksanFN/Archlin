@@ -35,6 +35,10 @@ test('shows a worker that was never seen, then a running one', async ({ page, re
   await setWorkerHeartbeat({ secondsAgo: 180, embedding: 'ready', now });
   await page.getByRole('button', { name: 'Muat ulang' }).click();
   await expect(page.getByText(/^Tidak terlihat sejak 3 menit lalu\. Periksa container worker\.$/)).toBeVisible();
+  // The last heartbeat said ready, but a stale worker may have lost its model since.
+  const worker = page.getByRole('region', { name: 'Worker' });
+  await expect(worker.getByText('Tidak diketahui', { exact: true })).toBeVisible();
+  await expect(worker.getByText('Siap', { exact: true })).toHaveCount(0);
 });
 
 test('a failed job can be retried and another dismissed', async ({ page, request }) => {
@@ -62,6 +66,19 @@ test('a failed job can be retried and another dismissed', async ({ page, request
   await betaRow.getByRole('button', { name: 'Abaikan' }).click();
   await expect(section.getByText('Tidak ada job gagal.')).toBeVisible();
   await expect(section.getByRole('heading', { level: 2 })).toBeFocused();
+});
+
+test('retry all confirms how many jobs it queued', async ({ page, request }) => {
+  await completeSetup(page);
+  const now = await serverNow(request);
+  await insertBlockedDelivery({ handlerId: 'kb.deliveryAlpha', errorCode: 'send_failed', attempts: 10, secondsAgo: 3600, now });
+  await insertBlockedDelivery({ handlerId: 'kb.deliveryBeta', errorCode: 'max_attempts', attempts: 10, secondsAgo: 7200, now });
+
+  await gotoSettled(page, '/settings/system');
+  const section = page.getByRole('region', { name: 'Job gagal' });
+  await section.getByRole('button', { name: 'Coba lagi semua' }).click();
+  await expect(page.getByText('2 job dijadwalkan ulang')).toBeVisible();
+  await expect(section.getByText('Tidak ada job gagal.')).toBeVisible();
 });
 
 test('reindex all asks first and then queues the notes', async ({ page }) => {

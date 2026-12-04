@@ -108,6 +108,26 @@ test('filters narrow results, clear filter restores them, and the url keeps them
   await expect(queryField(page)).toBeFocused();
 });
 
+test('a tag filter keeps its name after a reload when it is not among the first ten tags', async ({ page }) => {
+  test.setTimeout(120_000);
+  await completeSetup(page);
+  const kerja = await createSpace(page, 'Kerja');
+  await createPageWithBody(page, { space: kerja.slug, title: 'Gerbang jaringan kantor', body: 'router utama lantai dua' });
+  // Suggestions are sorted by name and capped at ten, so zona is the eleventh.
+  for (const tag of ['a01', 'a02', 'a03', 'a04', 'a05', 'a06', 'a07', 'a08', 'a09', 'a10', 'zona']) {
+    await tagCurrentPage(page, tag);
+  }
+
+  await gotoSettled(page, '/search?q=gerbang');
+  const main = page.getByRole('main');
+  await main.getByRole('combobox', { name: 'Tag', exact: true }).fill('zo');
+  await main.getByRole('option', { name: 'zona' }).click();
+  await expect(page).toHaveURL(/[?&]tags=/);
+
+  await page.reload();
+  await expect(main.getByRole('button', { name: 'Hapus tag zona' })).toBeVisible();
+});
+
 test('load more appends the next page', async ({ page }) => {
   test.setTimeout(300_000);
   await completeSetup(page);

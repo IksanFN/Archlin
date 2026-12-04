@@ -1,4 +1,4 @@
-import { setEntityTagsInputSchema, suggestTagsInputSchema } from '@archlin/platform/contracts';
+import { setEntityTagsInputSchema, suggestTagsInputSchema, tagsByIdInputSchema } from '@archlin/platform/contracts';
 import type { TagRef } from '@archlin/platform/contracts';
 import { getContainer } from '~/server/container';
 import { authedFn, strictInput } from '~/server/fn';
@@ -8,6 +8,13 @@ export const suggestTagsFn = authedFn
   .handler(({ data, context }): Promise<TagRef[]> => {
     const { uow, tags } = getContainer();
     return uow.read(context.auth.scope, (tx) => tags.suggest(tx, data.prefix));
+  });
+
+export const tagsByIdFn = authedFn
+  .validator(strictInput(tagsByIdInputSchema))
+  .handler(({ data, context }): Promise<TagRef[]> => {
+    const { uow, tags } = getContainer();
+    return uow.read(context.auth.scope, (tx) => tags.byIds(tx, data.ids));
   });
 
 export const setEntityTagsFn = authedFn

@@ -726,6 +726,7 @@ export const messages = {
       ready: 'Siap',
       error: 'Gagal dimuat',
       off: 'Dimatikan',
+      unknown: 'Tidak diketahui',
     },
     worker: {
       running: (relative: string) => `Berjalan · terakhir terlihat ${relative}`,
@@ -759,6 +760,7 @@ export const messages = {
       retry: 'Coba lagi',
       dismiss: 'Abaikan',
       retryAll: 'Coba lagi semua',
+      retriedAll: (count: number) => `${ID_COUNT.format(count)} job dijadwalkan ulang`,
       attempts: (count: number) => `${ID_COUNT.format(count)} percobaan`,
       unknownError: 'Job gagal dijalankan',
     },

@@ -71,8 +71,8 @@ export type {
   SpaceSummary,
   UpdateSpaceInput,
 } from './spaces';
-export { setEntityTagsInputSchema, suggestTagsInputSchema, tagNameSchema } from './tags';
-export type { SetEntityTagsInput, SuggestTagsInput, TagRef } from './tags';
+export { setEntityTagsInputSchema, suggestTagsInputSchema, tagNameSchema, tagsByIdInputSchema } from './tags';
+export type { SetEntityTagsInput, SuggestTagsInput, TagRef, TagsByIdInput } from './tags';
 export {
   entityIdInputSchema,
   MAX_TREE_DEPTH,
@@ -110,4 +110,4 @@ export {
   HANDLER_ID_PATTERN,
   WORKER_STALE_MS,
 } from './status';
-export type { DeliveryRefInput, EmbeddingRefInput, FailureItem, SystemStatus, WorkerState } from './status';
+export type { DeliveryRefInput, EmbeddingRefInput, FailureItem, SystemStatus, WorkerEmbeddingStatus, WorkerState } from './status';

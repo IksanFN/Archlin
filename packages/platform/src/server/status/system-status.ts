@@ -41,11 +41,12 @@ export function createSystemStatusService(deps: {
       select started_at, seen_at, embedding_status from public.worker_status where id = 'worker'`.execute(sqlFor(tx));
     const row = rows[0];
     if (row === undefined) return { state: 'never_seen', seenAt: null, startedAt: null, embedding: null };
+    const running = now.getTime() - row.seen_at.getTime() <= WORKER_STALE_MS;
     return {
-      state: now.getTime() - row.seen_at.getTime() <= WORKER_STALE_MS ? 'running' : 'stale',
+      state: running ? 'running' : 'stale',
       seenAt: row.seen_at.toISOString(),
       startedAt: row.started_at.toISOString(),
-      embedding: row.embedding_status,
+      embedding: running ? row.embedding_status : 'unknown',
     };
   }
 

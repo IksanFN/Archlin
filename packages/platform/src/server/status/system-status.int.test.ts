@@ -147,7 +147,12 @@ describe('system status service', () => {
     });
 
     clock.advance(1);
-    expect((await status()).worker.state).toBe('stale');
+    expect((await status()).worker).toEqual({
+      state: 'stale',
+      seenAt: NOW.toISOString(),
+      startedAt: NOW.toISOString(),
+      embedding: 'unknown',
+    });
   });
 
   it('keeps one worker row and replaces it with the newest heartbeat', async () => {

@@ -32,6 +32,12 @@ describe('matchCommands', () => {
     expect(ids('tatus')).toEqual([]);
   });
 
+  it('matches a query of several words when every word starts a word of the command', () => {
+    expect(ids('status sistem')).toEqual(['open-system-status']);
+    expect(ids('buka   tr')).toEqual(['open-trash']);
+    expect(ids('buka zzz')).toEqual([]);
+  });
+
   it('returns nothing when no command matches', () => {
     expect(ids('zzz')).toEqual([]);
   });

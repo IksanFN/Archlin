@@ -12,9 +12,12 @@ export type FailureItem =
   | { kind: 'delivery'; eventId: string; handlerId: string; eventType: string; errorCode: string; attempts: number; createdAt: string }
   | { kind: 'embedding'; entityId: string; title: string; errorCode: 'provider_failed'; attempts: number; requestedAt: string };
 
+// A stale heartbeat reports `unknown`: the worker's last model status may no longer hold.
+export type WorkerEmbeddingStatus = EmbeddingStatus | 'unknown';
+
 export interface SystemStatus {
   checkedAt: string;
-  worker: { state: WorkerState; seenAt: string | null; startedAt: string | null; embedding: EmbeddingStatus | null };
+  worker: { state: WorkerState; seenAt: string | null; startedAt: string | null; embedding: WorkerEmbeddingStatus | null };
   search: {
     webModel: EmbeddingStatus;
     modelKey: string | null;

@@ -18,9 +18,10 @@ export const COMMANDS: readonly SpotlightCommand[] = [
 ];
 
 export function matchCommands(query: string, commands: readonly SpotlightCommand[]): SpotlightCommand[] {
-  const needle = query.trim().toLowerCase();
-  if (needle === '') return [];
-  return commands.filter((command) =>
-    [...command.keywords, ...command.label.toLowerCase().split(/\s+/)].some((word) => word.startsWith(needle)),
-  );
+  const needles = query.trim().toLowerCase().split(/\s+/).filter((needle) => needle !== '');
+  if (needles.length === 0) return [];
+  return commands.filter((command) => {
+    const words = [...command.keywords, ...command.label.toLowerCase().split(/\s+/)];
+    return needles.every((needle) => words.some((word) => word.startsWith(needle)));
+  });
 }

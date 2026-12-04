@@ -112,7 +112,8 @@ export function FailuresSection({ failures, now, onChanged, onUnauthorized, onBu
     setRetryingAll(true);
     onBusyChange(true);
     try {
-      await retryAllFailuresFn({ data: {} });
+      const retried = await retryAllFailuresFn({ data: {} });
+      toast(copy.failures.retriedAll(retried.deliveries + retried.embeddings));
       pendingFocusRef.current = { kind: 'heading' };
       await onChanged();
     } catch (error) {
