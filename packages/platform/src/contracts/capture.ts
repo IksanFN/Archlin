@@ -1,3 +1,4 @@
+import { CAPTURE_TARGET_ID_PATTERN } from '@archlin/kernel';
 import { z } from 'zod';
 import type { SearchHit, SearchStrategyId } from './search';
 
@@ -15,7 +16,7 @@ export const DISCARD_RETENTION_DAYS = 30;
 export const SUGGESTION_TEXT_CHARS = 1_000;
 export const SUGGESTION_LIMIT = 3;
 export const SOURCE_LABEL_SUGGESTIONS = 10;
-export const CAPTURE_TARGET_ID_PATTERN = /^[a-z][a-z0-9]{1,15}\.[a-z][a-zA-Z0-9]{0,47}$/;
+export { CAPTURE_TARGET_ID_PATTERN };
 
 export type CaptureSourceAdapter = 'share' | 'quick' | 'api';
 export type InboxStatus = 'new' | 'snoozed' | 'triaged' | 'discarded';

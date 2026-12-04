@@ -1,5 +1,7 @@
 import type { PayloadSchema } from './events';
-import { LOCAL_NAME, RegistryError } from './module';
+import { CAPTURE_TARGET_ID_PATTERN, RegistryError } from './module';
+
+export { CAPTURE_TARGET_ID_PATTERN };
 import type { WriteTx } from './uow';
 
 export interface CaptureFile {
@@ -45,8 +47,7 @@ export function defineCaptureTarget<TInput>(target: CaptureTarget<TInput>): Capt
 }
 
 function isOwnedTargetId(id: string, moduleIds: readonly string[]): boolean {
-  const dot = id.indexOf('.');
-  return dot > 0 && moduleIds.includes(id.slice(0, dot)) && LOCAL_NAME.test(id.slice(dot + 1));
+  return CAPTURE_TARGET_ID_PATTERN.test(id) && moduleIds.includes(id.slice(0, id.indexOf('.')));
 }
 
 // Any failure throws, so the app does not start with a target outside its module's namespace.
@@ -56,7 +57,7 @@ export function buildCaptureTargets(moduleIds: readonly string[], targets: reado
     if (!isOwnedTargetId(target.id, moduleIds)) {
       throw new RegistryError(
         'invalid_capture_target',
-        `Capture target id "${target.id}" must be "<registered module id>.<name matching ${LOCAL_NAME}>".`,
+        `Capture target id "${target.id}" must be "<registered module id>.<name>" matching ${CAPTURE_TARGET_ID_PATTERN}.`,
       );
     }
     if (byId.has(target.id)) {

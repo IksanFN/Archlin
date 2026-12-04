@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCaptureTargets, defineCaptureTarget } from './capture';
+import { buildCaptureTargets, CAPTURE_TARGET_ID_PATTERN, defineCaptureTarget } from './capture';
 import type { CaptureTarget } from './capture';
 
 const target = (id: string): CaptureTarget =>
@@ -10,6 +10,25 @@ const target = (id: string): CaptureTarget =>
     inputSchema: { parse: (v: unknown) => v },
     commit: async () => ({ entityId: 'e' }),
   });
+
+// Clients validate a triage request with the exported pattern, so it must accept exactly what registration accepts.
+describe('CAPTURE_TARGET_ID_PATTERN', () => {
+  it.each(['kb.newPage', 'fixture.note', 'kb.NewPage', 'kb.new-page', 'k.newPage', 'kb.', 'newPage', 'kb.new.page', `kb.${'a'.repeat(49)}`])(
+    'agrees with registration on %j',
+    (id) => {
+      const prefix = id.split('.')[0] ?? '';
+      const registers = (() => {
+        try {
+          buildCaptureTargets([prefix], [target(id)]);
+          return true;
+        } catch {
+          return false;
+        }
+      })();
+      expect(CAPTURE_TARGET_ID_PATTERN.test(id)).toBe(registers);
+    },
+  );
+});
 
 describe('buildCaptureTargets', () => {
   it('looks targets up by full id in registration order', () => {

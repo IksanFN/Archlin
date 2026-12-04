@@ -19,7 +19,7 @@ export type {
   ValidationDetails,
   ValidationIssue,
 } from './errors';
-export { buildCaptureTargets, defineCaptureTarget } from './capture';
+export { buildCaptureTargets, CAPTURE_TARGET_ID_PATTERN, defineCaptureTarget } from './capture';
 export type { CaptureFile, CaptureItem, CaptureResult, CaptureTarget, CaptureTargetRegistry } from './capture';
 export { defineEvent } from './events';
 export type { EventDefinition, EventEnvelope, EventPublisher, NewDomainEvent, PayloadSchema } from './events';
