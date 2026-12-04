@@ -1,15 +1,38 @@
 import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import { ConflictError, NotFoundError, UnsupportedMediaTypeError, ValidationError } from '@archlin/kernel';
 import type { Clock, Ids, Logger, OwnerScope, OwnerUnitOfWork, ReadTx, WriteTx } from '@archlin/kernel';
-import type { Selectable } from 'kysely';
+import { sql } from 'kysely';
+import type { RawBuilder, Selectable, Updateable } from 'kysely';
 import { z } from 'zod';
-import { CAPTURE_MAX_FILES, CAPTURE_TEXT_MAX_CHARS, captureUrlSchema, sourceLabelSchema } from '../../contracts';
-import type { CaptureReceipt, CaptureSourceAdapter, InboxItemView, ParsedCapture, UpdateSourceInput } from '../../contracts';
+import {
+  CAPTURE_MAX_FILES,
+  CAPTURE_TEXT_MAX_CHARS,
+  captureUrlSchema,
+  INBOX_AGING_DAYS,
+  INBOX_PAGE_SIZE,
+  SOURCE_LABEL_SUGGESTIONS,
+  sourceLabelSchema,
+} from '../../contracts';
+import type {
+  CaptureReceipt,
+  CaptureSourceAdapter,
+  InboxBadge,
+  InboxItemIdInput,
+  InboxItemView,
+  InboxListInput,
+  InboxPage,
+  InboxTab,
+  ParsedCapture,
+  SnoozeInput,
+  UpdateSourceInput,
+} from '../../contracts';
 import { normalizeFilename, sniffMime } from '../files';
 import type { BlobService, StagedFile } from '../files';
+import { DEFAULT_TIMEZONE } from '../search/filters';
 import { isAcceptedCaptureMime } from './accepted-mime';
 import { captureFingerprint } from './fingerprint';
 import type { CaptureDatabase, InboxItemsTable } from './schema';
+import { SNOOZE_LOCAL_TIME, snoozeDate } from './snooze';
 import { parseSource } from './source-parser';
 
 export interface IncomingFile {
@@ -48,6 +71,12 @@ export interface CaptureService {
   updateSource(tx: WriteTx, input: UpdateSourceInput): Promise<InboxItemView>;
   item(tx: ReadTx, inboxItemId: string): Promise<InboxItemView>;
   file(tx: ReadTx, fileId: string): Promise<InboxFileRecord>;
+  list(tx: ReadTx, input: InboxListInput): Promise<InboxPage>;
+  badge(tx: ReadTx): Promise<InboxBadge>;
+  sourceLabels(tx: ReadTx): Promise<string[]>;
+  snooze(tx: WriteTx, input: SnoozeInput): Promise<InboxItemView>;
+  discard(tx: WriteTx, input: InboxItemIdInput): Promise<InboxItemView>;
+  restore(tx: WriteTx, input: InboxItemIdInput): Promise<InboxItemView>;
 }
 
 type ItemRow = Selectable<InboxItemsTable>;
@@ -64,9 +93,35 @@ const itemNotFound = () => new NotFoundError('inbox_item_not_found', 'Item Inbox
 const fileNotFound = () => new NotFoundError('inbox_file_not_found', 'File Inbox tidak ditemukan');
 const itemTriaged = (resultEntityId: string | null) =>
   new ConflictError('inbox_item_triaged', 'Item ini sudah dirapikan', { resultEntityId });
+const itemDiscarded = () => new ConflictError('inbox_item_discarded', 'Item ini sudah dibuang');
+const itemNotDiscarded = () => new ConflictError('inbox_item_not_discarded', 'Item ini tidak ada di Dibuang');
 
 function dbOf(tx: ReadTx) {
   return sqlFor<CaptureDatabase>(tx);
+}
+
+// A snoozed item joins Baru the moment it falls due, without anything writing to it.
+const dueAt = (now: Date): RawBuilder<boolean> =>
+  sql<boolean>`(status = 'new' or (status = 'snoozed' and snoozed_until <= ${now}))`;
+const snoozedAt = (now: Date): RawBuilder<boolean> => sql<boolean>`(status = 'snoozed' and snoozed_until > ${now})`;
+
+async function ownerTimeZone(tx: ReadTx): Promise<string> {
+  const { rows } = await sql<{ timezone: string }>`
+    select timezone from public.user_settings where owner_id = ${ownerOf(tx)}::uuid`.execute(dbOf(tx));
+  return rows[0]?.timezone ?? DEFAULT_TIMEZONE;
+}
+
+// The owner's wall clock is applied by the database, which knows the zone rules; this side only does calendar days.
+async function wakeTime(tx: ReadTx, now: Date, input: SnoozeInput): Promise<Date> {
+  const timeZone = await ownerTimeZone(tx);
+  const today = await sql<{ day: string }>`
+    select (${now}::timestamptz at time zone ${timeZone})::date::text as day`.execute(dbOf(tx));
+  const date = snoozeDate(today.rows[0]?.day ?? '', 'date' in input ? { date: input.date } : { preset: input.preset });
+  const wake = await sql<{ at: Date }>`
+    select ((${date}::date + ${SNOOZE_LOCAL_TIME}::time) at time zone ${timeZone}) as at`.execute(dbOf(tx));
+  const at = wake.rows[0]?.at;
+  if (!at) throw new Error('The database returned no wake time');
+  return at;
 }
 
 // Postgres rejects NUL in text and an unpaired surrogate in jsonb, and a JSON body can carry both.
@@ -183,6 +238,26 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
     return row;
   }
 
+  async function update(tx: WriteTx, inboxItemId: string, patch: Updateable<InboxItemsTable>): Promise<InboxItemView> {
+    await dbOf(tx).updateTable('inbox_items').set(patch).where('id', '=', inboxItemId).execute();
+    return item(tx, inboxItemId);
+  }
+
+  async function listPage(tx: ReadTx, tab: InboxTab, offset: number, now: Date): Promise<ItemRow[]> {
+    const all = dbOf(tx).selectFrom('inbox_items').selectAll();
+    const ordered =
+      tab === 'new'
+        ? all.where(dueAt(now)).orderBy('created_at').orderBy('id')
+        : tab === 'snoozed'
+          ? all.where(snoozedAt(now)).orderBy('snoozed_until').orderBy('id')
+          : all.where('status', '=', 'discarded').orderBy('discarded_at', 'desc').orderBy('id', 'desc');
+    // One row past the page tells whether there is a next one.
+    return ordered
+      .limit(INBOX_PAGE_SIZE + 1)
+      .offset(offset)
+      .execute();
+  }
+
   return {
     async capture(scope, input) {
       const draft = await prepare(input);
@@ -255,8 +330,69 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
       const sourceLabel = cleanLabel(input.sourceLabel);
       const row = await lockItem(tx, input.inboxItemId);
       if (row.status === 'triaged') throw itemTriaged(row.result_entity_id);
-      await dbOf(tx).updateTable('inbox_items').set({ source_label: sourceLabel }).where('id', '=', row.id).execute();
-      return item(tx, row.id);
+      return update(tx, row.id, { source_label: sourceLabel });
+    },
+
+    async list(tx, input) {
+      const now = clock.now();
+      const rows = await listPage(tx, input.tab, input.offset, now);
+      const counted = await sql<{ due: number; snoozed: number; discarded: number }>`
+        select count(*) filter (where ${dueAt(now)})::int as due,
+               count(*) filter (where ${snoozedAt(now)})::int as snoozed,
+               count(*) filter (where status = 'discarded')::int as discarded
+        from public.inbox_items`.execute(dbOf(tx));
+      const counts = counted.rows[0];
+      return {
+        tab: input.tab,
+        items: await viewsOf(tx, rows.slice(0, INBOX_PAGE_SIZE)),
+        counts: { new: counts?.due ?? 0, snoozed: counts?.snoozed ?? 0, discarded: counts?.discarded ?? 0 },
+        hasMore: rows.length > INBOX_PAGE_SIZE,
+      };
+    },
+
+    async badge(tx) {
+      const now = clock.now();
+      const agedBefore = new Date(now.getTime() - INBOX_AGING_DAYS * 86_400_000);
+      const counted = await sql<{ count: number; aging: boolean }>`
+        select count(*)::int as count, coalesce(bool_or(created_at < ${agedBefore}), false) as aging
+        from public.inbox_items
+        where ${dueAt(now)}`.execute(dbOf(tx));
+      return { count: counted.rows[0]?.count ?? 0, aging: counted.rows[0]?.aging ?? false };
+    },
+
+    async sourceLabels(tx) {
+      const rows = await dbOf(tx)
+        .selectFrom('inbox_items')
+        .select('source_label')
+        .where('source_label', 'is not', null)
+        .groupBy('source_label')
+        .orderBy(sql`max(created_at)`, 'desc')
+        .orderBy('source_label')
+        .limit(SOURCE_LABEL_SUGGESTIONS)
+        .execute();
+      return rows.flatMap((row) => (row.source_label === null ? [] : [row.source_label]));
+    },
+
+    async snooze(tx, input) {
+      const row = await lockItem(tx, input.inboxItemId);
+      if (row.status === 'triaged') throw itemTriaged(row.result_entity_id);
+      if (row.status === 'discarded') throw itemDiscarded();
+      return update(tx, row.id, { status: 'snoozed', snoozed_until: await wakeTime(tx, clock.now(), input) });
+    },
+
+    async discard(tx, input) {
+      const row = await lockItem(tx, input.inboxItemId);
+      if (row.status === 'triaged') throw itemTriaged(row.result_entity_id);
+      // Discarding again keeps the first time, so a repeated click cannot postpone the purge.
+      if (row.status === 'discarded') return item(tx, row.id);
+      return update(tx, row.id, { status: 'discarded', discarded_at: clock.now(), snoozed_until: null });
+    },
+
+    async restore(tx, input) {
+      const row = await lockItem(tx, input.inboxItemId);
+      if (row.status === 'new') return item(tx, row.id);
+      if (row.status !== 'discarded') throw itemNotDiscarded();
+      return update(tx, row.id, { status: 'new', discarded_at: null });
     },
 
     item,
