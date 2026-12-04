@@ -119,7 +119,7 @@ function ChipInput({
     <div data-slot="chip-input">
       <div
         {...(dataShake === undefined ? {} : { 'data-shake': dataShake })}
-        className={cn('flex min-h-10 flex-wrap items-center gap-1.5 px-2 py-1.5', fieldSurface)}
+        className={cn('flex min-h-10 flex-wrap items-center gap-1.5 px-2 py-1.5 [@media(pointer:coarse)]:min-h-11', fieldSurface)}
       >
         {values.map((value) => (
           <span
@@ -131,6 +131,7 @@ function ChipInput({
               {chipPrefix}
               {value}
             </span>
+            {/* Stays 24px on touch screens (the WCAG AA minimum): 44px would cover the neighbouring chips. */}
             <button
               type="button"
               aria-label={labels.remove(value)}
@@ -187,7 +188,8 @@ function ChipInput({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => commit(option)}
                 className={cn(
-                  'cursor-pointer rounded-sm px-2.5 py-1.5 text-small text-fg-secondary',
+                  // Stacked options grow instead of padding their hit area, which would cover the next option.
+                  'cursor-pointer rounded-sm px-2.5 py-1.5 text-small text-fg-secondary [@media(pointer:coarse)]:flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center',
                   index === active ? 'bg-surface-hover text-fg' : 'hover:bg-overlay',
                 )}
               >

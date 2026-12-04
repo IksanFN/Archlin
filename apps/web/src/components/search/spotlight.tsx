@@ -38,6 +38,8 @@ const copy = messages.search;
 const SECTION_LABEL_CLASS = 'px-3 pt-3 pb-1.5 font-mono text-micro uppercase tracking-[0.04em] text-fg-secondary dark:text-fg-muted';
 const MUTED_ON_RAISED = 'text-fg-secondary dark:text-fg-muted';
 const COARSE = '[@media(pointer:coarse)]:h-11';
+// History, command and see-all rows grow to the 44px touch size like the result rows.
+const OPTION_ROW = 'group/row flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left text-small [@media(pointer:coarse)]:min-h-11';
 
 type SpotlightOption =
   | { kind: 'hit'; id: string; hit: SearchHit; href: SearchHref; showSnippet: boolean }
@@ -450,7 +452,7 @@ function SpotlightBody({ scopes, seeAllShortcut, inputRef, navigatedRef, onClose
                     role="option"
                     aria-selected={selected}
                     className={cn(
-                      'group/row flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left text-small',
+                      OPTION_ROW,
                       selected ? 'bg-selected text-fg' : 'text-fg-secondary fine-hover:bg-overlay',
                     )}
                     onMouseDown={(event) => event.preventDefault()}
@@ -507,7 +509,7 @@ function SpotlightBody({ scopes, seeAllShortcut, inputRef, navigatedRef, onClose
                     role="option"
                     aria-selected={selected}
                     className={cn(
-                      'group/row flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left text-small',
+                      OPTION_ROW,
                       selected ? 'bg-selected text-fg' : 'text-fg-secondary fine-hover:bg-overlay',
                     )}
                     onMouseDown={(event) => event.preventDefault()}
@@ -535,7 +537,7 @@ function SpotlightBody({ scopes, seeAllShortcut, inputRef, navigatedRef, onClose
                 role="option"
                 aria-selected={selected}
                 className={cn(
-                  'group/row flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left text-small',
+                  OPTION_ROW,
                   selected ? 'bg-selected text-fg' : 'text-fg-secondary fine-hover:bg-overlay',
                 )}
                 onMouseDown={(event) => event.preventDefault()}

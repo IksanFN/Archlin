@@ -79,7 +79,7 @@ function SegmentedControl<T extends string>({
                 if (node === null) buttonRefs.current.delete(option.value);
                 else buttonRefs.current.set(option.value, node);
               }}
-              className="flex flex-1 items-center justify-center rounded-pill px-3 text-small text-fg-muted transition-transform duration-[120ms] ease-out enabled:active:scale-[0.98] motion-reduce:enabled:active:scale-100"
+              className="touch-hit relative flex flex-1 items-center justify-center rounded-pill px-3 text-small text-fg-muted transition-transform duration-[120ms] ease-out enabled:active:scale-[0.98] motion-reduce:enabled:active:scale-100"
               onClick={() => onValueChange(option.value)}
             >
               {option.label}
