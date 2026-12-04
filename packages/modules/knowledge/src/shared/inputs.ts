@@ -144,3 +144,17 @@ export type CopyAttachmentsInput = z.infer<typeof copyAttachmentsInputSchema>;
 
 export const duplicatePageInputSchema = z.strictObject({ entityId: z.uuid(), rootTitle: z.string().max(500) });
 export type DuplicatePageInput = z.infer<typeof duplicatePageInputSchema>;
+
+export const KB_NEW_PAGE_TARGET = 'kb.newPage';
+export const KB_APPEND_TARGET = 'kb.appendToPage';
+
+export const captureNewPageInputSchema = z.strictObject({
+  spaceId: z.uuid(),
+  parentId: z.uuid().nullable(),
+  noteTypeId: z.uuid(),
+  title: z.string().trim().min(1).max(500),
+});
+export type CaptureNewPageInput = z.infer<typeof captureNewPageInputSchema>;
+
+export const captureAppendInputSchema = z.strictObject({ entityId: z.uuid() });
+export type CaptureAppendInput = z.infer<typeof captureAppendInputSchema>;

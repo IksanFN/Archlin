@@ -1,8 +1,16 @@
-import { buildRegistry, systemClock, systemIds } from '@archlin/kernel';
+import { buildCaptureTargets, buildRegistry, systemClock, systemIds } from '@archlin/kernel';
 import { platformHandlers, PLATFORM_EVENTS } from '@archlin/platform/server';
 import { describe, expect, it } from 'vitest';
-import type { PeriodicTask, WorkerModuleDeps } from '@archlin/platform/server';
-import { collectWorkerTasks, embeddingManifest, migrationSets, moduleDrafts, modules, searchSettings } from './archlin.config';
+import type { CaptureModuleDeps, PeriodicTask, WorkerModuleDeps } from '@archlin/platform/server';
+import {
+  captureTargets,
+  collectWorkerTasks,
+  embeddingManifest,
+  migrationSets,
+  moduleDrafts,
+  modules,
+  searchSettings,
+} from './archlin.config';
 
 describe('archlin.config', () => {
   it('builds a valid module registry from the configured modules', () => {
@@ -41,6 +49,14 @@ describe('archlin.config', () => {
     const probe = (id: string): PeriodicTask => ({ id, intervalMs: 1000, run: async () => undefined });
     const tasks = collectWorkerTasks([{ createWorkerTasks: () => [probe('a')] }, {}, { createWorkerTasks: () => [probe('b')] }], deps);
     expect(tasks.map((task) => task.id)).toEqual(['a', 'b']);
+  });
+
+  it('collects the capture targets of every module, each inside its module namespace', () => {
+    // Building a target touches no dependency; only committing one does.
+    const targets = captureTargets({} as CaptureModuleDeps);
+    expect(targets.map((target) => target.id)).toEqual(['kb.newPage', 'kb.appendToPage']);
+    const moduleIds = moduleDrafts({ ids: systemIds }).map((draft) => draft.id);
+    expect(buildCaptureTargets(moduleIds, targets).ids).toEqual(['kb.newPage', 'kb.appendToPage']);
   });
 
   it('pins the embedding model to a valid manifest with the dimensions the chunk table stores', () => {

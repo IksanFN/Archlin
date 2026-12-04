@@ -1,7 +1,9 @@
 export { documentAttachmentIds, syncAttachmentRefs } from './attachment-refs';
 export { createAttachmentService } from './attachment-service';
-export type { AttachmentFile, AttachmentService, RegisterAttachmentInput } from './attachment-service';
+export type { AttachBlobInput, AttachmentFile, AttachmentService, RegisterAttachmentInput } from './attachment-service';
 export { createKnowledgeApi } from './api';
+export { attachmentBlocks, CAPTURE_CALLOUT_MARK, CAPTURE_SOURCE_FALLBACK, captureCallout, captureQuote, formatCaptureDate } from './capture-document';
+export { createKnowledgeCaptureTargets } from './capture-targets';
 export { remapDocument } from './duplicate';
 export type { KnowledgeApi } from './api';
 export { documentSections, documentText, parseDocument } from './document';

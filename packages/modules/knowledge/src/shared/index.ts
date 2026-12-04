@@ -35,6 +35,8 @@ export {
   REVIEW_MODES,
   SNAPSHOT_REASONS,
   attachmentIdInputSchema,
+  captureAppendInputSchema,
+  captureNewPageInputSchema,
   changeNoteTypeInputSchema,
   contextFieldsSchema,
   copyAttachmentsInputSchema,
@@ -58,9 +60,13 @@ export {
   trashOrphansInputSchema,
   updateNoteTypeInputSchema,
   versionInputSchema,
+  KB_APPEND_TARGET,
+  KB_NEW_PAGE_TARGET,
 } from './inputs';
 export type {
   AttachmentIdInput,
+  CaptureAppendInput,
+  CaptureNewPageInput,
   ChangeNoteTypeInput,
   ContextFields,
   CopyAttachmentsInput,
