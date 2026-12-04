@@ -14,13 +14,18 @@ function isUtf8Text(head: Uint8Array): boolean {
   }
 }
 
+// Only the type itself counts: parameters such as charset and letter case vary between clients for the same file.
+function essenceOf(declared: string | null): string | null {
+  const essence = declared?.split(';')[0]?.trim().toLowerCase();
+  return essence === undefined || essence === '' ? null : essence;
+}
+
 // What a file is comes from its bytes. The type the client declared only breaks the tie for plain text, which has no
 // signature; anything else unknown (SVG and HTML included) is opaque bytes.
 export async function sniffMime(input: { head: Uint8Array; declaredMime: string | null }): Promise<string> {
   const detected = await fileTypeFromBuffer(input.head);
   if (detected !== undefined) return detected.mime;
-  if (input.declaredMime !== null && TEXT_MIMES.includes(input.declaredMime) && isUtf8Text(input.head)) {
-    return input.declaredMime;
-  }
+  const declared = essenceOf(input.declaredMime);
+  if (declared !== null && TEXT_MIMES.includes(declared) && isUtf8Text(input.head)) return declared;
   return OCTET_STREAM;
 }

@@ -13,4 +13,13 @@ describe('sniffMime', () => {
       'application/octet-stream',
     );
   });
+
+  // Every caller passes the header as received, so parameters and case must not turn plain text into opaque bytes.
+  it.each([
+    ['text/plain;charset=utf-8', 'text/plain'],
+    ['Text/Plain', 'text/plain'],
+    [' text/markdown ; charset=UTF-8', 'text/markdown'],
+  ])('reads the declared type %j as %s', async (declaredMime, expected) => {
+    expect(await sniffMime({ head: utf8('halo'), declaredMime })).toBe(expected);
+  });
 });

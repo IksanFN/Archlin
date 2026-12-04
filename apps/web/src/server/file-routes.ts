@@ -68,11 +68,6 @@ function readUploadHeaders(request: Request): z.infer<typeof uploadHeadersSchema
   return parsed.data;
 }
 
-function declaredMimeOf(request: Request): string | null {
-  const value = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
-  return value === undefined || value === '' ? null : value;
-}
-
 const emptyBody = (): ReadableStream<Uint8Array> =>
   new ReadableStream({
     start(controller) {
@@ -83,7 +78,7 @@ const emptyBody = (): ReadableStream<Uint8Array> =>
 export async function handleUpload({ request, auth }: RouteArgs, deps: FileRouteDeps): Promise<Response> {
   const { uow, knowledge, files, logger, maxBytes } = deps;
   const { pageId, uploadId, filename } = readUploadHeaders(request);
-  const declaredMime = declaredMimeOf(request);
+  const declaredMime = request.headers.get('content-type');
 
   let staged: StagedFile | undefined;
   try {
