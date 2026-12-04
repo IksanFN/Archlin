@@ -4,7 +4,7 @@ export const GOLDEN_CATEGORIES = ['exact', 'partial', 'typo', 'synonym', 'cross_
 export const GOLDEN_SPACES = ['Kerja', 'Bisnis', 'Pribadi'] as const;
 export const GOLDEN_NOTE_TYPES = ['runbook', 'business_info', 'work_log', 'quick_note', 'reference'] as const;
 
-const goldenNoteSchema = z.strictObject({
+export const goldenNoteSchema = z.strictObject({
   id: z.string().min(1),
   space: z.enum(GOLDEN_SPACES),
   type: z.enum(GOLDEN_NOTE_TYPES),

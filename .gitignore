@@ -10,6 +10,7 @@ playwright-report/
 .data/
 models/cache/
 **/golden.local.json
+**/capture-golden.local.json
 apps/web/e2e/.files/
 *.log
 

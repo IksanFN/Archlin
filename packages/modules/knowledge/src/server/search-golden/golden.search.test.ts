@@ -4,11 +4,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDatabase, createOwnerUnitOfWork } from '@archlin/db/runtime';
 import { sqlFor } from '@archlin/db/scoped';
-import { buildRegistry, systemIds } from '@archlin/kernel';
+import { buildCaptureTargets, buildRegistry, systemIds } from '@archlin/kernel';
 import type { Logger, OwnerScope, ReadTx, WriteTx } from '@archlin/kernel';
 import { issueOwnerScope } from '@archlin/kernel/trusted';
 import {
   createBlobService,
+  createCaptureService,
   createE5LocalEmbeddingProvider,
   createEventPublisher,
   createLinkService,
@@ -33,13 +34,15 @@ import { createInMemoryStorage, FakeClock, noopLogger } from '@archlin/testing/f
 import { sql } from 'kysely';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { searchSettings as configuredSettings } from '../../../../../../archlin.config';
+import { captureSettings, searchSettings as configuredSettings } from '../../../../../../archlin.config';
 import { knowledgeMigrations } from '../../migrations';
 import type { ContextFields } from '../../shared/inputs';
 import { createKnowledgeApi } from '../api';
 import { createKnowledgeModule } from '../module';
 import type { KnowledgeDatabase } from '../schema';
 import { seedSystemNoteTypes } from '../seed';
+import { captureGoldenFileSchema, scoreCaptureGolden } from './capture-golden';
+import type { CaptureGoldenOutcome } from './capture-golden';
 import { distractorNotes, GOLDEN_NOTES, GOLDEN_QUERIES } from './golden-corpus';
 import { goldenFileSchema, GOLDEN_CATEGORIES, GOLDEN_SPACES } from './golden-schema';
 import type { GoldenNote, GoldenQuery } from './golden-schema';
@@ -49,6 +52,8 @@ const MODELS_DIR = process.env.ARCHLIN_MODELS_DIR ?? fileURLToPath(new URL('mode
 const MANIFEST_URL = new URL('models/multilingual-e5-small.json', ROOT);
 const REPORT_DIR = fileURLToPath(new URL('test-results/', ROOT));
 const LOCAL_FILE = new URL('./golden.local.json', import.meta.url);
+// Real captures from the owner's phone with the notes they belong to; nothing is invented, so without it the block is skipped.
+const CAPTURE_FILE = new URL('./capture-golden.local.json', import.meta.url);
 
 const NOW = new Date('2026-12-03T08:00:00.000Z');
 const DISTRACTORS = 200;
@@ -209,6 +214,19 @@ async function analyzeTables(): Promise<void> {
   }
 }
 
+// Both private files go to owner B, so each starts from an empty knowledge base.
+async function resetOwner(owner: string): Promise<void> {
+  const client = new pg.Client({ connectionString: urls.migrator });
+  await client.connect();
+  try {
+    for (const table of ['inbox_items', 'entities', 'spaces', 'kb_note_types']) {
+      await client.query(`DELETE FROM public.${table} WHERE owner_id = $1`, [owner]);
+    }
+  } finally {
+    await client.end();
+  }
+}
+
 async function embedAll(owner: string): Promise<void> {
   clock.advance(EMBED_DEBOUNCE_MS);
   const scope = issueOwnerScope(owner);
@@ -306,6 +324,7 @@ async function writeReport(name: string, payload: unknown): Promise<void> {
 }
 
 const hasLocalFile = existsSync(LOCAL_FILE);
+const hasCaptureFile = existsSync(CAPTURE_FILE);
 
 beforeAll(async () => {
   const raw: unknown = JSON.parse(await readFile(MANIFEST_URL, 'utf8'));
@@ -454,5 +473,53 @@ describe.skipIf(!hasLocalFile)('private golden file', () => {
     await analyzeTables();
     const outcomes = await evaluate(makeService(baseSettings), seeded, parsed.queries);
     printReport('Private golden file (owner B, no assertion)', outcomes);
+  });
+});
+
+describe.skipIf(!hasCaptureFile)('private capture golden file', () => {
+  it('reports suggestions and duplicate flags per split without a pass mark', async () => {
+    const parsed = captureGoldenFileSchema.parse(JSON.parse(readFileSync(CAPTURE_FILE, 'utf8')));
+    await resetOwner(ownerB);
+    const seeded = await seed(ownerB, parsed.notes);
+    await embedAll(ownerB);
+    await analyzeTables();
+    const capture = createCaptureService({
+      uow,
+      blobs,
+      targets: buildCaptureTargets([], []),
+      registry,
+      search: makeService(baseSettings),
+      settings: captureSettings,
+      clock,
+      ids: systemIds,
+      logger: noopLogger,
+    });
+    const scope = issueOwnerScope(ownerB);
+    const noteOf = (entityId: string) => seeded.noteIdOf.get(entityId) ?? '(not in the file)';
+    const outcomes: CaptureGoldenOutcome[] = [];
+    for (const item of parsed.captures) {
+      const { inboxItemId } = await capture.capture(scope, {
+        sourceAdapter: 'share',
+        clientCaptureId: crypto.randomUUID(),
+        text: item.text,
+        url: null,
+        sourceLabel: null,
+        files: [],
+      });
+      const suggestions = await capture.suggestions(scope, { inboxItemId });
+      outcomes.push({
+        id: item.id,
+        split: item.split,
+        related: item.related,
+        duplicateOf: item.duplicateOf,
+        shown: suggestions.related.map((hit) => ({ noteId: noteOf(hit.entityId), reasons: hit.reasons })),
+        possibleDuplicate: suggestions.possibleDuplicate === null ? null : noteOf(suggestions.possibleDuplicate.entityId),
+        degraded: suggestions.degraded,
+      });
+    }
+    const report = scoreCaptureGolden(outcomes);
+    console.log('\nCapture suggestions (owner B, no assertion):');
+    console.table(report);
+    await writeReport('capture-golden.json', { searchSettings: baseSettings, captureSettings, report, outcomes });
   });
 });
