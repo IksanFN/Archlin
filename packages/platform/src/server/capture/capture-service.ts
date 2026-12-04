@@ -505,7 +505,8 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
       const [top] = items;
       const { semantic, trigram } = settings.duplicateThresholds;
       const duplicated =
-        top !== undefined && ((top.semantic !== null && top.semantic >= semantic) || top.trigram >= trigram);
+        top !== undefined &&
+        ((top.semantic !== null && top.semantic >= semantic) || (top.trigram !== null && top.trigram >= trigram));
       return { related: items.map((entry) => entry.hit), possibleDuplicate: duplicated ? top.hit : null, degraded };
     },
 

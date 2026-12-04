@@ -17,6 +17,7 @@ import { createLogger } from '../logging';
 import { PLATFORM_EVENTS } from '../platform-events';
 import { createSearchEmbeddingTask, EMBED_DEBOUNCE_MS } from './embedding-task';
 import { createSearchIndexer } from './indexer';
+import { trigramScores } from './related';
 import { createSearchService } from './search-service';
 import type { SearchService } from './search-service';
 import type { SearchSettings } from './settings';
@@ -171,5 +172,63 @@ describe('SearchService.related', () => {
     await createItem('Restart nginx', NGINX);
     provider.setStatus('loading');
     expect(await related('!!! ?? di ke')).toEqual({ items: [], degraded: ['semantic'] });
+  });
+
+  it('gives long-text work its own budget past the search deadline', async () => {
+    await createItem('Restart nginx', NGINX);
+    await embedAll();
+    // Embedding 1,000 characters took about 300 ms on the dev laptop, the whole search deadline.
+    provider.setDelay(500);
+    const tight = createSearchService({
+      uow,
+      registry,
+      provider,
+      settings: { ...SETTINGS, strategyTimeoutMs: 300 },
+      clock,
+      ids: systemIds,
+      logger: noopLogger,
+    });
+    const result = await tight.related(scope(), { text: NGINX, kinds: [ITEM], limit: 3 });
+    expect(result.degraded).toEqual([]);
+    expect(result.items[0]?.hit.reasons).toEqual(['keyword', 'semantic']);
+  });
+
+  it('logs its degradations under its own message so the search signal stays clean', async () => {
+    await createItem('Restart nginx', NGINX);
+    provider.setStatus('loading');
+    await related('server nginx bermasalah');
+    expect(logs.text()).toContain('related strategy degraded');
+    expect(logs.text()).not.toContain('search strategy degraded');
+  });
+
+  it('compares word similarity with the first eight thousand characters of a note only', async () => {
+    const filler = 'rapat mingguan tim tanpa kaitan apa pun. '.repeat(220);
+    expect(filler).toHaveLength(9_020);
+    const long = await createItem('Panduan panjang', `${filler}${NGINX}`);
+    provider.setStatus('loading');
+    const [first] = (await related(NGINX)).items;
+    expect(first?.hit.entityId).toBe(long);
+    expect(first?.trigram).toBeLessThan(0.5);
+  });
+
+  it('runs word similarity under a statement deadline', async () => {
+    const words = ['server', 'nginx', 'restart', 'produksi', 'laporan', 'akses', 'periksa', 'layanan', 'jaringan', 'memori'];
+    const text = (count: number) => Array.from({ length: count }, (_, i) => words[(i * 7) % words.length]).join(' ');
+    const id = await createItem('Panduan panjang', text(1_200));
+    // Shared words make word_similarity scan for tens of milliseconds, far past one.
+    await expect(trigramScores(uow, scope(), { text: text(140), entityIds: [id], timeoutMs: 1 })).rejects.toMatchObject({
+      code: '57014',
+    });
+  });
+
+  it('a failed word similarity step keeps the hits and their snippets and reports fuzzy as degraded', async () => {
+    const nginx = await createItem('Restart nginx', NGINX);
+    await embedAll();
+    // Postgres refuses NUL in a parameter; only the word similarity step sends the capture text itself.
+    const result = await related(`${NGINX}\u0000`);
+    expect(result.degraded).toEqual(['fuzzy']);
+    expect(result.items[0]).toMatchObject({ hit: { entityId: nginx }, trigram: null });
+    expect(result.items[0]?.hit.snippet.length).toBeGreaterThan(0);
+    expect(logs.text()).toContain('related strategy degraded');
   });
 });
