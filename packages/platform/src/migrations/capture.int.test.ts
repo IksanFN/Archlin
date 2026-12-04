@@ -1,0 +1,175 @@
+import { systemIds } from '@archlin/kernel';
+import { assertModuleMigrationContract, createTwoOwnerDatabase } from '@archlin/testing/db';
+import type { TestDbUrls } from '@archlin/testing/db';
+import pg from 'pg';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+type Query = (text: string, params?: unknown[]) => Promise<pg.QueryResult>;
+
+async function run<T>(url: string, fn: (query: Query) => Promise<T>): Promise<T> {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    return await fn((text, params) => client.query(text, params));
+  } finally {
+    await client.end();
+  }
+}
+
+async function asApp<T>(ownerId: string | null, fn: (query: Query) => Promise<T>): Promise<T> {
+  return run(urls.app, async (query) => {
+    await query('BEGIN');
+    try {
+      if (ownerId !== null) await query(`select set_config('app.owner_id', $1, true)`, [ownerId]);
+      const result = await fn(query);
+      await query('COMMIT');
+      return result;
+    } catch (err) {
+      await query('ROLLBACK');
+      throw err;
+    }
+  });
+}
+
+const SHA = 'a'.repeat(64);
+
+let urls: TestDbUrls;
+let ownerA: string;
+let ownerB: string;
+
+interface ItemOverrides {
+  status?: string;
+  snoozedUntil?: Date | null;
+  triagedAt?: Date | null;
+  discardedAt?: Date | null;
+  clientCaptureId?: string;
+  resultEntityId?: string | null;
+}
+
+// Runs as the migrator, which owns the tables, so only the constraint under test decides the outcome.
+async function insertItem(owner: string, overrides: ItemOverrides = {}): Promise<string> {
+  const id = systemIds.uuidv7();
+  await run(urls.migrator, (q) =>
+    q(
+      `insert into public.inbox_items
+         (id, owner_id, source_adapter, raw_text, parsed, status, snoozed_until, result_entity_id,
+          client_capture_id, request_hash, created_at, triaged_at, discarded_at)
+       values ($1, $2, 'quick', 'isi', '{"format":"plain"}', $3, $4, $5, $6, $7, now(), $8, $9)`,
+      [
+        id,
+        owner,
+        overrides.status ?? 'new',
+        overrides.snoozedUntil ?? null,
+        overrides.resultEntityId ?? null,
+        overrides.clientCaptureId ?? systemIds.uuidv7(),
+        SHA,
+        overrides.triagedAt ?? null,
+        overrides.discardedAt ?? null,
+      ],
+    ),
+  );
+  return id;
+}
+
+const insertBlob = (owner: string, sha256: string) =>
+  run(urls.migrator, (q) =>
+    q(`insert into public.blobs (owner_id, sha256, size, created_at) values ($1, $2, 3, now()) on conflict do nothing`, [
+      owner,
+      sha256,
+    ]),
+  );
+
+const insertFile = (owner: string, itemId: string, sha256: string) =>
+  run(urls.migrator, (q) =>
+    q(
+      `insert into public.inbox_item_files (id, owner_id, inbox_item_id, position, blob_sha256, filename, mime, size)
+       values ($1, $2, $3, 0, $4, 'a.txt', 'text/plain', 3)`,
+      [systemIds.uuidv7(), owner, itemId, sha256],
+    ),
+  );
+
+beforeAll(async () => {
+  ({ urls, ownerA, ownerB } = await createTwoOwnerDatabase());
+});
+
+beforeEach(async () => {
+  await run(urls.migrator, (q) => q('delete from public.inbox_items'));
+});
+
+describe('inbox schema', () => {
+  it('inbox tables pass the migration contract', async () => {
+    await expect(assertModuleMigrationContract({ urls, namespace: 'platform', tablesCreated: [] })).resolves.toBeUndefined();
+  });
+
+  it('cortex_app sees only the owner inbox rows and none without app.owner_id', async () => {
+    for (const owner of [ownerA, ownerB]) {
+      await insertBlob(owner, SHA);
+      await insertFile(owner, await insertItem(owner), SHA);
+    }
+    for (const table of ['inbox_items', 'inbox_item_files']) {
+      const own = await asApp(ownerA, (q) => q(`select owner_id from public.${table}`));
+      expect(own.rows).toEqual([{ owner_id: ownerA }]);
+      const anonymous = await asApp(null, (q) => q(`select owner_id from public.${table}`));
+      expect(anonymous.rowCount).toBe(0);
+    }
+  });
+
+  it('cortex_app cannot rewrite a stored inbox file row', async () => {
+    await expect(asApp(ownerA, (q) => q(`update public.inbox_item_files set filename = 'b.txt'`))).rejects.toMatchObject({
+      code: '42501',
+    });
+  });
+
+  it('client_capture_id is unique per owner, not globally', async () => {
+    const key = systemIds.uuidv7();
+    await insertItem(ownerA, { clientCaptureId: key });
+    await expect(insertItem(ownerA, { clientCaptureId: key })).rejects.toMatchObject({ code: '23505' });
+    await expect(insertItem(ownerB, { clientCaptureId: key })).resolves.toEqual(expect.any(String));
+  });
+
+  it.each([
+    ['snoozed without snoozed_until', { status: 'snoozed' }],
+    ['new with snoozed_until', { status: 'new', snoozedUntil: new Date() }],
+    ['triaged without triaged_at', { status: 'triaged' }],
+    ['discarded without discarded_at', { status: 'discarded' }],
+    ['new with discarded_at', { status: 'new', discardedAt: new Date() }],
+  ])('status columns stay consistent: rejects %s', async (_case, overrides) => {
+    await expect(insertItem(ownerA, overrides)).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('a file row cannot point at another owner item or a missing blob', async () => {
+    await insertBlob(ownerB, SHA);
+    const itemOfA = await insertItem(ownerA);
+    await expect(insertFile(ownerB, itemOfA, SHA)).rejects.toMatchObject({ code: '23503', constraint: 'inbox_item_files_item_fk' });
+    await expect(insertFile(ownerA, itemOfA, 'b'.repeat(64))).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'inbox_item_files_blob_fk',
+    });
+  });
+
+  it('purging the result entity nulls result_entity_id and keeps the inbox row', async () => {
+    const space = systemIds.uuidv7();
+    const entity = systemIds.uuidv7();
+    await run(urls.migrator, async (q) => {
+      await q(`insert into public.entity_kinds (kind, module_id) values ('test.item', 'test') on conflict do nothing`);
+      await q(
+        `insert into public.spaces (id, owner_id, name, slug, position, created_at, updated_at)
+         values ($1, $2, 'S', 's', 'a0', now(), now())`,
+        [space, ownerA],
+      );
+      await q(
+        `insert into public.entities (id, owner_id, kind, space_id, position, title, created_at, updated_at)
+         values ($1, $2, 'test.item', $3, 'a0', 'T', now(), now())`,
+        [entity, ownerA, space],
+      );
+    });
+    const item = await insertItem(ownerA, { status: 'triaged', triagedAt: new Date(), resultEntityId: entity });
+
+    await run(urls.migrator, (q) => q('delete from public.entities where id = $1', [entity]));
+
+    const { rows } = await run(urls.migrator, (q) =>
+      q('select status, result_entity_id from public.inbox_items where id = $1', [item]),
+    );
+    expect(rows).toEqual([{ status: 'triaged', result_entity_id: null }]);
+  });
+});

@@ -1,5 +1,5 @@
 import { ownerOf, sqlFor } from '@archlin/db/scoped';
-import type { Clock, Logger, ModuleRegistry, OwnerUnitOfWork, WriteTx } from '@archlin/kernel';
+import type { BlobReferenceDraft, Clock, Logger, ModuleRegistry, OwnerUnitOfWork, WriteTx } from '@archlin/kernel';
 import { sql } from 'kysely';
 import type { RawBuilder } from 'kysely';
 import { blobKey } from '../../contracts';
@@ -11,6 +11,8 @@ export const BLOB_GC_GRACE_MS = 86_400_000;
 const GC_BATCH = 100;
 const MAINTENANCE_INTERVAL_MS = 21_600_000;
 const SHA256_NAME = /^[0-9a-f]{64}$/;
+// Platform tables have no module namespace, so they are listed here instead of coming from the registry.
+const PLATFORM_BLOB_REFERENCES: readonly BlobReferenceDraft[] = [{ table: 'inbox_item_files', column: 'blob_sha256' }];
 
 export interface BlobRef {
   sha256: string;
@@ -28,18 +30,15 @@ export interface BlobService {
 export function createBlobService(deps: { registry: ModuleRegistry; files: FileStorage; clock: Clock }): BlobService {
   const { registry, files, clock } = deps;
 
-  // Table and column names come from the registry, which only accepts plain identifiers in the module's namespace.
-  const referenced: RawBuilder<boolean> =
-    registry.blobReferences.length === 0
-      ? sql<boolean>`false`
-      : sql<boolean>`${sql.join(
-          registry.blobReferences.map(
-            (reference) =>
-              sql<boolean>`exists (select 1 from ${sql.table(`public.${reference.table}`)} r
-                where r.owner_id = b.owner_id and r.${sql.ref(reference.column)} = b.sha256)`,
-          ),
-          sql` or `,
-        )}`;
+  // Table and column names are static or come from the registry, which only accepts plain identifiers in the module's namespace.
+  const referenced: RawBuilder<boolean> = sql<boolean>`${sql.join(
+    [...PLATFORM_BLOB_REFERENCES, ...registry.blobReferences].map(
+      (reference) =>
+        sql<boolean>`exists (select 1 from ${sql.table(`public.${reference.table}`)} r
+          where r.owner_id = b.owner_id and r.${sql.ref(reference.column)} = b.sha256)`,
+    ),
+    sql` or `,
+  )}`;
 
   async function lock(tx: WriteTx): Promise<void> {
     await sql`select pg_advisory_xact_lock(${BLOB_LOCK_CLASS}, hashtext(${ownerOf(tx)}::text))`.execute(sqlFor(tx));
