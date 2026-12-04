@@ -7,6 +7,7 @@ import {
   UnsupportedMediaTypeError,
   ValidationError,
 } from '@archlin/kernel';
+import { DatabaseError } from 'pg';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { AppError, appErrorAdapter, toAppError } from './errors';
@@ -34,6 +35,13 @@ describe('toAppError', () => {
     const mapped = toAppError(result.error, null);
     expect(mapped).toMatchObject({ status: 422, code: 'invalid_input' });
     expect(mapped.details).toEqual({ issues: [{ path: 'a.b', message: expect.any(String) }] });
+  });
+
+  // Postgres refuses NUL in text (22021) and some escapes in jsonb (22P05); either is the input, not the server.
+  it.each(['22021', '22P05'])('answers text Postgres cannot store (%s) with 422 invalid_text', (code) => {
+    const refused = Object.assign(new DatabaseError('invalid byte sequence for encoding "UTF8": 0x00', 0, 'error'), { code });
+    expect(toAppError(refused, 'req-2')).toMatchObject({ status: 422, code: 'invalid_text', requestId: 'req-2' });
+    expect(toAppError(refused, 'req-2').message).not.toContain('0x00');
   });
 
   it('hides unexpected errors behind internal with a request id', () => {
