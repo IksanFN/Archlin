@@ -1,7 +1,7 @@
 import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import { ConflictError, NotFoundError } from '@archlin/kernel';
 import type { Clock, Ids, ReadTx, WriteTx } from '@archlin/kernel';
-import { normalizeFilename } from '@archlin/platform/server';
+import { lockOwnerTree, normalizeFilename } from '@archlin/platform/server';
 import type { BlobService, EntitiesDatabase, SearchIndexer, StagedFile, TreeService } from '@archlin/platform/server';
 import { sql } from 'kysely';
 import { attachmentKindOf } from '../shared/attachment-kind';
@@ -229,7 +229,9 @@ export function createAttachmentService(deps: {
     },
 
     async trashOrphans(tx, input) {
-      // The page row lock serializes this with a save, so a reference added a moment ago is seen below.
+      // The page row lock serializes this with a save, so a reference added a moment ago is seen below. The tree lock
+      // comes first, the order every page lock keeps.
+      await lockOwnerTree(tx);
       const { rows } = await sql<{ entity_id: string }>`select entity_id from kb_pages where entity_id = ${input.pageId} for update`.execute(dbOf(tx));
       if (rows.length === 0) throw pageNotFound();
       const orphans = (await viewsOf(tx, input.attachmentIds)).filter(

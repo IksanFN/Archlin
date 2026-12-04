@@ -12,8 +12,10 @@ import {
   createSpaceService,
   createTagService,
   createTreeService,
+  lockOwnerTree,
   PLATFORM_EVENTS,
   platformHandlers,
+  TREE_LOCK_CLASS,
 } from '@archlin/platform/server';
 import type { CaptureService, IncomingFile } from '@archlin/platform/server';
 import { captureTargetContract } from '@archlin/testing/contracts';
@@ -24,7 +26,6 @@ import { createInMemoryStorage, FakeClock, noopLogger, noRelatedSearch } from '@
 import { PNG_BYTES, pdfFixture, utf8 } from '@archlin/testing/files';
 import { fixtureMigrations } from '@archlin/testing/fixture-module';
 import type { JSONContent } from '@tiptap/core';
-import { sql } from 'kysely';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { knowledgeMigrations } from '../migrations';
@@ -182,6 +183,52 @@ const newPage = async (inboxItemId: string, spaceId: string, patch: { title?: st
   });
 const append = (inboxItemId: string, entityId: string) => triage(inboxItemId, KB_APPEND_TARGET, { entityId });
 const itemOf = (inboxItemId: string) => read((tx) => capture.item(tx, inboxItemId));
+
+const registerOrphan = async (pageId: string): Promise<string> => {
+  const staged = (await png()).staged;
+  const { attachment } = await write((tx) =>
+    api.attachments.register(tx, { pageId, uploadId: systemIds.uuidv7(), filename: 'yatim.png', declaredMime: 'image/png', staged }),
+  );
+  return attachment.id;
+};
+
+const waitForLockWait = () =>
+  expect
+    .poll(
+      () =>
+        numberOf(`SELECT count(*) AS n FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+                  WHERE NOT l.granted AND a.datname = current_database()`),
+      { timeout: 5_000 },
+    )
+    .toBeGreaterThan(0);
+
+const treeLockIsFree = (): Promise<boolean> =>
+  asMigrator(async (client) => {
+    await client.query('BEGIN');
+    try {
+      const { rows } = await client.query('SELECT pg_try_advisory_xact_lock($1, hashtext($2::text)) AS free', [
+        TREE_LOCK_CLASS,
+        ownerA,
+      ]);
+      return rows[0].free === true;
+    } finally {
+      await client.query('ROLLBACK');
+    }
+  });
+
+const pageRowIsFree = (pageId: string): Promise<boolean> =>
+  asMigrator(async (client) => {
+    await client.query('BEGIN');
+    try {
+      await client.query('SELECT 1 FROM public.kb_pages WHERE entity_id = $1 FOR UPDATE NOWAIT', [pageId]);
+      return true;
+    } catch (err) {
+      if ((err as { code?: string }).code === '55P03') return false;
+      throw err;
+    } finally {
+      await client.query('ROLLBACK');
+    }
+  });
 
 const contractItem = async (): Promise<CaptureItem> => {
   const inboxItemId = await captureItem({ files: [await stage(utf8('log'), 'text/plain', 'log.txt')] });
@@ -351,32 +398,83 @@ describe('kb capture targets', () => {
 
   it('appending a file does not deadlock with orphan cleanup on the same page', async () => {
     const pageId = await makePage(spaceId);
-    const { attachment } = await write(async (tx) =>
-      api.attachments.register(tx, {
-        pageId,
-        uploadId: systemIds.uuidv7(),
-        filename: 'yatim.png',
-        declaredMime: 'image/png',
-        staged: (await png()).staged,
-      }),
-    );
+    const orphan = await registerOrphan(pageId);
     const id = await captureItem({ files: [await pdf()] });
     let appending: Promise<unknown> = Promise.resolve();
     await write(async (tx) => {
       // The first statement of the cleanup, held while the append starts.
-      await sql`select entity_id from kb_pages where entity_id = ${pageId} for update`.execute(sqlFor(tx));
+      await lockOwnerTree(tx);
       appending = append(id, pageId);
-      await expect
-        .poll(
-          () =>
-            numberOf(`SELECT count(*) AS n FROM pg_locks l JOIN pg_stat_activity a USING (pid)
-                      WHERE NOT l.granted AND a.datname = current_database()`),
-          { timeout: 10_000 },
-        )
-        .toBeGreaterThan(0);
-      expect(await api.attachments.trashOrphans(tx, { pageId, attachmentIds: [attachment.id] })).toEqual({ trashed: 1 });
+      await waitForLockWait();
+      expect(await api.attachments.trashOrphans(tx, { pageId, attachmentIds: [orphan] })).toEqual({ trashed: 1 });
     });
     await expect(appending).resolves.toMatchObject({ entityId: pageId });
+  });
+
+  it('appending a file while the page is trashed and purged ends without a deadlock', async () => {
+    const pageId = await makePage(spaceId);
+    const id = await captureItem({ files: [await png()] });
+    const [file] = (await itemOf(id)).files;
+    const { blobSha256 } = await read((tx) => capture.file(tx, file?.id ?? ''));
+    let purging: Promise<unknown> = Promise.resolve();
+    const appending = write(async (tx) => {
+      // The two steps of kb.appendToPage, with a Trash purge of the same page started between them.
+      await api.pages.lockLivePage(tx, pageId);
+      purging = write(async (purge) => {
+        await tree.trash(purge, pageId);
+        await tree.purge(purge, pageId);
+      });
+      await waitForLockWait();
+      return api.attachments.attachBlob(tx, {
+        pageId,
+        sha256: blobSha256,
+        size: file?.size ?? 1,
+        filename: 'layar.png',
+        mime: 'image/png',
+      });
+    });
+    await expect(appending).resolves.toEqual(expect.any(String));
+    await expect(purging).resolves.toBeUndefined();
+  });
+
+  it('a target with files waits for the blob lock before it takes the tree lock, even outside triage', async () => {
+    const pageId = await makePage(spaceId);
+    const item = await contractItem();
+    const target = targets.find((candidate) => candidate.id === KB_APPEND_TARGET);
+    if (target === undefined) throw new Error('missing kb.appendToPage');
+    let committing: Promise<unknown> = Promise.resolve();
+    await write(async (tx) => {
+      await blobs.lock(tx);
+      committing = write((commit) => target.commit(item, { entityId: pageId }, commit));
+      await waitForLockWait();
+      expect(await treeLockIsFree()).toBe(true);
+    });
+    await expect(committing).resolves.toEqual({ entityId: pageId });
+  });
+
+  it('a page save queues behind the tree lock and leaves the page row free meanwhile', async () => {
+    const pageId = await makePage(spaceId);
+    let saving: Promise<unknown> = Promise.resolve();
+    await write(async (tx) => {
+      await lockOwnerTree(tx);
+      saving = save(pageId, 1, textDocument('disimpan'));
+      await waitForLockWait();
+      expect(await pageRowIsFree(pageId)).toBe(true);
+    });
+    await expect(saving).resolves.toMatchObject({ version: 2 });
+  });
+
+  it('orphan cleanup queues behind the tree lock and leaves the page row free meanwhile', async () => {
+    const pageId = await makePage(spaceId);
+    const orphan = await registerOrphan(pageId);
+    let cleaning: Promise<unknown> = Promise.resolve();
+    await write(async (tx) => {
+      await lockOwnerTree(tx);
+      cleaning = write((cleanup) => api.attachments.trashOrphans(cleanup, { pageId, attachmentIds: [orphan] }));
+      await waitForLockWait();
+      expect(await pageRowIsFree(pageId)).toBe(true);
+    });
+    await expect(cleaning).resolves.toEqual({ trashed: 1 });
   });
 
   it('owner B cannot put its capture into owner A pages, spaces or note types', async () => {
