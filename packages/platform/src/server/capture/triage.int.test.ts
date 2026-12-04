@@ -157,6 +157,41 @@ describe('CaptureService.triage', () => {
     expect(body).toBe('server down');
   });
 
+  it('keeps only what a late retry needs once the item is triaged', async () => {
+    const input = {
+      sourceAdapter: 'share' as const,
+      clientCaptureId: crypto.randomUUID(),
+      text: '[04/12/26 14.05] Rudi: server down',
+      url: 'https://x.id/a',
+      sourceLabel: 'Grup WA Tim Infra',
+      files: [],
+    };
+    const { inboxItemId } = await service.capture(scopeA(), input);
+    const stored = () =>
+      asMigrator(async (client) =>
+        (
+          await client.query(
+            `SELECT raw_text, url, source_label, parsed, client_capture_id, request_hash, result_entity_id
+             FROM public.inbox_items WHERE id = $1`,
+            [inboxItemId],
+          )
+        ).rows[0],
+      );
+    const before = await stored();
+    const result = await triage(inboxItemId, { spaceId: space.id, title: 'Server down' });
+
+    expect(await stored()).toEqual({
+      raw_text: '',
+      url: null,
+      source_label: null,
+      parsed: { format: 'plain' },
+      client_capture_id: input.clientCaptureId,
+      request_hash: before.request_hash,
+      result_entity_id: result.entityId,
+    });
+    expect(await service.capture(scopeA(), input)).toEqual({ inboxItemId, created: false });
+  });
+
   it('reports kind, space slug and title of the created entity', async () => {
     const result = await triage(await capture('isi'), { spaceId: space.id, title: '  Judul Rapi ' });
     expect(result).toEqual({ entityId: expect.any(String), kind: 'fixture.item', spaceSlug: space.slug, title: 'Judul Rapi' });

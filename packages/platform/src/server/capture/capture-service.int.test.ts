@@ -292,7 +292,7 @@ describe('CaptureService item access', () => {
     expect((await relabel('Grup Ops')).sourceLabel).toBe('Grup Ops');
     expect((await relabel(null)).sourceLabel).toBeNull();
     await withMigrator((client) =>
-      client.query(`UPDATE public.inbox_items SET status = 'triaged', triaged_at = now() WHERE id = $1`, [inboxItemId]),
+      client.query(`UPDATE public.inbox_items SET status = 'triaged', triaged_at = now(), raw_text = '', url = null, source_label = null, parsed = '{"format":"plain"}' WHERE id = $1`, [inboxItemId]),
     );
     await expect(relabel('Telat')).rejects.toMatchObject({ code: 'inbox_item_triaged' });
   });

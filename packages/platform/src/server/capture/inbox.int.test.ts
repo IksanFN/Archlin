@@ -119,7 +119,7 @@ const discard = (inboxItemId: string) => uow.write(scopeA(), (tx) => service.dis
 const restore = (inboxItemId: string) => uow.write(scopeA(), (tx) => service.restore(tx, { inboxItemId }));
 const markTriaged = (inboxItemId: string) =>
   asMigrator((client) =>
-    client.query(`UPDATE public.inbox_items SET status = 'triaged', triaged_at = now(), snoozed_until = null WHERE id = $1`, [
+    client.query(`UPDATE public.inbox_items SET status = 'triaged', triaged_at = now(), raw_text = '', url = null, source_label = null, parsed = '{"format":"plain"}', snoozed_until = null WHERE id = $1`, [
       inboxItemId,
     ]),
   );

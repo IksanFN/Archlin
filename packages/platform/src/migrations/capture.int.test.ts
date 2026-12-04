@@ -44,6 +44,10 @@ interface ItemOverrides {
   discardedAt?: Date | null;
   clientCaptureId?: string;
   resultEntityId?: string | null;
+  rawText?: string;
+  url?: string | null;
+  sourceLabel?: string | null;
+  parsed?: string;
 }
 
 // Runs as the migrator, which owns the tables, so only the constraint under test decides the outcome.
@@ -52,12 +56,16 @@ async function insertItem(owner: string, overrides: ItemOverrides = {}): Promise
   await run(urls.migrator, (q) =>
     q(
       `insert into public.inbox_items
-         (id, owner_id, source_adapter, raw_text, parsed, status, snoozed_until, result_entity_id,
+         (id, owner_id, source_adapter, raw_text, url, source_label, parsed, status, snoozed_until, result_entity_id,
           client_capture_id, request_hash, created_at, triaged_at, discarded_at)
-       values ($1, $2, 'quick', 'isi', '{"format":"plain"}', $3, $4, $5, $6, $7, now(), $8, $9)`,
+       values ($1, $2, 'quick', $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), $12, $13)`,
       [
         id,
         owner,
+        overrides.rawText ?? 'isi',
+        overrides.url ?? null,
+        overrides.sourceLabel ?? null,
+        overrides.parsed ?? '{"format":"plain"}',
         overrides.status ?? 'new',
         overrides.snoozedUntil ?? null,
         overrides.resultEntityId ?? null,
@@ -147,6 +155,18 @@ describe('inbox schema', () => {
     });
   });
 
+  it.each([
+    ['text', { rawText: 'isi' }],
+    ['a url', { rawText: '', url: 'https://x.id/a' }],
+    ['a source label', { rawText: '', sourceLabel: 'Grup WA' }],
+    ['a parsed chat', { rawText: '', parsed: '{"format":"whatsapp","messages":[]}' }],
+  ])('a triaged row cannot keep %s', async (_case, overrides) => {
+    await expect(insertItem(ownerA, { status: 'triaged', triagedAt: new Date(), ...overrides })).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'inbox_items_triaged_cleared',
+    });
+  });
+
   // Every deleted entity runs this ON DELETE SET NULL lookup, under the tree lock of a Trash purge.
   it('the lookup an entity delete runs on inbox_items is served by an index on result_entity_id', async () => {
     const plan = await run(urls.migrator, async (q) => {
@@ -181,7 +201,7 @@ describe('inbox schema', () => {
         [entity, ownerA, space],
       );
     });
-    const item = await insertItem(ownerA, { status: 'triaged', triagedAt: new Date(), resultEntityId: entity });
+    const item = await insertItem(ownerA, { status: 'triaged', triagedAt: new Date(), resultEntityId: entity, rawText: '' });
 
     await run(urls.migrator, (q) => q('delete from public.entities where id = $1', [entity]));
 

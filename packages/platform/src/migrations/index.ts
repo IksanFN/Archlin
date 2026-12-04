@@ -9,6 +9,7 @@ import { searchMigration } from './202611171200_search';
 import { systemStatusMigration } from './202611171210_system_status';
 import { captureMigration } from './202612041000_capture';
 import { inboxResultIndexMigration } from './202612051000_inbox_result_index';
+import { inboxTriagedClearedMigration } from './202612051010_inbox_triaged_cleared';
 
 // Local names follow `<12-digit timestamp>_<name>`.
 export const platformMigrations: NamespacedMigrations = {
@@ -23,5 +24,6 @@ export const platformMigrations: NamespacedMigrations = {
     '202611171210_system_status': systemStatusMigration,
     '202612041000_capture': captureMigration,
     '202612051000_inbox_result_index': inboxResultIndexMigration,
+    '202612051010_inbox_triaged_cleared': inboxTriagedClearedMigration,
   },
 };

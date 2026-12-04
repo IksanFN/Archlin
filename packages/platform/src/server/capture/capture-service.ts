@@ -114,6 +114,8 @@ const parsedCaptureSchema: z.ZodType<ParsedCapture> = z.union([
   }),
 ]);
 
+const PLAIN_CAPTURE: ParsedCapture = { format: 'plain' };
+
 const itemNotFound = () => new NotFoundError('inbox_item_not_found', 'Item Inbox tidak ditemukan');
 const fileNotFound = () => new NotFoundError('inbox_file_not_found', 'File Inbox tidak ditemukan');
 const itemTriaged = (resultEntityId: string | null) =>
@@ -487,7 +489,17 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
       const db = dbOf(tx);
       await db
         .updateTable('inbox_items')
-        .set({ status: 'triaged', result_entity_id: entityId, triaged_at: clock.now(), snoozed_until: null })
+        .set({
+          status: 'triaged',
+          result_entity_id: entityId,
+          triaged_at: clock.now(),
+          snoozed_until: null,
+          // The note holds the content now; only the keys that answer a late retry stay.
+          raw_text: '',
+          url: null,
+          source_label: null,
+          parsed: JSON.stringify(PLAIN_CAPTURE),
+        })
         .where('id', '=', row.id)
         .execute();
       // The target holds its own references to the blobs now; the inbox rows would keep them alive twice.
