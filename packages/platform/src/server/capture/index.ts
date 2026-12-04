@@ -6,4 +6,5 @@ export { createInboxPurgeTask, INBOX_PURGE_INTERVAL_MS, purgeDiscardedItems } fr
 export type { CaptureDatabase, InboxItemFilesTable, InboxItemsTable } from './schema';
 export { SNOOZE_LOCAL_TIME, snoozeDate } from './snooze';
 export type { SnoozeChoice } from './snooze';
+export type { CaptureModuleDeps } from './targets';
 export { parseSource, SOURCE_PARSER_MAX_CHARS } from './source-parser';

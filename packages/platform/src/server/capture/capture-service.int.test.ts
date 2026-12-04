@@ -1,5 +1,5 @@
 import { createDatabase, createOwnerUnitOfWork } from '@archlin/db/runtime';
-import { buildRegistry, systemIds } from '@archlin/kernel';
+import { buildCaptureTargets, buildRegistry, systemIds } from '@archlin/kernel';
 import { issueOwnerScope } from '@archlin/kernel/trusted';
 import { SENTINEL } from '@archlin/testing/auth';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
@@ -65,6 +65,7 @@ beforeEach(async () => {
   service = createCaptureService({
     uow,
     blobs: createBlobService({ registry, files: storage, clock }),
+    targets: buildCaptureTargets([], []),
     clock,
     ids: systemIds,
     logger: createLogger({ level: 'debug', service: 'test', destination: logs }),

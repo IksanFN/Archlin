@@ -1,5 +1,5 @@
 import { createDatabase, createOwnerUnitOfWork } from '@archlin/db/runtime';
-import { buildRegistry, systemIds } from '@archlin/kernel';
+import { buildCaptureTargets, buildRegistry, systemIds } from '@archlin/kernel';
 import { issueOwnerScope } from '@archlin/kernel/trusted';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
 import type { TestDbUrls } from '@archlin/testing/db';
@@ -65,7 +65,8 @@ beforeEach(async () => {
   clock = new FakeClock(NOW);
   storage = createInMemoryStorage(clock);
   blobs = createBlobService({ registry, files: storage, clock });
-  service = createCaptureService({ uow, blobs, clock, ids: systemIds, logger: noopLogger });
+  const targets = buildCaptureTargets([], []);
+  service = createCaptureService({ uow, blobs, targets, clock, ids: systemIds, logger: noopLogger });
 });
 
 const capture = async (

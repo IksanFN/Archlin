@@ -1,6 +1,17 @@
 import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import { ConflictError, NotFoundError, UnsupportedMediaTypeError, ValidationError } from '@archlin/kernel';
-import type { Clock, Ids, Logger, OwnerScope, OwnerUnitOfWork, ReadTx, WriteTx } from '@archlin/kernel';
+import type {
+  CaptureFile,
+  CaptureTarget,
+  CaptureTargetRegistry,
+  Clock,
+  Ids,
+  Logger,
+  OwnerScope,
+  OwnerUnitOfWork,
+  ReadTx,
+  WriteTx,
+} from '@archlin/kernel';
 import { sql } from 'kysely';
 import type { RawBuilder, Selectable, Updateable } from 'kysely';
 import { z } from 'zod';
@@ -24,6 +35,8 @@ import type {
   InboxTab,
   ParsedCapture,
   SnoozeInput,
+  TriageInput,
+  TriageResult,
   UpdateSourceInput,
 } from '../../contracts';
 import { normalizeFilename, sniffMime } from '../files';
@@ -61,6 +74,7 @@ export interface InboxFileRecord {
 export interface CaptureServiceDeps {
   uow: OwnerUnitOfWork;
   blobs: BlobService;
+  targets: CaptureTargetRegistry;
   clock: Clock;
   ids: Ids;
   logger: Logger;
@@ -77,6 +91,7 @@ export interface CaptureService {
   snooze(tx: WriteTx, input: SnoozeInput): Promise<InboxItemView>;
   discard(tx: WriteTx, input: InboxItemIdInput): Promise<InboxItemView>;
   restore(tx: WriteTx, input: InboxItemIdInput): Promise<InboxItemView>;
+  triage(tx: WriteTx, input: TriageInput): Promise<TriageResult>;
 }
 
 type ItemRow = Selectable<InboxItemsTable>;
@@ -178,8 +193,46 @@ async function prepare(input: CaptureInput) {
   return { text, url, sourceLabel, files, requestHash };
 }
 
+function parseTargetInput(target: CaptureTarget, input: unknown): unknown {
+  try {
+    return target.inputSchema.parse(input);
+  } catch (err) {
+    if (!(err instanceof z.ZodError)) throw err;
+    throw new ValidationError('invalid_capture_input', 'Isian triage tidak valid', {
+      issues: err.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
+    });
+  }
+}
+
+async function filesOf(tx: ReadTx, inboxItemId: string): Promise<CaptureFile[]> {
+  const rows = await dbOf(tx)
+    .selectFrom('inbox_item_files')
+    .select(['id', 'blob_sha256', 'filename', 'mime', 'size'])
+    .where('inbox_item_id', '=', inboxItemId)
+    .orderBy('position')
+    .execute();
+  return rows.map((row) => ({
+    id: row.id,
+    blobSha256: row.blob_sha256,
+    filename: row.filename,
+    mime: row.mime,
+    size: Number(row.size),
+  }));
+}
+
+async function createdEntity(tx: ReadTx, entityId: string): Promise<TriageResult> {
+  const { rows } = await sql<{ kind: string; title: string; slug: string }>`
+    select e.kind, e.title, s.slug
+    from public.entities e
+    inner join public.spaces s on s.owner_id = e.owner_id and s.id = e.space_id
+    where e.id = ${entityId}`.execute(dbOf(tx));
+  const row = rows[0];
+  if (!row) throw new Error('The capture target returned an entity that does not exist');
+  return { entityId, kind: row.kind, spaceSlug: row.slug, title: row.title };
+}
+
 export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
-  const { uow, blobs, clock, ids, logger } = deps;
+  const { uow, blobs, targets, clock, ids, logger } = deps;
 
   function parsedOf(row: ItemRow): ParsedCapture {
     const parsed = parsedCaptureSchema.safeParse(row.parsed);
@@ -393,6 +446,41 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
       if (row.status === 'new') return item(tx, row.id);
       if (row.status !== 'discarded') throw itemNotDiscarded();
       return update(tx, row.id, { status: 'new', discarded_at: null });
+    },
+
+    async triage(tx, input) {
+      const row = await lockItem(tx, input.inboxItemId);
+      if (row.status === 'triaged') throw itemTriaged(row.result_entity_id);
+      if (row.status === 'discarded') throw itemDiscarded();
+      const target = targets.get(input.targetId);
+      if (!target) throw new ValidationError('unknown_capture_target', 'Tujuan triage tidak dikenali');
+      const parsed = parseTargetInput(target, input.input);
+      const files = await filesOf(tx, row.id);
+      // The target takes the tree lock, and the blob lock always comes before it.
+      if (files.length > 0) await blobs.lock(tx);
+      const { entityId } = await target.commit(
+        {
+          id: row.id,
+          sourceLabel: row.source_label,
+          rawText: row.raw_text,
+          url: row.url,
+          createdAt: row.created_at,
+          timeZone: await ownerTimeZone(tx),
+          files,
+        },
+        parsed,
+        tx,
+      );
+      const db = dbOf(tx);
+      await db
+        .updateTable('inbox_items')
+        .set({ status: 'triaged', result_entity_id: entityId, triaged_at: clock.now(), snoozed_until: null })
+        .where('id', '=', row.id)
+        .execute();
+      // The target holds its own references to the blobs now; the inbox rows would keep them alive twice.
+      await db.deleteFrom('inbox_item_files').where('inbox_item_id', '=', row.id).execute();
+      logger.info({ targetId: input.targetId, files: files.length, outcome: 'triaged' }, 'capture triaged');
+      return createdEntity(tx, entityId);
     },
 
     item,
