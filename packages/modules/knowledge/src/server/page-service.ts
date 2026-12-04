@@ -251,7 +251,7 @@ export function createPageService(deps: {
     return locked;
   }
 
-  // Captured content goes through the same versioned write as a save, so an older tab gets a conflict (review R12).
+  // Captured content goes through the same versioned write as a save, so an older tab gets a conflict.
   async function writeCapture(
     tx: WriteTx,
     locked: LockedPage,
