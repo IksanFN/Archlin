@@ -1,5 +1,5 @@
 import { NavItem } from '@archlin/ui/shell/nav-item';
-import { NotebookIcon, PulseIcon, ShieldIcon, TrashIcon } from '@phosphor-icons/react/ssr';
+import { KeyIcon, NotebookIcon, PulseIcon, ShieldIcon, TrashIcon } from '@phosphor-icons/react/ssr';
 import { useLocation } from '@tanstack/react-router';
 import { messages } from '~/i18n/id';
 
@@ -14,6 +14,12 @@ export function SettingsNav() {
         icon={NotebookIcon}
         label={messages.noteTypes.nav}
         selected={pathname.startsWith('/settings/note-types')}
+      />
+      <NavItem
+        to="/settings/api-tokens"
+        icon={KeyIcon}
+        label={messages.settings.apiTokens.nav}
+        selected={pathname === '/settings/api-tokens'}
       />
       <NavItem
         to="/settings/system"

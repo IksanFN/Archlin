@@ -268,3 +268,18 @@ export async function pageCount(): Promise<number> {
     return result.rows[0]?.count ?? 0;
   });
 }
+
+// Fills the owner's token list to the limit without twenty password confirmations.
+export async function insertApiTokens(count: number): Promise<void> {
+  await withClient(async (client) => {
+    const owner = await client.query<{ id: string }>('select id from public.users limit 1');
+    const ownerId = owner.rows[0]?.id;
+    if (ownerId === undefined) throw new Error('no user exists to own api tokens');
+    await client.query(
+      `insert into public.api_tokens (id, owner_id, name, token_hash, scopes, created_at)
+       select gen_random_uuid(), $1, 'Skrip ' || n, encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), array['capture:write'], now()
+         from generate_series(1, $2::int) as n`,
+      [ownerId, count],
+    );
+  });
+}
