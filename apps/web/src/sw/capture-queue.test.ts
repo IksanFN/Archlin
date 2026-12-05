@@ -3,6 +3,7 @@ import {
   STALE_SENDING_MS,
   flushQueue,
   isDue,
+  requireSentQueue,
   newQueuedCapture,
   outcomeOf,
   sendCapture,
@@ -179,5 +180,22 @@ describe('flushQueue and a cleared queue', () => {
     }, 'app', () => 2);
     expect(sent).toEqual(['c1']);
     expect((await store.all()).map((record) => record.clientCaptureId)).toEqual(['c1']);
+  });
+});
+
+describe('background sync', () => {
+  it('fails while a capture still waits to be sent, so the browser schedules the sync again', async () => {
+    const store = memoryStore();
+    await store.put({ ...newQueuedCapture(draft('halo'), 'c1', null, 0), state: 'queued' });
+    await expect(requireSentQueue(store)).rejects.toThrow();
+    await store.put({ ...newQueuedCapture(draft('halo'), 'c1', null, 0), state: 'sending' });
+    await expect(requireSentQueue(store)).rejects.toThrow();
+  });
+
+  it('succeeds when only captures that a sync cannot send are left', async () => {
+    const store = memoryStore();
+    await store.put({ ...newQueuedCapture(draft('satu'), 'c1', null, 0), state: 'auth_required' });
+    await store.put({ ...newQueuedCapture(draft('dua'), 'c2', null, 1), state: 'rejected' });
+    await expect(requireSentQueue(store)).resolves.toBeUndefined();
   });
 });

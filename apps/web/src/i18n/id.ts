@@ -89,7 +89,7 @@ export const messages = {
       appLine: 'Archlin · Share',
       title: 'Disimpan di perangkat',
       waitingState: 'Menunggu koneksi',
-      waitingBody: 'Dikirim otomatis begitu server terjangkau.',
+      waitingBody: 'Akan dicoba lagi otomatis, juga saat Anda membuka Archlin.',
       sendingState: 'Sedang dikirim',
       authState: 'Masuk lagi untuk mengirim',
       authBody: 'Isinya tetap aman di perangkat ini.',

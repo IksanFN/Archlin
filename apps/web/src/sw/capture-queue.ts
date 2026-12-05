@@ -194,3 +194,9 @@ export async function flushQueue(
   }
   return { saved, remaining };
 }
+
+// A sync that resolves is never fired again, so one that leaves work behind has to fail.
+export async function requireSentQueue(store: CaptureStore): Promise<void> {
+  const unsent = (await store.all()).some((record) => record.state === 'queued' || record.state === 'sending');
+  if (unsent) throw new Error('Captures are still waiting to be sent');
+}

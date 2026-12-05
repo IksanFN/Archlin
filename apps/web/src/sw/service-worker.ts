@@ -4,6 +4,7 @@ import {
   SHARE_SEND_TIMEOUT_MS,
   flushQueue,
   newQueuedCapture,
+  requireSentQueue,
   sendCapture,
   settle,
 } from './capture-queue';
@@ -156,6 +157,6 @@ sw.addEventListener('message', (event) => {
 
 sw.addEventListener('sync', (event) => {
   if (event.tag === CAPTURE_SYNC_TAG) {
-    event.waitUntil(runFlush('sync'));
+    event.waitUntil(runFlush('sync').then(() => requireSentQueue(openCaptureStore())));
   }
 });
