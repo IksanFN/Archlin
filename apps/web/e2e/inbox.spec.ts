@@ -214,6 +214,37 @@ test('tabs list items oldest first and move them on snooze, discard and restore'
   await expect(tab(page, /^Baru · 2$/)).toBeVisible();
 });
 
+// A GPU smears a 1px bar scaled up to a tab's width about 20px into the next tab, which layout never sees. Headless
+// Chromium paints without a GPU, so this holds the bar to its fix: never scaled up, and on the tab's box.
+test('the active tab underline spans that tab and is never scaled up, in both themes', async ({ page }) => {
+  await completeSetup(page);
+  await postShare(page, { text: 'Satu' });
+  await gotoSettled(page, '/inbox');
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset.theme = value;
+    }, theme);
+    for (const name of [/^Baru/, /^Ditunda/, /^Dibuang/]) {
+      await tab(page, name).click();
+      await expect
+        .poll(
+          () =>
+            page.getByRole('tablist').evaluate((list) => {
+              const active = list.querySelector('[role="tab"][data-state="active"]')?.getBoundingClientRect();
+              const bar = list.querySelector(':scope > span[aria-hidden="true"]');
+              if (active === undefined || !(bar instanceof HTMLElement)) return 'missing';
+              const drawn = bar.getBoundingClientRect();
+              const scale = new DOMMatrixReadOnly(getComputedStyle(bar).transform).a;
+              const off = Math.max(Math.abs(drawn.left - active.left), Math.abs(drawn.right - active.right));
+              return off < 0.5 && scale <= 1 ? 'ok' : `off ${off.toFixed(1)}px, scaleX ${scale.toFixed(2)}`;
+            }),
+          { message: `${theme} ${String(name)} underline` },
+        )
+        .toBe('ok');
+    }
+  }
+});
+
 test('more than fifty items show Muat lebih banyak', async ({ page }) => {
   await completeSetup(page);
   await insertInboxItems(51);

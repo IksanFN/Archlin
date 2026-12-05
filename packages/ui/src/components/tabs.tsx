@@ -49,7 +49,7 @@ function TabsList({ className, children, ...props }: ComponentProps<typeof TabsP
       {children}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left bg-fg transition-transform duration-200 ease-inout motion-reduce:transition-none"
+        className="pointer-events-none absolute bottom-0 left-0 h-0.5 w-full origin-left bg-fg transition-transform duration-200 ease-inout motion-reduce:transition-none"
         style={{ transform }}
       />
     </TabsPrimitive.List>

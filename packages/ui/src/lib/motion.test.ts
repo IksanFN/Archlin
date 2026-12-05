@@ -12,13 +12,14 @@ describe('motion', () => {
     expect(segmentClipPath(container, rect(204, 4, 92, 32))).toBe('inset(0 104px 0 104px round 9999px)');
   });
 
-  it('tabIndicatorTransform moves and scales a 1px bar under the tab', () => {
-    expect(tabIndicatorTransform(rect(10, 0, 400, 40), rect(130, 0, 80, 40), 80)).toBe('translateX(120px) scaleX(80)');
+  // A GPU scaling a 1px bar up smears its edge into the next tab, so the bar spans the list and is only ever scaled down.
+  it('tabIndicatorTransform moves a list-wide bar under the tab and scales it down to the tab', () => {
+    expect(tabIndicatorTransform(rect(10, 0, 400, 40), rect(130, 0, 80, 40), 80)).toBe('translateX(120px) scaleX(0.2)');
   });
 
   it('tabIndicatorTransform spans the tab box, not a tab scaled down while pressed', () => {
     // An 80px tab pressed to 0.98 draws 78.4px wide, centred where the tab is.
-    expect(tabIndicatorTransform(rect(10, 0, 400, 40), rect(130.8, 0, 78.4, 40), 80)).toBe('translateX(120px) scaleX(80)');
+    expect(tabIndicatorTransform(rect(10, 0, 400, 40), rect(130.8, 0, 78.4, 40), 80)).toBe('translateX(120px) scaleX(0.2)');
   });
 
   it('flipDirection follows the change', () => {
