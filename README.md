@@ -133,7 +133,7 @@ curl -X POST https://<host>/api/capture \
   -F "text=Struk belanja" -F "files=@foto.jpg"
 ```
 
-Field: `text`, `url` (hanya http atau https), `sourceLabel` (maksimal 120 karakter), `clientCaptureId` (UUID, opsional), dan `files` pada multipart. Batas: 20 MB per permintaan, 5 file (gambar, PDF, teks, atau DOCX), 100.000 karakter teks, 60 permintaan per menit per token.
+Field: `text`, `url` (hanya http atau https), `sourceLabel` (maksimal 120 karakter), `clientCaptureId` (UUID, opsional), dan `files` pada multipart. Batas: 1 MB per permintaan JSON, 20 MB per permintaan multipart, 5 file (gambar, PDF, teks, atau DOCX), 100.000 karakter teks, 60 permintaan per menit per token.
 
 | Kode | Arti |
 |---|---|
@@ -142,7 +142,7 @@ Field: `text`, `url` (hanya http atau https), `sourceLabel` (maksimal 120 karakt
 | `401` | Token salah atau sudah dicabut |
 | `403` | Token tanpa izin `capture:write`, atau permintaan tanpa header `Authorization: Bearer` (ditolak pemeriksaan CSRF; tulis `Bearer` persis seperti itu) |
 | `409` | `clientCaptureId` yang sama dipakai untuk isi yang berbeda |
-| `413` | Permintaan lebih dari 20 MB |
+| `413` | Permintaan melewati batas ukuran (JSON 1 MB, multipart 20 MB) |
 | `415` | Jenis konten atau jenis file tidak diterima |
 | `422` | Isi kosong, lebih dari 5 file, teks terlalu panjang, atau input tidak valid |
 | `429` | Terlalu banyak permintaan; tunggu sesuai header `Retry-After` |

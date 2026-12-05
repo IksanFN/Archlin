@@ -6,6 +6,7 @@ import { FormField } from '@archlin/ui/components/form-field';
 import { InlineStatus } from '@archlin/ui/components/inline-status';
 import { Input } from '@archlin/ui/components/input';
 import { TagIcon } from '@phosphor-icons/react/ssr';
+import { useNavigate } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { messages } from '~/i18n/id';
@@ -49,6 +50,7 @@ export function CreateTokenDialog({ open, onClose, onCreated }: { open: boolean;
 
 function NameForm({ onCreated }: { onCreated(token: string): void }) {
   const reauth = useReauth();
+  const navigate = useNavigate();
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState<string | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
@@ -74,6 +76,10 @@ function NameForm({ onCreated }: { onCreated(token: string): void }) {
       });
     } catch (error) {
       const shown = messageForError(error);
+      if (shown.kind === 'redirect_login') {
+        await navigate({ to: '/login' });
+        return;
+      }
       setFailure(shown.kind === 'toast' ? shown.text : messages.errors.invalidField);
     } finally {
       setPending(false);

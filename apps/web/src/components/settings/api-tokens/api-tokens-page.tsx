@@ -8,6 +8,7 @@ import { toast } from '@archlin/ui/components/sonner';
 import { cn } from '@archlin/ui/lib/utils';
 import { EmptyState } from '@archlin/ui/shell/empty-state';
 import { KeyIcon } from '@phosphor-icons/react/ssr';
+import { useNavigate } from '@tanstack/react-router';
 import { useId, useState, useSyncExternalStore } from 'react';
 import { messages } from '~/i18n/id';
 import { messageForError } from '~/lib/client-errors';
@@ -141,6 +142,7 @@ function TokenRow({ token, timeZone, onRevoke }: { token: ApiTokenSummary; timeZ
 function RevokeDialog({ token, onClose, onRevoked }: { token: ApiTokenSummary | null; onClose(): void; onRevoked(): void }) {
   const [pending, setPending] = useState(false);
   const focus = useReturnFocus();
+  const navigate = useNavigate();
 
   async function revoke(target: ApiTokenSummary): Promise<void> {
     setPending(true);
@@ -151,7 +153,8 @@ function RevokeDialog({ token, onClose, onRevoked }: { token: ApiTokenSummary | 
       onRevoked();
     } catch (error) {
       const shown = messageForError(error);
-      if (shown.kind === 'toast') toast.error(shown.text);
+      if (shown.kind === 'redirect_login') await navigate({ to: '/login' });
+      else if (shown.kind === 'toast') toast.error(shown.text);
     } finally {
       setPending(false);
     }
