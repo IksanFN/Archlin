@@ -60,3 +60,38 @@ export async function shareViaForm(page: Page, input: ShareFormInput): Promise<v
     page.locator('form[data-test="e2e-share-form"]').evaluate((form: HTMLFormElement) => form.submit()),
   ]);
 }
+
+// The app offers its stylesheet to the worker after load; the offline page is unstyled until that has landed.
+export async function waitForShellCache(page: Page): Promise<void> {
+  await page.waitForFunction(async () => (await (await caches.open('archlin-shell-v1')).keys()).some((request) => request.url.endsWith('.css')));
+}
+
+export function queuedCaptureCount(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const open = indexedDB.open('archlin-capture');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const count = db.transaction('queue').objectStore('queue').count();
+          count.onsuccess = () => {
+            db.close();
+            resolve(count.result);
+          };
+          count.onerror = () => reject(count.error);
+        };
+      }),
+  );
+}
+
+// Only the worker's own requests fail, which is what an unreachable server looks like to a share.
+export async function cutServerOffFromWorker(page: Page): Promise<void> {
+  await page
+    .context()
+    .route('**/capture/share', (route) => (route.request().serviceWorker() ? route.abort('internetdisconnected') : route.continue()));
+}
+
+export async function reconnectWorker(page: Page): Promise<void> {
+  await page.context().unroute('**/capture/share');
+}

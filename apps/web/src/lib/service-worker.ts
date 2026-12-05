@@ -2,16 +2,27 @@ import { useEffect } from 'react';
 
 export const SERVICE_WORKER_URL = '/sw.js';
 
-export function requestCaptureFlush(): void {
+function postToWorker(message: Record<string, unknown>): void {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   const controller = navigator.serviceWorker.controller;
   if (controller) {
-    controller.postMessage({ type: 'capture.flush' });
+    controller.postMessage(message);
     return;
   }
   void navigator.serviceWorker.ready.then((registration) => {
-    registration.active?.postMessage({ type: 'capture.flush' });
+    registration.active?.postMessage(message);
   });
+}
+
+export function requestCaptureFlush(): void {
+  postToWorker({ type: 'capture.flush' });
+}
+
+// The offline queue page borrows the app stylesheet. The dev server serves none under /assets, so nothing is sent there.
+function offerShellStylesheet(): void {
+  const stylesheet = document.querySelector('link[rel="stylesheet"][href^="/assets/"]')?.getAttribute('href');
+  if (stylesheet === null || stylesheet === undefined) return;
+  postToWorker({ type: 'capture.cacheShell', stylesheet, theme: document.documentElement.dataset.theme });
 }
 
 export function useServiceWorker(): void {
@@ -22,7 +33,9 @@ export function useServiceWorker(): void {
       .register(SERVICE_WORKER_URL, { scope: '/', updateViaCache: 'none' })
       .then(() => navigator.serviceWorker.ready)
       .then(() => {
-        if (active) requestCaptureFlush();
+        if (!active) return;
+        offerShellStylesheet();
+        requestCaptureFlush();
       })
       .catch(() => undefined);
 

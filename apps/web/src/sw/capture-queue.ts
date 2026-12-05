@@ -172,7 +172,10 @@ export async function flushQueue(
   const saved = new Map<string, string>();
   let remaining = 0;
 
-  for (const record of records) {
+  for (const listed of records) {
+    // Sign-out may clear the queue while a flush runs; a record that is gone must stay gone.
+    const record = await store.get(listed.clientCaptureId);
+    if (record === undefined) continue;
     if (!isDue(record, now(), reason)) {
       remaining += 1;
       continue;
@@ -184,7 +187,7 @@ export async function flushQueue(
     if (settled.kind === 'delete') {
       await store.delete(record.clientCaptureId);
       saved.set(record.clientCaptureId, settled.inboxItemId);
-    } else {
+    } else if ((await store.get(record.clientCaptureId)) !== undefined) {
       await store.put(settled.record);
       remaining += 1;
     }

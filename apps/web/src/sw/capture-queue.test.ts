@@ -155,3 +155,29 @@ describe('capture-queue', () => {
     expect(outcome).toEqual({ kind: 'retry' });
   });
 });
+
+describe('flushQueue and a cleared queue', () => {
+  it('does not put back a record removed while it was being sent', async () => {
+    const store = memoryStore();
+    await store.put(newQueuedCapture(draft('halo'), 'c1', null, 0));
+    await flushQueue(store, async () => {
+      await store.clear();
+      return { kind: 'auth' };
+    }, 'app', () => 1);
+    expect(await store.all()).toEqual([]);
+  });
+
+  it('does not resurrect or send a record removed before its turn', async () => {
+    const store = memoryStore();
+    await store.put(newQueuedCapture(draft('satu'), 'c1', null, 0));
+    await store.put(newQueuedCapture(draft('dua'), 'c2', null, 1));
+    const sent: string[] = [];
+    await flushQueue(store, async (record) => {
+      sent.push(record.clientCaptureId);
+      await store.delete('c2');
+      return { kind: 'retry' };
+    }, 'app', () => 2);
+    expect(sent).toEqual(['c1']);
+    expect((await store.all()).map((record) => record.clientCaptureId)).toEqual(['c1']);
+  });
+});

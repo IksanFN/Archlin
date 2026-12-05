@@ -1,8 +1,15 @@
 import { PNG_BYTES } from '@archlin/testing/files';
 import { expect, test } from '@playwright/test';
-import { shareViaForm, waitForServiceWorker } from './helpers/capture';
+import {
+  cutServerOffFromWorker,
+  queuedCaptureCount,
+  reconnectWorker,
+  shareViaForm,
+  waitForServiceWorker,
+  waitForShellCache,
+} from './helpers/capture';
 import { inboxItems, resetAccount } from './helpers/db';
-import { completeSetup } from './helpers/flows';
+import { ACCOUNT, completeSetup, openAccountMenu, signIn } from './helpers/flows';
 
 test.use({ serviceWorkers: 'allow' });
 
@@ -22,4 +29,69 @@ test('a share is stored through the service worker and redirects to the confirma
   expect(await inboxItems()).toEqual([
     expect.objectContaining({ id, sourceAdapter: 'share', rawText: 'Server prod down, mohon cek', files: 1 }),
   ]);
+});
+
+const stored = async (text: string) => (await inboxItems()).filter((item) => item.rawText === text);
+
+test('a share while the server is unreachable stays on the device and is sent once on the next flush', async ({ page }) => {
+  await completeSetup(page);
+  await waitForServiceWorker(page);
+  await waitForShellCache(page);
+  await cutServerOffFromWorker(page);
+  // The page that follows has to draw itself from the cached stylesheet.
+  await page.context().route('**/assets/*.css', (route) => route.abort('internetdisconnected'));
+
+  await shareViaForm(page, { text: 'Rapat dipindah ke Kamis' });
+  await expect(page).toHaveURL(/\/capture\/share\/queued\?cid=/);
+  await expect(page.getByRole('heading', { name: 'Disimpan di perangkat' })).toBeVisible();
+  await expect(page.getByText('Menunggu koneksi')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Coba kirim sekarang' })).toHaveCSS('height', '52px');
+
+  await page.getByLabel('Sumber').fill('  Grup WA Tim Infra  ');
+  await page.getByRole('button', { name: 'Simpan' }).click();
+  await expect(page.getByLabel('Sumber')).toHaveValue('Grup WA Tim Infra');
+  expect(await stored('Rapat dipindah ke Kamis')).toHaveLength(0);
+
+  await reconnectWorker(page);
+  await page.context().unroute('**/assets/*.css');
+  await page.getByRole('button', { name: 'Coba kirim sekarang' }).click();
+  await expect(page).toHaveURL(/\/capture\/share\/done\?id=/);
+  expect(await stored('Rapat dipindah ke Kamis')).toEqual([expect.objectContaining({ sourceLabel: 'Grup WA Tim Infra' })]);
+});
+
+test('an expired session keeps the share for after sign-in', async ({ page }) => {
+  await completeSetup(page);
+  await waitForServiceWorker(page);
+  await page.context().clearCookies();
+
+  await shareViaForm(page, { text: 'Backup pindah ke jam dua' });
+  await expect(page.getByText('Masuk lagi untuk mengirim')).toBeVisible();
+  expect(await stored('Backup pindah ke jam dua')).toHaveLength(0);
+
+  await signIn(page);
+  await expect.poll(async () => (await stored('Backup pindah ke jam dua')).length).toBe(1);
+  await expect.poll(() => queuedCaptureCount(page)).toBe(0);
+});
+
+test('sign-out counts unsent captures and clears them only on confirm', async ({ page }) => {
+  await completeSetup(page);
+  await waitForServiceWorker(page);
+  await cutServerOffFromWorker(page);
+  await shareViaForm(page, { text: 'Tertahan di perangkat' });
+  await page.goto('/');
+  const dialog = page.getByRole('dialog', { name: 'Ada 1 tangkapan yang belum terkirim dari perangkat ini' });
+
+  await openAccountMenu(page);
+  await page.getByRole('menuitem', { name: 'Keluar' }).click();
+  await dialog.getByRole('button', { name: 'Batal' }).click();
+  await expect(dialog).toBeHidden();
+  expect(await queuedCaptureCount(page)).toBe(1);
+  await expect(page.getByRole('button', { name: ACCOUNT.name })).toBeVisible();
+
+  await openAccountMenu(page);
+  await page.getByRole('menuitem', { name: 'Keluar' }).click();
+  await dialog.getByRole('button', { name: 'Keluar dan hapus' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await expect.poll(() => queuedCaptureCount(page)).toBe(0);
+  expect(await stored('Tertahan di perangkat')).toHaveLength(0);
 });
