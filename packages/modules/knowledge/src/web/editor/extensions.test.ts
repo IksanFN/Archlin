@@ -148,6 +148,30 @@ const describeSchema = (schema: Schema) => ({
   marks: Object.keys(schema.marks).sort(),
 });
 
+describe('editor placeholder', () => {
+  const extensions = editorExtensions(testLabels, {});
+  const schema = getSchema(extensions);
+  const placeholder = extensions.find((extension) => extension.name === 'placeholder');
+  const hintOn = (type: string, attrs?: Record<string, unknown>) => {
+    const node = schema.nodes[type]?.create(attrs);
+    if (node === undefined || placeholder === undefined) throw new Error(`no ${type} node or placeholder extension`);
+    const props = { editor: null, node, pos: 0, hasAnchor: true };
+    const resolve = (value: unknown) => (typeof value === 'function' ? (value as (p: typeof props) => string)(props) : value);
+    const options = placeholder.options as { emptyNodeClass: unknown; placeholder: unknown };
+    return { className: resolve(options.emptyNodeClass), text: resolve(options.placeholder) };
+  };
+
+  it('hints at typing on an empty paragraph and an empty heading', () => {
+    expect(hintOn('paragraph')).toEqual({ className: 'is-empty', text: testLabels.placeholder });
+    expect(hintOn('heading', { level: 2 })).toEqual({ className: 'is-empty', text: testLabels.headingPlaceholder });
+  });
+
+  // The code block's node view draws its own header where the hint would float.
+  it('gives an empty code block no hint', () => {
+    expect(hintOn('codeBlock').className).toBe('');
+  });
+});
+
 describe('editor extensions', () => {
   it.each([
     ['for a page', { links }],

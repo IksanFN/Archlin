@@ -23,6 +23,10 @@
     "src",
     "e2e",
     "vite.config.ts",
+    "tsdown.sw.config.ts",
     "playwright.config.ts"
+  ],
+  "exclude": [
+    "src/sw/service-worker.ts"
   ]
 }

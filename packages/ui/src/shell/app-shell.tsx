@@ -22,6 +22,8 @@ export interface AppShellProps {
   title: string;
   labels: AppShellLabels;
   mobileActions?: ReactNode;
+  // Pinned bottom-right below the nav breakpoint, where the sidebar is out of reach.
+  floatingAction?: ReactNode;
   children: ReactNode;
 }
 
@@ -61,7 +63,7 @@ function subscribeCollapsed(onChange: () => void): () => void {
   };
 }
 
-function AppShell({ sidebar, title, labels, mobileActions, children }: AppShellProps) {
+function AppShell({ sidebar, title, labels, mobileActions, floatingAction, children }: AppShellProps) {
   const collapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -97,9 +99,17 @@ function AppShell({ sidebar, title, labels, mobileActions, children }: AppShellP
 
         <main id={MAIN_ID} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
           <div className="shell-content">{children}</div>
+          {/* Room to scroll the last row clear of the floating action. */}
+          {floatingAction === undefined ? null : <div aria-hidden="true" data-slot="shell-fab-space" className="h-[88px] shrink-0 nav:hidden" />}
           <div data-slot="shell-dock" className="shell-dock relative z-30 shrink-0" />
         </main>
       </div>
+
+      {floatingAction === undefined ? null : (
+        <div data-slot="shell-fab" className="fixed right-4 bottom-[calc(16px+env(safe-area-inset-bottom))] z-40 nav:hidden">
+          {floatingAction}
+        </div>
+      )}
 
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
         <SheetContent aria-describedby={undefined} onClick={closeDrawerOnNavigate}>

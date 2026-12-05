@@ -1,12 +1,13 @@
-import { pdfFixture } from '@archlin/testing/files';
+import { pdfFixture, PNG_BYTES } from '@archlin/testing/files';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { resetAccount, setWorkerHeartbeat } from './helpers/db';
-import { expectNoA11yViolations } from './helpers/a11y';
+import { createApiToken, postShare } from './helpers/capture';
+import { insertApiTokens, insertInboxItems, resetAccount, setWorkerHeartbeat } from './helpers/db';
+import { expectNoA11yViolations, expectReadablePlaceholders } from './helpers/a11y';
 import { ACCOUNT, completeSetup, openAccountMenu, signOut, gotoSettled, reloadSettled } from './helpers/flows';
 import { filePayload } from './helpers/files';
 import { createPage, createSpace, editorOf, insertWikiLink, menu, typeInEditor, waitSaved } from './helpers/knowledge';
-import { createPageWithBody, setEmbeddingAvailable, tagCurrentPage } from './helpers/search';
+import { createPageWithBody, embedPending, setEmbeddingAvailable, tagCurrentPage, waitForModelReady } from './helpers/search';
 import { serverNow } from './helpers/totp';
 
 for (const theme of ['light', 'dark'] as const) {
@@ -345,5 +346,75 @@ test('M3 degraded, filtered, hovered and status dialog surfaces pass axe in ligh
     await expectNoA11yViolations(page);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Re-index semua catatan?' })).toBeHidden();
+  }
+});
+
+test('M5 inbox, quick note, share confirmation and API token screens pass axe in light and dark', async ({ page }) => {
+  test.setTimeout(240_000);
+  await resetAccount();
+  await completeSetup(page);
+  const { slug } = await createSpace(page, 'Kerja');
+  const body = 'Backup harian database produksi dijalankan pukul dua pagi';
+  await createPageWithBody(page, { space: slug, title: 'Jadwal backup', body });
+  await waitForModelReady(page);
+  await embedPending(page);
+  const { id } = await postShare(page, { text: body, file: { name: 'jadwal.png', mimeType: 'image/png', buffer: Buffer.from(PNG_BYTES) } });
+  // An item older than a week, so the amber age is on screen too.
+  await insertInboxItems(1, { ageDays: 10 });
+  await insertApiTokens(2);
+
+  for (const theme of ['light', 'dark'] as const) {
+    await applyTheme(page, theme);
+
+    await gotoSettled(page, `/inbox?item=${id}`);
+    const suggestions = page.getByRole('region', { name: 'Mungkin sudah ada catatannya' });
+    await expect(suggestions.locator('[data-duplicate]')).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    await page.keyboard.press('Control+Alt+KeyN');
+    const quickNote = page.getByRole('dialog', { name: 'Catat cepat' });
+    await expect(quickNote.getByLabel('Catatan')).toBeFocused();
+    await expectNoA11yViolations(page);
+    await expectReadablePlaceholders(quickNote);
+    await page.keyboard.press('Escape');
+    await expect(quickNote).toBeHidden();
+
+    for (const name of ['Jadikan catatan baru', 'Tambahkan ke catatan']) {
+      await page.getByRole('group', { name: 'Aksi item' }).getByRole('button', { name }).click();
+      const triage = page.getByRole('dialog', { name });
+      await expect(triage.getByRole('button', { name: 'Batal' })).toBeVisible();
+      // Both load what they offer after they open.
+      await expect(triage.getByRole('option', { name: /Jadwal backup/ }).or(triage.getByRole('treeitem', { name: 'Tanpa induk' }))).toBeVisible();
+      await expectNoA11yViolations(page);
+      await expectReadablePlaceholders(triage);
+      await page.keyboard.press('Escape');
+      await expect(triage).toBeHidden();
+    }
+
+    await page.getByRole('group', { name: 'Aksi item' }).getByRole('button', { name: 'Tunda' }).click();
+    await page.getByRole('menuitem', { name: 'Pilih tanggal…' }).click();
+    const snooze = page.getByRole('dialog', { name: 'Tunda sampai tanggal' });
+    await expect(snooze).toBeVisible();
+    await expectNoA11yViolations(page);
+    await page.keyboard.press('Escape');
+    await expect(snooze).toBeHidden();
+
+    await gotoSettled(page, `/capture/share/done?id=${id}`);
+    await expect(page.getByRole('heading', { level: 1, name: /Tersimpan di Inbox/ })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    await gotoSettled(page, '/settings/api-tokens');
+    await expect(page.getByRole('list', { name: 'Token API' })).toBeVisible();
+    await expectNoA11yViolations(page);
+    await page.getByRole('button', { name: 'Buat token' }).click();
+    const create = page.getByRole('dialog', { name: 'Buat token' });
+    await expect(create).toBeVisible();
+    await expectNoA11yViolations(page);
+    await page.keyboard.press('Escape');
+    await expect(create).toBeHidden();
+    await createApiToken(page, `Skrip ${theme}`);
+    await expect(page.getByRole('dialog', { name: 'Salin token sekarang' })).toBeVisible();
+    await expectNoA11yViolations(page);
+    await page.getByRole('button', { name: 'Selesai' }).click();
   }
 });

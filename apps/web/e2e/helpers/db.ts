@@ -198,3 +198,88 @@ export async function firstSearchableEntity(): Promise<{ entityId: string; title
     return { entityId: row.entity_id, title: row.title };
   });
 }
+
+export async function inboxItems(): Promise<
+  { id: string; sourceAdapter: string; sourceLabel: string | null; rawText: string; status: string; files: number }[]
+> {
+  return withClient(async (client) => {
+    const result = await client.query<{
+      id: string;
+      source_adapter: string;
+      source_label: string | null;
+      raw_text: string;
+      status: string;
+      files: number;
+    }>(
+      `select i.id, i.source_adapter, i.source_label, i.raw_text, i.status, count(f.id)::int as files
+         from public.inbox_items i
+         left join public.inbox_item_files f on f.owner_id = i.owner_id and f.inbox_item_id = i.id
+        group by i.id
+        order by i.created_at, i.id`,
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      sourceAdapter: row.source_adapter,
+      sourceLabel: row.source_label,
+      rawText: row.raw_text,
+      status: row.status,
+      files: row.files,
+    }));
+  });
+}
+
+// Writes rows straight into the Inbox, for list limits and ages that capturing one at a time cannot reach.
+export async function insertInboxItems(
+  count: number,
+  opts: { ageDays?: number; label?: string | null; text?: string } = {},
+): Promise<void> {
+  const { ageDays = 0, label = 'Skrip uji', text = 'Tangkapan' } = opts;
+  await withClient(async (client) => {
+    const owner = await client.query<{ id: string }>('select id from public.users limit 1');
+    const ownerId = owner.rows[0]?.id;
+    if (ownerId === undefined) throw new Error('no user exists to own inbox items');
+    await client.query(
+      `insert into public.inbox_items (id, owner_id, source_adapter, source_label, raw_text, parsed, status, client_capture_id, request_hash, created_at)
+       select gen_random_uuid(), $1, 'api', $3, $4 || ' ' || n, '{"format":"plain"}'::jsonb, 'new', gen_random_uuid(), repeat('0', 64),
+              now() - make_interval(days => $5::int) - make_interval(secs => ($2 - n)::double precision)
+         from generate_series(1, $2::int) as n`,
+      [ownerId, count, label, text, ageDays],
+    );
+  });
+}
+
+// What a triage leaves behind (the content moves to the note), for screens that meet an item triaged elsewhere.
+export async function markInboxItemTriaged(inboxItemId: string): Promise<void> {
+  await withClient(async (client) => {
+    const result = await client.query(
+      `update public.inbox_items
+          set status = 'triaged', triaged_at = now(), snoozed_until = null, discarded_at = null,
+              raw_text = '', url = null, source_label = null, parsed = '{"format":"plain"}'::jsonb
+        where id = $1`,
+      [inboxItemId],
+    );
+    if (result.rowCount !== 1) throw new Error(`no inbox item ${inboxItemId}`);
+  });
+}
+
+export async function pageCount(): Promise<number> {
+  return withClient(async (client) => {
+    const result = await client.query<{ count: number }>(`select count(*)::int as count from public.entities where kind = 'kb.page'`);
+    return result.rows[0]?.count ?? 0;
+  });
+}
+
+// Fills the owner's token list to the limit without twenty password confirmations.
+export async function insertApiTokens(count: number): Promise<void> {
+  await withClient(async (client) => {
+    const owner = await client.query<{ id: string }>('select id from public.users limit 1');
+    const ownerId = owner.rows[0]?.id;
+    if (ownerId === undefined) throw new Error('no user exists to own api tokens');
+    await client.query(
+      `insert into public.api_tokens (id, owner_id, name, token_hash, scopes, created_at)
+       select gen_random_uuid(), $1, 'Skrip ' || n, encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), array['capture:write'], now()
+         from generate_series(1, $2::int) as n`,
+      [ownerId, count],
+    );
+  });
+}

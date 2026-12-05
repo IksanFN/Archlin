@@ -16,7 +16,7 @@ import { createPageFn } from '~/server/functions/pages';
 
 const LAST_NOTE_TYPE_KEY = 'archlin.lastNoteType';
 
-function readLastNoteType(): string | null {
+export function readLastNoteType(): string | null {
   try {
     return window.localStorage.getItem(LAST_NOTE_TYPE_KEY);
   } catch {
@@ -24,7 +24,7 @@ function readLastNoteType(): string | null {
   }
 }
 
-function writeLastNoteType(id: string): void {
+export function writeLastNoteType(id: string): void {
   try {
     window.localStorage.setItem(LAST_NOTE_TYPE_KEY, id);
   } catch {

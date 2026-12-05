@@ -15,16 +15,22 @@ import { Route as HealthRouteImport } from './routes/health'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as ApiCaptureRouteImport } from './routes/api.capture'
+import { Route as CaptureShareRouteImport } from './routes/capture.share'
 import { Route as FilesAttachmentIdRouteImport } from './routes/files.$attachmentId'
 import { Route as LoginIndexRouteImport } from './routes/login.index'
 import { Route as LoginTotpRouteImport } from './routes/login.totp'
 import { Route as AppSSpaceSlugRouteImport } from './routes/_app/s/$spaceSlug'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
+import { Route as AppSettingsApiTokensRouteImport } from './routes/_app/settings/api-tokens'
 import { Route as AppSettingsSecurityRouteImport } from './routes/_app/settings/security'
 import { Route as AppSettingsSystemRouteImport } from './routes/_app/settings/system'
 import { Route as AppSettingsTrashRouteImport } from './routes/_app/settings/trash'
+import { Route as CaptureShareDoneRouteImport } from './routes/capture.share_.done'
+import { Route as FilesInboxFileIdRouteImport } from './routes/files.inbox.$fileId'
 import { Route as AppSSpaceSlugIndexRouteImport } from './routes/_app/s/$spaceSlug/index'
 import { Route as AppSettingsNoteTypesIndexRouteImport } from './routes/_app/settings/note-types/index'
 import { Route as AppSettingsNoteTypesNoteTypeIdRouteImport } from './routes/_app/settings/note-types/$noteTypeId'
@@ -59,6 +65,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppInboxRoute = AppInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSearchRoute = AppSearchRouteImport.update({
   id: '/search',
   path: '/search',
@@ -68,6 +79,16 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => AppRoute,
+} as any)
+const ApiCaptureRoute = ApiCaptureRouteImport.update({
+  id: '/api/capture',
+  path: '/api/capture',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CaptureShareRoute = CaptureShareRouteImport.update({
+  id: '/capture/share',
+  path: '/capture/share',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const FilesAttachmentIdRoute = FilesAttachmentIdRouteImport.update({
   id: '/$attachmentId',
@@ -94,6 +115,11 @@ const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsApiTokensRoute = AppSettingsApiTokensRouteImport.update({
+  id: '/api-tokens',
+  path: '/api-tokens',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsSecurityRoute = AppSettingsSecurityRouteImport.update({
   id: '/security',
   path: '/security',
@@ -108,6 +134,16 @@ const AppSettingsTrashRoute = AppSettingsTrashRouteImport.update({
   id: '/trash',
   path: '/trash',
   getParentRoute: () => AppSettingsRoute,
+} as any)
+const CaptureShareDoneRoute = CaptureShareDoneRouteImport.update({
+  id: '/capture/share_/done',
+  path: '/capture/share/done',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FilesInboxFileIdRoute = FilesInboxFileIdRouteImport.update({
+  id: '/inbox/$fileId',
+  path: '/inbox/$fileId',
+  getParentRoute: () => FilesRoute,
 } as any)
 const AppSSpaceSlugIndexRoute = AppSSpaceSlugIndexRouteImport.update({
   id: '/',
@@ -138,15 +174,21 @@ export interface FileRoutesByFullPath {
   '/health': typeof HealthRoute
   '/login': typeof LoginRouteWithChildren
   '/setup': typeof SetupRoute
+  '/inbox': typeof AppInboxRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
+  '/api/capture': typeof ApiCaptureRoute
+  '/capture/share': typeof CaptureShareRoute
   '/files/$attachmentId': typeof FilesAttachmentIdRoute
   '/login/totp': typeof LoginTotpRoute
   '/login/': typeof LoginIndexRoute
   '/s/$spaceSlug': typeof AppSSpaceSlugRouteWithChildren
+  '/settings/api-tokens': typeof AppSettingsApiTokensRoute
   '/settings/security': typeof AppSettingsSecurityRoute
   '/settings/system': typeof AppSettingsSystemRoute
   '/settings/trash': typeof AppSettingsTrashRoute
+  '/capture/share/done': typeof CaptureShareDoneRoute
+  '/files/inbox/$fileId': typeof FilesInboxFileIdRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/settings/note-types/$noteTypeId': typeof AppSettingsNoteTypesNoteTypeIdRoute
   '/s/$spaceSlug/': typeof AppSSpaceSlugIndexRoute
@@ -157,14 +199,20 @@ export interface FileRoutesByTo {
   '/files': typeof FilesRouteWithChildren
   '/health': typeof HealthRoute
   '/setup': typeof SetupRoute
+  '/inbox': typeof AppInboxRoute
   '/search': typeof AppSearchRoute
+  '/api/capture': typeof ApiCaptureRoute
+  '/capture/share': typeof CaptureShareRoute
   '/files/$attachmentId': typeof FilesAttachmentIdRoute
   '/login/totp': typeof LoginTotpRoute
   '/': typeof AppIndexRoute
   '/login': typeof LoginIndexRoute
+  '/settings/api-tokens': typeof AppSettingsApiTokensRoute
   '/settings/security': typeof AppSettingsSecurityRoute
   '/settings/system': typeof AppSettingsSystemRoute
   '/settings/trash': typeof AppSettingsTrashRoute
+  '/capture/share/done': typeof CaptureShareDoneRoute
+  '/files/inbox/$fileId': typeof FilesInboxFileIdRoute
   '/settings': typeof AppSettingsIndexRoute
   '/settings/note-types/$noteTypeId': typeof AppSettingsNoteTypesNoteTypeIdRoute
   '/s/$spaceSlug': typeof AppSSpaceSlugIndexRoute
@@ -178,16 +226,22 @@ export interface FileRoutesById {
   '/health': typeof HealthRoute
   '/login': typeof LoginRouteWithChildren
   '/setup': typeof SetupRoute
+  '/_app/inbox': typeof AppInboxRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
+  '/api/capture': typeof ApiCaptureRoute
+  '/capture/share': typeof CaptureShareRoute
   '/files/$attachmentId': typeof FilesAttachmentIdRoute
   '/login/totp': typeof LoginTotpRoute
   '/_app/': typeof AppIndexRoute
   '/login/': typeof LoginIndexRoute
   '/_app/s/$spaceSlug': typeof AppSSpaceSlugRouteWithChildren
+  '/_app/settings/api-tokens': typeof AppSettingsApiTokensRoute
   '/_app/settings/security': typeof AppSettingsSecurityRoute
   '/_app/settings/system': typeof AppSettingsSystemRoute
   '/_app/settings/trash': typeof AppSettingsTrashRoute
+  '/capture/share_/done': typeof CaptureShareDoneRoute
+  '/files/inbox/$fileId': typeof FilesInboxFileIdRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/settings/note-types/$noteTypeId': typeof AppSettingsNoteTypesNoteTypeIdRoute
   '/_app/s/$spaceSlug/': typeof AppSSpaceSlugIndexRoute
@@ -202,15 +256,21 @@ export interface FileRouteTypes {
     | '/health'
     | '/login'
     | '/setup'
+    | '/inbox'
     | '/search'
     | '/settings'
+    | '/api/capture'
+    | '/capture/share'
     | '/files/$attachmentId'
     | '/login/totp'
     | '/login/'
     | '/s/$spaceSlug'
+    | '/settings/api-tokens'
     | '/settings/security'
     | '/settings/system'
     | '/settings/trash'
+    | '/capture/share/done'
+    | '/files/inbox/$fileId'
     | '/settings/'
     | '/settings/note-types/$noteTypeId'
     | '/s/$spaceSlug/'
@@ -221,14 +281,20 @@ export interface FileRouteTypes {
     | '/files'
     | '/health'
     | '/setup'
+    | '/inbox'
     | '/search'
+    | '/api/capture'
+    | '/capture/share'
     | '/files/$attachmentId'
     | '/login/totp'
     | '/'
     | '/login'
+    | '/settings/api-tokens'
     | '/settings/security'
     | '/settings/system'
     | '/settings/trash'
+    | '/capture/share/done'
+    | '/files/inbox/$fileId'
     | '/settings'
     | '/settings/note-types/$noteTypeId'
     | '/s/$spaceSlug'
@@ -241,16 +307,22 @@ export interface FileRouteTypes {
     | '/health'
     | '/login'
     | '/setup'
+    | '/_app/inbox'
     | '/_app/search'
     | '/_app/settings'
+    | '/api/capture'
+    | '/capture/share'
     | '/files/$attachmentId'
     | '/login/totp'
     | '/_app/'
     | '/login/'
     | '/_app/s/$spaceSlug'
+    | '/_app/settings/api-tokens'
     | '/_app/settings/security'
     | '/_app/settings/system'
     | '/_app/settings/trash'
+    | '/capture/share_/done'
+    | '/files/inbox/$fileId'
     | '/_app/settings/'
     | '/_app/settings/note-types/$noteTypeId'
     | '/_app/s/$spaceSlug/'
@@ -264,6 +336,9 @@ export interface RootRouteChildren {
   HealthRoute: typeof HealthRoute
   LoginRoute: typeof LoginRouteWithChildren
   SetupRoute: typeof SetupRoute
+  ApiCaptureRoute: typeof ApiCaptureRoute
+  CaptureShareRoute: typeof CaptureShareRoute
+  CaptureShareDoneRoute: typeof CaptureShareDoneRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -310,6 +385,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/inbox': {
+      id: '/_app/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof AppInboxRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/search': {
       id: '/_app/search'
       path: '/search'
@@ -323,6 +405,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/api/capture': {
+      id: '/api/capture'
+      path: '/api/capture'
+      fullPath: '/api/capture'
+      preLoaderRoute: typeof ApiCaptureRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/capture/share': {
+      id: '/capture/share'
+      path: '/capture/share'
+      fullPath: '/capture/share'
+      preLoaderRoute: typeof CaptureShareRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/files/$attachmentId': {
       id: '/files/$attachmentId'
@@ -359,6 +455,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsIndexRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/api-tokens': {
+      id: '/_app/settings/api-tokens'
+      path: '/api-tokens'
+      fullPath: '/settings/api-tokens'
+      preLoaderRoute: typeof AppSettingsApiTokensRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/security': {
       id: '/_app/settings/security'
       path: '/security'
@@ -379,6 +482,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/settings/trash'
       preLoaderRoute: typeof AppSettingsTrashRouteImport
       parentRoute: typeof AppSettingsRoute
+    }
+    '/capture/share_/done': {
+      id: '/capture/share_/done'
+      path: '/capture/share/done'
+      fullPath: '/capture/share/done'
+      preLoaderRoute: typeof CaptureShareDoneRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/files/inbox/$fileId': {
+      id: '/files/inbox/$fileId'
+      path: '/inbox/$fileId'
+      fullPath: '/files/inbox/$fileId'
+      preLoaderRoute: typeof FilesInboxFileIdRouteImport
+      parentRoute: typeof FilesRoute
     }
     '/_app/s/$spaceSlug/': {
       id: '/_app/s/$spaceSlug/'
@@ -412,6 +529,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppSettingsRouteChildren {
+  AppSettingsApiTokensRoute: typeof AppSettingsApiTokensRoute
   AppSettingsSecurityRoute: typeof AppSettingsSecurityRoute
   AppSettingsSystemRoute: typeof AppSettingsSystemRoute
   AppSettingsTrashRoute: typeof AppSettingsTrashRoute
@@ -421,6 +539,7 @@ interface AppSettingsRouteChildren {
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
+  AppSettingsApiTokensRoute: AppSettingsApiTokensRoute,
   AppSettingsSecurityRoute: AppSettingsSecurityRoute,
   AppSettingsSystemRoute: AppSettingsSystemRoute,
   AppSettingsTrashRoute: AppSettingsTrashRoute,
@@ -448,6 +567,7 @@ const AppSSpaceSlugRouteWithChildren = AppSSpaceSlugRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppInboxRoute: typeof AppInboxRoute
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
@@ -455,6 +575,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppInboxRoute: AppInboxRoute,
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
@@ -465,10 +586,12 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 interface FilesRouteChildren {
   FilesAttachmentIdRoute: typeof FilesAttachmentIdRoute
+  FilesInboxFileIdRoute: typeof FilesInboxFileIdRoute
 }
 
 const FilesRouteChildren: FilesRouteChildren = {
   FilesAttachmentIdRoute: FilesAttachmentIdRoute,
+  FilesInboxFileIdRoute: FilesInboxFileIdRoute,
 }
 
 const FilesRouteWithChildren = FilesRoute._addFileChildren(FilesRouteChildren)
@@ -491,6 +614,9 @@ const rootRouteChildren: RootRouteChildren = {
   HealthRoute: HealthRoute,
   LoginRoute: LoginRouteWithChildren,
   SetupRoute: SetupRoute,
+  ApiCaptureRoute: ApiCaptureRoute,
+  CaptureShareRoute: CaptureShareRoute,
+  CaptureShareDoneRoute: CaptureShareDoneRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

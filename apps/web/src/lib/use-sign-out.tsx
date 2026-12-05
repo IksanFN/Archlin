@@ -15,6 +15,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { messages } from '~/i18n/id';
 import { logoutFn } from '~/server/functions/auth';
+import { clearCaptureQueue, countUnsentCaptures, forgetCaptureTraces } from './capture-device';
 import { messageForError } from './client-errors';
 
 function draftCount(): number {
@@ -26,7 +27,7 @@ function draftCount(): number {
 export function useSignOut(): { signOut: () => void; signingOut: boolean; dialog: ReactNode } {
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
-  const [draftWarning, setDraftWarning] = useState<number | null>(null);
+  const [unsaved, setUnsaved] = useState<{ drafts: number; captures: number } | null>(null);
 
   async function performSignOut(): Promise<void> {
     setSigningOut(true);
@@ -36,13 +37,16 @@ export function useSignOut(): { signOut: () => void; signingOut: boolean; dialog
       // Cleared only after leaving the page: its unmount writes one last draft that must not outlive the session.
       const storage = browserStorage();
       if (storage !== null) removeAllDrafts(storage);
+      // Queued captures go only after the dialog named them and the owner confirmed.
+      if (unsaved !== null && unsaved.captures > 0) await clearCaptureQueue();
+      await forgetCaptureTraces();
     } catch (error) {
       const presentation = messageForError(error);
       if (presentation.kind === 'redirect_login') await navigate({ to: '/login' });
       else if (presentation.kind === 'toast') toast.error(presentation.text);
     } finally {
       setSigningOut(false);
-      setDraftWarning(null);
+      setUnsaved(null);
     }
   }
 
@@ -51,10 +55,10 @@ export function useSignOut(): { signOut: () => void; signingOut: boolean; dialog
     setSigningOut(true);
     // Save while the session is still valid; what cannot be saved stays as a draft and is reported below.
     await flushActiveAutosaves();
-    const count = draftCount();
-    if (count > 0) {
+    const pending = { drafts: draftCount(), captures: await countUnsentCaptures() };
+    if (pending.drafts > 0 || pending.captures > 0) {
       setSigningOut(false);
-      setDraftWarning(count);
+      setUnsaved(pending);
     } else {
       await performSignOut();
     }
@@ -66,15 +70,15 @@ export function useSignOut(): { signOut: () => void; signingOut: boolean; dialog
 
   const dialog = (
     <Dialog
-      open={draftWarning !== null}
+      open={unsaved !== null}
       onOpenChange={(open) => {
-        if (!open) setDraftWarning(null);
+        if (!open) setUnsaved(null);
       }}
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{messages.account.signOutDraftTitle(draftWarning ?? 0)}</DialogTitle>
-          <DialogDescription>{messages.account.signOutDraftBody}</DialogDescription>
+          <DialogTitle>{messages.account.signOutPendingTitle(unsaved?.drafts ?? 0, unsaved?.captures ?? 0)}</DialogTitle>
+          <DialogDescription>{messages.account.signOutPendingBody}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <DialogClose asChild>

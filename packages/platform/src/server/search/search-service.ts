@@ -19,6 +19,8 @@ import { fuseRrf, limitSemanticOnly, SEMANTIC_ONLY_LIMIT } from './fusion';
 import type { FusedHit, StrategyResult } from './fusion';
 import { hydrateHits } from './hydrate';
 import { parseQuery, toTsQueries } from './query-parser';
+import { createRelatedWordStrategy, RELATED_CANDIDATES, RELATED_TIMEOUT_MS, snippetSources, trigramScores } from './related';
+import type { RelatedInput, RelatedResult } from './related';
 import type { SearchSettings } from './settings';
 import { plainSnippet } from './snippet';
 import { createFullTextStrategy, createFuzzyStrategy, createSemanticStrategy } from './strategies';
@@ -38,9 +40,15 @@ export interface SearchService {
   clearHistory(tx: WriteTx): Promise<number>;
   suggestTitles(tx: ReadTx, input: SuggestTitlesInput): Promise<TitleSuggestion[]>;
   scopes(): SearchScope[];
+  // Notes that resemble a long text, where search() would clip it and require every word.
+  related(scope: OwnerScope, input: RelatedInput): Promise<RelatedResult>;
 }
 
 type DegradationCode = 'deadline' | 'embedding_unavailable' | '57014' | 'error';
+
+// After deploy the search message is the health signal, so related() keeps its expected long-text timeouts apart.
+const SEARCH_DEGRADED = 'search strategy degraded';
+const RELATED_DEGRADED = 'related strategy degraded';
 
 const BROWSE_BODY_CHARS = 400;
 const STRATEGY_ORDER: readonly SearchStrategyId[] = ['fulltext', 'fuzzy', 'semantic'];
@@ -86,11 +94,13 @@ export function createSearchService(deps: {
   logger: Logger;
 }): SearchService {
   const { uow, registry, provider, settings, clock, ids, logger } = deps;
+  const semantic = createSemanticStrategy({ uow, provider, settings });
   const strategies: readonly SearchStrategy[] = [
     createFullTextStrategy({ uow, settings }),
     createFuzzyStrategy({ uow, settings }),
-    createSemanticStrategy({ uow, provider, settings }),
+    semantic,
   ];
+  const relatedStrategies: readonly SearchStrategy[] = [createRelatedWordStrategy({ uow }), semantic];
 
   async function emptyState(scope: OwnerScope): Promise<SearchResponse> {
     const kinds = registry.searchableKinds.filter((kind) => registry.treeableKinds.includes(kind));
@@ -148,13 +158,15 @@ export function createSearchService(deps: {
     });
   }
 
-  async function fused(ctx: StrategyContext): Promise<{ hits: FusedHit[]; degraded: SearchStrategyId[] }> {
-    const active = STRATEGY_ORDER.flatMap((id) => strategies.filter((strategy) => strategy.id === id)).filter(
+  async function runStrategies(
+    candidates: readonly SearchStrategy[],
+    ctx: StrategyContext,
+    budget: { message: string; timeoutMs: number },
+  ): Promise<{ results: StrategyResult[]; degraded: SearchStrategyId[] }> {
+    const active = STRATEGY_ORDER.flatMap((id) => candidates.filter((strategy) => strategy.id === id)).filter(
       (strategy) => settings.weights[strategy.id] > 0,
     );
-    const settled = await Promise.allSettled(
-      active.map((strategy) => withDeadline(strategy.search(ctx), settings.strategyTimeoutMs)),
-    );
+    const settled = await Promise.allSettled(active.map((strategy) => withDeadline(strategy.search(ctx), budget.timeoutMs)));
 
     const results: StrategyResult[] = [];
     const degraded: SearchStrategyId[] = [];
@@ -166,9 +178,65 @@ export function createSearchService(deps: {
         return;
       }
       degraded.push(strategy.id);
-      logger.warn({ strategy: strategy.id, errorCode: degradationCode(outcome.reason) }, 'search strategy degraded');
+      logger.warn({ strategy: strategy.id, errorCode: degradationCode(outcome.reason) }, budget.message);
     });
+    return { results, degraded };
+  }
+
+  async function fused(ctx: StrategyContext): Promise<{ hits: FusedHit[]; degraded: SearchStrategyId[] }> {
+    const budget = { message: SEARCH_DEGRADED, timeoutMs: settings.strategyTimeoutMs };
+    const { results, degraded } = await runStrategies(strategies, ctx, budget);
     return { hits: limitSemanticOnly(fuseRrf(results), SEMANTIC_ONLY_LIMIT), degraded };
+  }
+
+  async function related(scope: OwnerScope, input: RelatedInput): Promise<RelatedResult> {
+    const filters: ResolvedFilters = {
+      kinds: [...input.kinds],
+      spaceIds: null,
+      noteTypeIds: null,
+      tagIds: null,
+      updatedFrom: null,
+      updatedBefore: null,
+    };
+    // Both strategies read only `text`, so the whole capture goes there instead of the clipped form of a typed query.
+    const query = { ...parseQuery(input.text), text: input.text };
+    const ts = { positive: null, excluded: null, phrase: null };
+    const budget = { message: RELATED_DEGRADED, timeoutMs: RELATED_TIMEOUT_MS };
+    const { results, degraded } = await runStrategies(relatedStrategies, { scope, query, ts, filters }, budget);
+    const capped = results.map((result) => ({ ...result, hits: result.hits.slice(0, RELATED_CANDIDATES) }));
+    const top = fuseRrf(capped).slice(0, input.limit);
+    logger.debug({ textLength: input.text.length, results: top.length, degraded }, 'related search');
+    if (top.length === 0) return { items: [], degraded };
+
+    const scores = new Map(
+      capped.flatMap((result) => (result.id === 'semantic' ? result.hits.map((hit) => [hit.entityId, hit.score] as const) : [])),
+    );
+    const entityIds = top.map((hit) => hit.entityId);
+    const hits = await uow.read(scope, async (tx) => {
+      const sources = await snippetSources(tx, entityIds);
+      return hydrateHits(
+        tx,
+        top.map((hit) => ({
+          entityId: hit.entityId,
+          score: hit.score,
+          reasons: reasonsOf(hit),
+          snippet: hit.snippets.semantic ?? plainSnippet(sources.get(hit.entityId) ?? ''),
+        })),
+      );
+    });
+    const timeoutMs = RELATED_TIMEOUT_MS;
+    const trigrams = await withDeadline(trigramScores(uow, scope, { text: input.text, entityIds, timeoutMs }), timeoutMs).catch(
+      (err: unknown) => {
+        logger.warn({ strategy: 'fuzzy', errorCode: degradationCode(err) }, RELATED_DEGRADED);
+        return null;
+      },
+    );
+    const items = hits.map((hit) => ({
+      hit,
+      semantic: scores.get(hit.entityId) ?? null,
+      trigram: trigrams === null ? null : (trigrams.get(hit.entityId) ?? 0),
+    }));
+    return { items, degraded: trigrams === null ? [...degraded, 'fuzzy'] : degraded };
   }
 
   async function ranked(scope: OwnerScope, input: SearchInput, filters: ResolvedFilters): Promise<SearchResponse> {
@@ -200,6 +268,8 @@ export function createSearchService(deps: {
   }
 
   return {
+    related,
+
     async search(scope, input) {
       const query = parseQuery(input.q);
       if (query.isEmpty && hasNoFilters(input)) return emptyState(scope);

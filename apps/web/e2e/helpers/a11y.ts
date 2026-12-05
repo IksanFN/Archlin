@@ -49,6 +49,42 @@ export async function expectNoA11yViolations(page: Page): Promise<void> {
   expect(summary, `axe violations on ${page.url()}`).toEqual([]);
 }
 
+// axe does not judge placeholders, which are text the reader needs all the same (WCAG 1.4.3).
+export async function expectReadablePlaceholders(scope: Locator): Promise<void> {
+  const ratios = await scope.evaluate((root) => {
+    const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    if (canvas === null) throw new Error('no canvas to resolve colours with');
+    const rgba = (css: string): number[] => {
+      canvas.clearRect(0, 0, 1, 1);
+      canvas.fillStyle = css;
+      canvas.fillRect(0, 0, 1, 1);
+      const [r = 0, g = 0, b = 0, a = 0] = canvas.getImageData(0, 0, 1, 1).data;
+      return [r, g, b, a / 255];
+    };
+    const over = (top: number[], base: number[]): number[] =>
+      [0, 1, 2].map((i) => (top[i] ?? 0) * (top[3] ?? 0) + (base[i] ?? 0) * (1 - (top[3] ?? 0))).concat(1);
+    const luminance = (colour: number[]): number =>
+      [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+        const v = (colour[i] ?? 0) / 255;
+        return sum + weight * (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      }, 0);
+    return [...root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[placeholder], textarea[placeholder]')].map((field) => {
+      const layers: number[][] = [];
+      for (let node: Element | null = field; node !== null; node = node.parentElement) {
+        const colour = rgba(getComputedStyle(node).backgroundColor);
+        if ((colour[3] ?? 0) > 0) layers.unshift(colour);
+        if ((colour[3] ?? 0) >= 1) break;
+      }
+      const background = layers.reduce((base, layer) => over(layer, base), [255, 255, 255, 1]);
+      const text = over(rgba(getComputedStyle(field, '::placeholder').color), background);
+      const [light = 0, dark = 0] = [luminance(text), luminance(background)].sort((a, b) => b - a);
+      return { placeholder: field.placeholder, ratio: (light + 0.05) / (dark + 0.05) };
+    });
+  });
+  expect(ratios.length, 'placeholders to judge').toBeGreaterThan(0);
+  expect(ratios.filter((entry) => entry.ratio < 4.5)).toEqual([]);
+}
+
 export async function applyTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.evaluate((chosen) => window.localStorage.setItem('archlin.theme', chosen), theme);
   await reloadSettled(page);

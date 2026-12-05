@@ -1,6 +1,7 @@
 import { sqlFor } from '@archlin/db/scoped';
 import { ConflictError, NotFoundError } from '@archlin/kernel';
 import type { Clock, Ids, ReadTx, WriteTx } from '@archlin/kernel';
+import { lockOwnerTree } from '@archlin/platform/server';
 import type { EntitiesDatabase, LinkService, TreeService } from '@archlin/platform/server';
 import type { JSONContent } from '@tiptap/core';
 import { sql } from 'kysely';
@@ -134,6 +135,8 @@ export function createPageWriter(deps: { tree: TreeService; links: LinkService; 
 
   return {
     async lockPage(tx: WriteTx, entityId: string): Promise<LockedPage> {
+      // Tree lock before the row: a Trash purge holds the tree lock while its cascade deletes this row.
+      await lockOwnerTree(tx);
       const { rows } = await sql<LockRow>`
         select
           p.entity_id,

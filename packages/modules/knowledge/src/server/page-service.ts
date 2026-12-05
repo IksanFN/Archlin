@@ -1,6 +1,7 @@
 import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import { ConflictError, NotFoundError, ValidationError } from '@archlin/kernel';
 import type { Clock, Ids, ReadTx, WriteTx } from '@archlin/kernel';
+import type { JSONContent } from '@tiptap/core';
 import type { BlobService, EntitiesDatabase, LinkService, SearchIndexer, TagService, TreeService } from '@archlin/platform/server';
 import { normalizeTitle } from '@archlin/platform/server';
 import { legacyKeys, missingRequired, parseFieldSchema, validateProperties } from '../shared/field-schema';
@@ -16,6 +17,7 @@ import type {
   RenamePageInput,
   SavePageInput,
 } from '../shared/inputs';
+import { PAGE_SAVE_MAX_BYTES } from '../shared/limits';
 import type { PageScreen, PageView, SaveResult } from '../shared/types';
 import type { AttachmentService } from './attachment-service';
 import { documentText, normalizeDocument, parseDocument } from './document';
@@ -30,6 +32,7 @@ import {
   contextOf,
   createPageWriter,
   jsonbValue,
+  type LockedPage,
   pageConflict,
   pageInTrash,
   requireAlive,
@@ -54,6 +57,14 @@ export interface PageService {
   saveConflictCopy(tx: WriteTx, input: SavePageInput): Promise<{ versionId: string }>;
   overwritePage(tx: WriteTx, input: OverwritePageInput): Promise<SaveResult>;
   summaries(tx: ReadTx, entityIds: readonly string[]): Promise<Map<string, string | null>>;
+  // Takes the page for the rest of the transaction. Captured content is new content, which a page in the Trash or in an
+  // archived space does not take, the rule tree.create keeps for new entities.
+  lockCaptureDestination(tx: WriteTx, entityId: string): Promise<void>;
+  prependCapture(
+    tx: WriteTx,
+    input: { entityId: string; blocks: readonly JSONContent[]; source: string | null },
+  ): Promise<SaveResult>;
+  appendCapture(tx: WriteTx, input: { entityId: string; block: JSONContent }): Promise<SaveResult>;
 }
 
 interface NoteTypeRow {
@@ -233,6 +244,33 @@ export function createPageService(deps: {
         isBlank(context.whenToUse) &&
         clock.now().getTime() - view.created_at.getTime() > CONTEXT_NUDGE_MS,
     };
+  }
+
+  async function lockAlive(tx: WriteTx, entityId: string): Promise<LockedPage> {
+    const locked = await writer.lockPage(tx, entityId);
+    requireAlive(locked);
+    return locked;
+  }
+
+  // Captured content goes through the same versioned write as a save, so an older tab gets a conflict.
+  async function writeCapture(
+    tx: WriteTx,
+    locked: LockedPage,
+    blocks: JSONContent[],
+    context: ContextFields,
+  ): Promise<SaveResult> {
+    const content = normalizeDocument({ type: 'doc', content: blocks });
+    if (Buffer.byteLength(JSON.stringify(content)) > PAGE_SAVE_MAX_BYTES) {
+      throw new ValidationError('page_too_large', 'Halaman terlalu besar');
+    }
+    const next: PageState = {
+      title: locked.title,
+      content,
+      context,
+      properties: locked.properties,
+      noteTypeId: locked.noteTypeId,
+    };
+    return writer.writePage(tx, locked, next, changedPageFields(locked, next));
   }
 
   const service: PageService = {
@@ -453,6 +491,27 @@ export function createPageService(deps: {
         .execute();
       for (const row of rows) summaries.set(row.entity_id, row.summary);
       return summaries;
+    },
+
+    async lockCaptureDestination(tx, entityId) {
+      const locked = await lockAlive(tx, entityId);
+      const space = await dbOf(tx)
+        .selectFrom('spaces')
+        .select('archived_at')
+        .where('id', '=', locked.spaceId)
+        .executeTakeFirst();
+      if (space !== undefined && space.archived_at !== null) throw new ValidationError('space_archived', 'Space diarsipkan');
+    },
+
+    async prependCapture(tx, input) {
+      const locked = await lockAlive(tx, input.entityId);
+      const source = locked.context.source ?? input.source;
+      return writeCapture(tx, locked, [...input.blocks, ...(locked.content.content ?? [])], { ...locked.context, source });
+    },
+
+    async appendCapture(tx, input) {
+      const locked = await lockAlive(tx, input.entityId);
+      return writeCapture(tx, locked, [...(locked.content.content ?? []), input.block], locked.context);
     },
   };
   return service;

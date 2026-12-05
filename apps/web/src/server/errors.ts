@@ -64,7 +64,20 @@ const STATUS_BY_KIND: Record<DomainErrorKind, number> = {
   forbidden: 403,
   unauthorized: 401,
   rate_limited: 429,
+  unsupported_media_type: 415,
 };
+
+// Postgres refuses NUL in text (22021) and some escapes in jsonb (22P05): the input is at fault, so a field that missed
+// cleaning answers 422 rather than 500. Matched by SQLSTATE because this module also runs in the browser, without pg.
+const UNSTORABLE_TEXT: ReadonlySet<string> = new Set(['22021', '22P05']);
+
+function isUnstorableText(err: unknown): boolean {
+  return err instanceof Error && 'code' in err && typeof err.code === 'string' && UNSTORABLE_TEXT.has(err.code);
+}
+
+export function payloadTooLarge(): AppError {
+  return new AppError({ code: 'payload_too_large', message: 'Permintaan terlalu besar', status: 413 });
+}
 
 export function toAppError(err: unknown, requestId: string | null): AppError {
   if (err instanceof AppError) return err;
@@ -85,6 +98,9 @@ export function toAppError(err: unknown, requestId: string | null): AppError {
       details: { issues: err.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })) },
       requestId,
     });
+  }
+  if (isUnstorableText(err)) {
+    return new AppError({ code: 'invalid_text', message: 'Teks berisi karakter yang tidak bisa disimpan', status: 422, requestId });
   }
   // Anything else may carry connection strings or SQL text, so it is replaced with a generic message.
   return new AppError({ code: 'internal', message: 'Terjadi kesalahan', status: 500, requestId });

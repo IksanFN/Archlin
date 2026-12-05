@@ -12,6 +12,11 @@
   min-height: 0;
   overflow: hidden;
 }
+/* A docked toolbar or a screen's own bottom bar owns the bottom edge, so the floating action steps aside. */
+.app-shell:has(.shell-dock:not(:empty), [data-slot="bottom-bar"]) :is([data-slot="shell-fab"], [data-slot="shell-fab-space"]) { display: none; }
+/* While an editor has focus the button would cover the line being typed and a code block's copy button; the space stays,
+   so the page does not jump. Focus-within keeps it away while a control inside the editor is being tapped. */
+.app-shell:has([contenteditable="true"]:focus-within) [data-slot="shell-fab"] { display: none; }
 .app-shell:has(.shell-dock:not(:empty)) > aside { height: 100%; }
 .app-shell:has(.shell-dock:not(:empty)) > .shell-column {
   height: 100%;
@@ -49,6 +54,12 @@
       translate: -50% -50%;
     }
   }
+}
+
+/* Captured text arrives raw. Kerning a long run without break points reshapes it on every line, which froze the tab. */
+@utility capture-text {
+  overflow-wrap: anywhere;
+  font-kerning: none;
 }
 
 @theme {
@@ -103,6 +114,8 @@
   a[href], button:not(:disabled), summary, select, label[for], [role="button"], [role="tab"], [role="switch"], [role="menuitem"], [role="menuitemradio"] { cursor: pointer; }
   :disabled, [aria-disabled="true"] { cursor: not-allowed; }
   :focus-visible { outline: 2px solid var(--grok-color-focus); outline-offset: 2px; }
+  /* Plain muted is under AA on a raised panel in light mode, and on a field filled over one in both themes. */
+  .bg-surface-raised { --grok-color-text-muted: var(--grok-color-text-muted-raised); }
   /* Entrance for a screen's blocks: set --rise-index per block so they arrive one after another. */
   @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   @keyframes fade-in-only { from { opacity: 0; } to { opacity: 1; } }

@@ -56,3 +56,5 @@ export type { SearchStrategy, StrategyContext } from './strategies';
 export { hydrateHits } from './hydrate';
 export { createSearchService } from './search-service';
 export type { SearchService, SuggestTitlesInput } from './search-service';
+export { RELATED_BODY_CHARS, RELATED_CANDIDATES, RELATED_TERMS } from './related';
+export type { RelatedHit, RelatedInput, RelatedResult } from './related';

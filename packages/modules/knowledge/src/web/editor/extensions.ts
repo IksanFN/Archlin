@@ -56,6 +56,12 @@ function linkNode(kind: 'wikiLink' | 'mention', labels: EditorLabels, links: Pag
   });
 }
 
+function placeholderFor(nodeType: string, labels: EditorLabels): string | null {
+  if (nodeType === 'paragraph') return labels.placeholder;
+  if (nodeType === 'heading') return labels.headingPlaceholder;
+  return null;
+}
+
 export function editorExtensions(labels: EditorLabels, options: EditorExtensionOptions): Extensions {
   return [
     ...contentExtensions().map((extension) => {
@@ -82,7 +88,9 @@ export function editorExtensions(labels: EditorLabels, options: EditorExtensionO
     }),
     Placeholder.configure({
       showOnlyCurrent: true,
-      placeholder: ({ node }) => (node.type.name === 'heading' ? labels.headingPlaceholder : labels.placeholder),
+      // Tiptap marks every empty textblock; a code block's node view would float the hint over its own header.
+      emptyNodeClass: ({ node }) => (placeholderFor(node.type.name, labels) === null ? '' : 'is-empty'),
+      placeholder: ({ node }) => placeholderFor(node.type.name, labels) ?? '',
     }),
     SlashCommand.configure({ labels }),
     ...(options.links === undefined ? [] : [LinkSuggestions.configure({ links: options.links, labels })]),

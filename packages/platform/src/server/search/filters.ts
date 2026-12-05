@@ -15,7 +15,7 @@ export interface ResolvedFilters {
   updatedBefore: Date | null;
 }
 
-const DEFAULT_TIMEZONE = 'Asia/Jakarta';
+export const DEFAULT_TIMEZONE = 'Asia/Jakarta';
 
 export async function resolveFilters(
   tx: ReadTx,

@@ -1,7 +1,6 @@
 import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import {
   ConflictError,
-  ForbiddenError,
   NotFoundError,
   UnauthorizedError,
   ValidationError,
@@ -27,6 +26,7 @@ import { createLoginAttempts } from './login-attempts';
 import { isSupportedTimezone } from './normalize';
 import { normalizePassword, validateNewPassword } from './password';
 import { REAUTH_WINDOW_MS, SESSION_IDLE_MS } from './policy';
+import { requireRecentReauth } from './reauth';
 import { generateRecoveryCodes, hashRecoveryCode, normalizeRecoveryCode } from './recovery-codes';
 import { recordSecurityEvent } from './security-events';
 import { insertSession } from './sessions';
@@ -83,13 +83,6 @@ export function createAccountService(deps: AuthDeps): AccountService {
     const row = result.rows[0];
     if (!row) throw new NotFoundError('account_not_found', 'Akun tidak ditemukan');
     return row;
-  }
-
-  // Sensitive actions need a password confirmation in the last ten minutes (spec 13.4 K1).
-  function requireRecentReauth(ctx: AuthContext): void {
-    if (ctx.reauthUntil === null || ctx.reauthUntil.getTime() <= clock.now().getTime()) {
-      throw new ForbiddenError('reauth_required', 'Konfirmasi ulang password diperlukan');
-    }
   }
 
   // Drops the caller's session (or all of them) and issues a fresh one in the same transaction, so a leaked
@@ -232,7 +225,7 @@ export function createAccountService(deps: AuthDeps): AccountService {
     },
 
     async changePassword(ctx, input, meta) {
-      requireRecentReauth(ctx);
+      requireRecentReauth(ctx, clock.now());
       validateNewPassword(input.newPassword);
       // Hash before opening the transaction: argon2 is slow and must not hold a connection.
       const passwordHash = await hasher.hash(normalizePassword(input.newPassword));
@@ -285,7 +278,7 @@ export function createAccountService(deps: AuthDeps): AccountService {
     },
 
     async disableTotp(ctx, meta) {
-      requireRecentReauth(ctx);
+      requireRecentReauth(ctx, clock.now());
       const now = clock.now();
       return uow.write(ctx.scope, async (tx) => {
         const account = await loadAccount(tx);
@@ -304,7 +297,7 @@ export function createAccountService(deps: AuthDeps): AccountService {
     },
 
     async regenerateRecoveryCodes(ctx, meta) {
-      requireRecentReauth(ctx);
+      requireRecentReauth(ctx, clock.now());
       const now = clock.now();
       return uow.write(ctx.scope, async (tx) => {
         const account = await loadAccount(tx);

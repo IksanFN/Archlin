@@ -1,12 +1,12 @@
-import { ForbiddenError, RateLimitedError, systemIds, UnauthorizedError, ValidationError } from '@archlin/kernel';
+import { ForbiddenError, systemIds, UnauthorizedError, ValidationError } from '@archlin/kernel';
 import type { Clock, Logger, OwnerScope } from '@archlin/kernel';
 import type { AuthContext, AuthService } from '@archlin/platform/server';
 import type { z } from 'zod';
 import { getContainer } from './container';
 import { SESSION_COOKIE } from './cookie-names';
-import { AppError, toAppError } from './errors';
+import { AppError, payloadTooLarge, toAppError } from './errors';
 import { MAX_BODY_BYTES } from './limits';
-import { createFixedWindowLimiter } from './rate-limiter';
+import { createFixedWindowLimiter, spendOrRefuse } from './rate-limiter';
 import type { FixedWindowLimiter } from './rate-limiter';
 
 // Plain HTTP endpoints (spec 12.1). Server functions go through fn.ts; this file covers the few routes that must be
@@ -69,14 +69,10 @@ async function respond(
   }
 }
 
-function tooLarge(): AppError {
-  return new AppError({ code: 'payload_too_large', message: 'Permintaan terlalu besar', status: 413 });
-}
-
 // Reads at most MAX_BODY_BYTES even when the client sent no content-length (chunked bodies).
-async function readJsonBody(request: Request): Promise<unknown> {
+export async function readJsonBody(request: Request): Promise<unknown> {
   const declared = Number(request.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw tooLarge();
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw payloadTooLarge();
 
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -88,7 +84,7 @@ async function readJsonBody(request: Request): Promise<unknown> {
       total += value.byteLength;
       if (total > MAX_BODY_BYTES) {
         await reader.cancel();
-        throw tooLarge();
+        throw payloadTooLarge();
       }
       chunks.push(value);
     }
@@ -146,30 +142,55 @@ export function authedStreamRoute(
     });
 }
 
+const createTokenLimiter = () => {
+  let limiter: FixedWindowLimiter | undefined;
+  return (clock: Clock) =>
+    (limiter ??= createFixedWindowLimiter({ limit: TOKEN_REQUESTS_PER_MINUTE, windowMs: 60_000, clock }));
+};
+
+async function authorizeToken(
+  request: Request,
+  resolved: RouteDeps,
+  scope: ApiScope,
+  getLimiter: (clock: Clock) => FixedWindowLimiter,
+): Promise<{ owner: OwnerScope; tokenId: string }> {
+  const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
+  if (token === undefined) throw new UnauthorizedError();
+  const api = await resolved.auth.authenticateApiToken(token);
+  if (!api.scopes.includes(scope)) {
+    throw new ForbiddenError('insufficient_scope', 'Token tidak memiliki izin untuk aksi ini');
+  }
+  spendOrRefuse(getLimiter(resolved.clock), api.tokenId);
+  return { owner: api.owner, tokenId: api.tokenId };
+}
+
 export function tokenRoute<T>(
   scope: ApiScope,
   schema: z.ZodType<T>,
   handler: (args: { request: Request; owner: OwnerScope; tokenId: string; input: T }) => Promise<Response>,
   deps?: RouteDeps,
 ): RouteHandler {
-  let limiter: FixedWindowLimiter | undefined;
+  const getLimiter = createTokenLimiter();
 
   return (ctx) =>
     respond(ctx, deps, { challenge: 'Bearer' }, async (resolved) => {
-      const token = /^Bearer\s+(\S+)$/i.exec(ctx.request.headers.get('authorization') ?? '')?.[1];
-      if (token === undefined) throw new UnauthorizedError();
-      const api = await resolved.auth.authenticateApiToken(token);
-      if (!api.scopes.includes(scope)) {
-        throw new ForbiddenError('insufficient_scope', 'Token tidak memiliki izin untuk aksi ini');
-      }
-
-      limiter ??= createFixedWindowLimiter({ limit: TOKEN_REQUESTS_PER_MINUTE, windowMs: 60_000, clock: resolved.clock });
-      const decision = limiter.take(api.tokenId);
-      if (!decision.allowed) {
-        throw new RateLimitedError('rate_limited', 'Terlalu banyak permintaan', { retryAfterSeconds: decision.retryAfterSeconds });
-      }
-
+      const { owner, tokenId } = await authorizeToken(ctx.request, resolved, scope, getLimiter);
       const input = schema.parse(await readJsonBody(ctx.request));
-      return handler({ request: ctx.request, owner: api.owner, tokenId: api.tokenId, input });
+      return handler({ request: ctx.request, owner, tokenId, input });
+    });
+}
+
+// Like tokenRoute, but leaves the body stream unread so the handler can parse multipart or enforce its own byte limit.
+export function tokenStreamRoute(
+  scope: ApiScope,
+  handler: (args: { request: Request; owner: OwnerScope; tokenId: string }) => Promise<Response>,
+  deps?: RouteDeps,
+): RouteHandler {
+  const getLimiter = createTokenLimiter();
+
+  return (ctx) =>
+    respond(ctx, deps, { challenge: 'Bearer' }, async (resolved) => {
+      const { owner, tokenId } = await authorizeToken(ctx.request, resolved, scope, getLimiter);
+      return handler({ request: ctx.request, owner, tokenId });
     });
 }

@@ -1,5 +1,7 @@
 export { createAccountService } from './account-service';
 export type { AccountService } from './account-service';
+export { createApiTokenService } from './api-tokens';
+export type { ApiTokenService } from './api-tokens';
 export { createAuthService } from './auth-service';
 export type { AuthDeps, AuthService, LoginResult } from './auth-service';
 export { createIdentityGateway } from './identity-gateway';

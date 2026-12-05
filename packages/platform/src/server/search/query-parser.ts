@@ -1,4 +1,4 @@
-import { SEARCH_QUERY_MAX } from '../../contracts';
+import { firstCodePoints, SEARCH_QUERY_MAX } from '../../contracts';
 
 const TOKEN_MAX_CHARS = 64;
 const TOKEN_MAX_COUNT = 32;
@@ -26,17 +26,14 @@ const WORD_RUN = /(?:(?![ʹ-ʽˆˈˋː])[\p{L}\p{N}])+/gu;
 
 const isWordChar = (char: string | undefined): boolean => char !== undefined && WORD_CHAR.test(char);
 
-// Cutting by code point keeps an astral character whole.
-const clip = (value: string, max: number): string => {
-  const points = Array.from(value);
-  return points.length <= max ? value : points.slice(0, max).join('');
-};
-
 const words = (chars: readonly string[]): string[] =>
-  (chars.join('').match(WORD_RUN) ?? []).map((word) => clip(word, TOKEN_MAX_CHARS));
+  (chars.join('').match(WORD_RUN) ?? []).map((word) => firstCodePoints(word, TOKEN_MAX_CHARS));
+
+// Every word of a text of any length, for a caller that is not reading a typed query.
+export const wordsOf = (text: string): string[] => words(Array.from(text.normalize('NFKC').toLowerCase()));
 
 export function parseQuery(input: string): ParsedQuery {
-  const raw = clip(input, SEARCH_QUERY_MAX);
+  const raw = firstCodePoints(input, SEARCH_QUERY_MAX);
   const chars = Array.from(raw.normalize('NFKC').toLowerCase());
   const terms: string[] = [];
   const phrases: string[][] = [];
@@ -66,7 +63,7 @@ export function parseQuery(input: string): ParsedQuery {
       if (char === '-' && !isWordChar(chars[i - 1]) && isWordChar(chars[i + 1])) {
         let end = i + 1;
         while (isWordChar(chars[end])) end += 1;
-        const word = clip(chars.slice(i + 1, end).join(''), TOKEN_MAX_CHARS);
+        const word = firstCodePoints(chars.slice(i + 1, end).join(''), TOKEN_MAX_CHARS);
         if (!excluded.includes(word)) {
           excluded.push(word);
           tokenCount += 1;
@@ -79,7 +76,7 @@ export function parseQuery(input: string): ParsedQuery {
     }
     let end = i;
     while (isWordChar(chars[end])) end += 1;
-    const word = clip(chars.slice(i, end).join(''), TOKEN_MAX_CHARS);
+    const word = firstCodePoints(chars.slice(i, end).join(''), TOKEN_MAX_CHARS);
     if (!terms.includes(word)) {
       terms.push(word);
       tokenCount += 1;

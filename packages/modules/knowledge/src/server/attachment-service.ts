@@ -1,14 +1,14 @@
 import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import { ConflictError, NotFoundError } from '@archlin/kernel';
 import type { Clock, Ids, ReadTx, WriteTx } from '@archlin/kernel';
+import { lockOwnerTree, normalizeFilename } from '@archlin/platform/server';
 import type { BlobService, EntitiesDatabase, SearchIndexer, StagedFile, TreeService } from '@archlin/platform/server';
 import { sql } from 'kysely';
 import { attachmentKindOf } from '../shared/attachment-kind';
 import type { ExtractionStatus } from '../shared/attachment-kind';
 import type { AttachmentIdInput, CopyAttachmentsInput, TrashOrphansInput } from '../shared/inputs';
 import type { AttachmentView } from '../shared/types';
-import { normalizeFilename } from './filename';
-import { classifyFile } from './mime';
+import { classifyFile, classifyMime } from './mime';
 import { ATTACHMENT_KIND, PAGE_KIND } from './module';
 import { pageInTrash } from './page-writer';
 import type { KnowledgeDatabase } from './schema';
@@ -39,6 +39,16 @@ export interface AttachmentService {
   trashOrphans(tx: WriteTx, input: TrashOrphansInput): Promise<{ trashed: number }>;
   retryExtraction(tx: WriteTx, input: AttachmentIdInput): Promise<AttachmentView>;
   copyToPage(tx: WriteTx, input: CopyAttachmentsInput): Promise<Record<string, string>>;
+  attachBlob(tx: WriteTx, input: AttachBlobInput): Promise<string>;
+}
+
+// A file whose bytes are already a blob of this owner, with the type sniffed when it came in.
+export interface AttachBlobInput {
+  pageId: string;
+  sha256: string;
+  size: number;
+  filename: string;
+  mime: string;
 }
 
 interface ViewRow {
@@ -122,6 +132,40 @@ export function createAttachmentService(deps: {
     return { spaceId: page.space_id };
   }
 
+  async function createAttachment(
+    tx: WriteTx,
+    input: AttachBlobInput & { spaceId: string; uploadId: string },
+  ): Promise<string> {
+    const entity = await tree.create(tx, {
+      kind: ATTACHMENT_KIND,
+      spaceId: input.spaceId,
+      parentId: input.pageId,
+      title: input.filename,
+      icon: null,
+      placement: 'last',
+    });
+    await dbOf(tx)
+      .insertInto('kb_attachments')
+      .values({
+        owner_id: ownerOf(tx),
+        entity_id: entity.id,
+        blob_sha256: input.sha256,
+        upload_id: input.uploadId,
+        filename: input.filename,
+        mime: input.mime,
+        size: input.size,
+        extraction_status: classifyMime(input.mime).extractable ? 'pending' : 'unsupported',
+        extraction_error: null,
+        extracted_text: null,
+        extraction_lease_until: null,
+        created_at: clock.now(),
+      })
+      .execute();
+    // tree.create published entity.created before this row existed, so the attachment is indexed here.
+    await search.index(tx, entity.id);
+    return entity.id;
+  }
+
   return {
     async register(tx, input) {
       // The blob lock comes first and the tree lock inside tree.create comes after, the order everything else keeps.
@@ -139,36 +183,26 @@ export function createAttachmentService(deps: {
       }
 
       const page = await requireLivePage(tx, input.pageId);
-      const filename = normalizeFilename(input.filename);
       const classification = await classifyFile({ head: input.staged.head, declaredMime: input.declaredMime });
-      const entity = await tree.create(tx, {
-        kind: ATTACHMENT_KIND,
+      const attachmentId = await createAttachment(tx, {
+        pageId: input.pageId,
         spaceId: page.spaceId,
-        parentId: input.pageId,
-        title: filename,
-        icon: null,
-        placement: 'last',
+        uploadId: input.uploadId,
+        sha256: blob.sha256,
+        size: blob.size,
+        filename: normalizeFilename(input.filename),
+        mime: classification.mime,
       });
-      await trx
-        .insertInto('kb_attachments')
-        .values({
-          owner_id: ownerOf(tx),
-          entity_id: entity.id,
-          blob_sha256: blob.sha256,
-          upload_id: input.uploadId,
-          filename,
-          mime: classification.mime,
-          size: blob.size,
-          extraction_status: classification.extractable ? 'pending' : 'unsupported',
-          extraction_error: null,
-          extracted_text: null,
-          extraction_lease_until: null,
-          created_at: clock.now(),
-        })
-        .execute();
-      // tree.create published entity.created before this row existed, so the attachment is indexed here.
-      await search.index(tx, entity.id);
-      return { attachment: await viewOf(tx, entity.id), created: true };
+      return { attachment: await viewOf(tx, attachmentId), created: true };
+    },
+
+    async attachBlob(tx, input) {
+      // Held until commit, so collection cannot delete the blob between this check and the new reference.
+      await blobs.lock(tx);
+      const page = await requireLivePage(tx, input.pageId);
+      const { rows } = await sql`select 1 from public.blobs where sha256 = ${input.sha256}`.execute(dbOf(tx));
+      if (rows.length === 0) throw new NotFoundError('blob_missing', 'Isi file tidak ditemukan');
+      return createAttachment(tx, { ...input, spaceId: page.spaceId, uploadId: ids.uuidv7() });
     },
 
     async listForPage(tx, pageId) {
@@ -195,7 +229,9 @@ export function createAttachmentService(deps: {
     },
 
     async trashOrphans(tx, input) {
-      // The page row lock serializes this with a save, so a reference added a moment ago is seen below.
+      // The page row lock serializes this with a save, so a reference added a moment ago is seen below. The tree lock
+      // comes first, the order every page lock keeps.
+      await lockOwnerTree(tx);
       const { rows } = await sql<{ entity_id: string }>`select entity_id from kb_pages where entity_id = ${input.pageId} for update`.execute(dbOf(tx));
       if (rows.length === 0) throw pageNotFound();
       const orphans = (await viewsOf(tx, input.attachmentIds)).filter(

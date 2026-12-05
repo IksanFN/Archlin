@@ -7,6 +7,7 @@ import {
   createBlobService,
   createEventPublisher,
   createIdentityGateway,
+  createInboxPurgeTask,
   createLinkService,
   createLocalDiskStorage,
   createDisabledEmbeddingProvider,
@@ -83,6 +84,7 @@ async function main(): Promise<void> {
     heartbeat: () => ({ embedding: embedding.status(), modelKey: embedding.modelKey }),
     tasks: [
       createBlobMaintenanceTask({ uow, blobs, logger }),
+      createInboxPurgeTask({ uow, clock: systemClock, logger }),
       createSearchEmbeddingTask({ uow, registry, indexer, provider: embedding, clock: systemClock, logger }),
       createSearchReconcileTask({ uow, registry, indexer, provider: embedding, clock: systemClock, logger }),
       ...workerTasks({ uow, clock: systemClock, ids: systemIds, logger, publisher, tree, links, files, blobs, workerAssetUrl }),

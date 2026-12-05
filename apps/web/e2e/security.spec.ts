@@ -1,7 +1,9 @@
-import { pdfFixture } from '@archlin/testing/files';
+import { randomUUID } from 'node:crypto';
+import { pdfFixture, PNG_BYTES } from '@archlin/testing/files';
 import { expect, request as playwrightRequest, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { resetAccount } from './helpers/db';
+import { createApiToken, postShare } from './helpers/capture';
+import { inboxItems, resetAccount } from './helpers/db';
 import { filePayload } from './helpers/files';
 import { createPage, createSpace, editorOf } from './helpers/knowledge';
 import { driveAuthedFlows } from './helpers/drive-flows';
@@ -11,6 +13,11 @@ import type { RecordedCall } from './helpers/server-fn-recorder';
 import { serverFnId, serverFnNames } from './helpers/server-fn-manifest';
 
 const BASE_URL = 'http://localhost:3100';
+// What a browser on another site sends, including the header the CSRF check reads first.
+const FOREIGN_HEADERS = { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' };
+const SERVER_ONLY = ['cortex_app', 'set_config(', '@node-rs/argon2', 'TOTP_ENC_KEY', 'pg-boss'];
+const FILE_CSP =
+  "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; object-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 test.beforeEach(async () => {
   await resetAccount();
@@ -135,8 +142,8 @@ test('server functions reject a foreign origin', async ({ page, browser, request
   for (const call of calls) {
     const response = await page.context().request.fetch(call.url, {
       method: call.method,
-      // A browser on another site would also say so in Sec-Fetch-Site, which Firefox records as same-origin here.
-      headers: { ...call.headers, origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' },
+      // Firefox records its own calls as same-origin, so Sec-Fetch-Site is overridden along with Origin.
+      headers: { ...call.headers, ...FOREIGN_HEADERS },
       data: call.body,
     });
     expect(response.status(), call.url).toBe(403);
@@ -205,10 +212,9 @@ test('client bundles contain no server-only code', async ({ page }) => {
   await page.waitForLoadState('networkidle');
   expect(scriptUrls.size).toBeGreaterThan(0);
 
-  const forbidden = ['cortex_app', 'set_config(', '@node-rs/argon2', 'TOTP_ENC_KEY', 'pg-boss'];
   for (const url of scriptUrls) {
     const source = await (await page.context().request.get(url)).text();
-    for (const needle of forbidden) expect(source, `${url} contains ${needle}`).not.toContain(needle);
+    for (const needle of SERVER_ONLY) expect(source, `${url} contains ${needle}`).not.toContain(needle);
   }
 });
 
@@ -223,7 +229,7 @@ test('POST /files without a session answers 401 and with a foreign Origin answer
   }
   // The origin check runs before the session check, so a signed-in request from another site is refused all the same.
   const foreign = await page.context().request.post('/files', {
-    headers: { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' },
+    headers: FOREIGN_HEADERS,
     data: 'x',
   });
   expect(foreign.status()).toBe(403);
@@ -245,8 +251,90 @@ test('a file response carries the file content security policy', async ({ page }
 
   const response = await page.context().request.get(href ?? '');
   expect(response.status()).toBe(200);
-  expect(response.headers()['content-security-policy']).toBe(
-    "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; object-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-  );
+  expect(response.headers()['content-security-policy']).toBe(FILE_CSP);
   expect(response.headers()['x-content-type-options']).toBe('nosniff');
+});
+
+test('POST /capture/share without a session answers 401 and from a foreign origin 403', async ({ page }) => {
+  await completeSetup(page);
+  const share = () => ({ text: 'Dari luar', clientCaptureId: randomUUID() });
+  const visitor = await playwrightRequest.newContext({ baseURL: BASE_URL });
+  try {
+    const anonymous = await visitor.post('/capture/share', { headers: { origin: BASE_URL }, multipart: share() });
+    expect(anonymous.status()).toBe(401);
+  } finally {
+    await visitor.dispose();
+  }
+  const foreign = await page.context().request.post('/capture/share', { headers: FOREIGN_HEADERS, multipart: share() });
+  expect(foreign.status()).toBe(403);
+  // The same request from the app itself is accepted, so both refusals are about who sent it.
+  const own = await page.context().request.post('/capture/share', { headers: { origin: BASE_URL }, multipart: share() });
+  expect(own.status()).toBe(201);
+  expect(await inboxItems()).toHaveLength(1);
+});
+
+test('the capture API needs a live bearer token and limits each token to sixty requests a minute', async ({ page, request }) => {
+  await completeSetup(page);
+  const send = (token?: string) =>
+    request.post('/api/capture', {
+      headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
+      data: { text: 'Dari skrip' },
+    });
+
+  // Without a Bearer header the request is an ordinary write, so the CSRF check refuses it before any token is read.
+  expect((await send()).status()).toBe(403);
+  const unknown = await send('bukan-token');
+  expect(unknown.status()).toBe(401);
+  expect(unknown.headers()['www-authenticate']).toBe('Bearer');
+
+  const revoked = await createApiToken(page, 'Token lama');
+  await page.getByRole('button', { name: 'Selesai' }).click();
+  await page.getByRole('button', { name: 'Cabut' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Cabut “Token lama”?' });
+  await confirm.getByRole('button', { name: 'Cabut' }).click();
+  await expect(confirm).toBeHidden();
+  expect((await send(revoked)).status()).toBe(401);
+
+  // The server clock is frozen, so every request below falls in one window.
+  const live = await createApiToken(page, 'Skrip aktif');
+  for (let sent = 1; sent <= 60; sent += 1) expect((await send(live)).status(), `request ${sent}`).toBe(201);
+  const limited = await send(live);
+  expect(limited.status()).toBe(429);
+  expect(Number(limited.headers()['retry-after'])).toBeGreaterThan(0);
+  expect(await inboxItems()).toHaveLength(60);
+});
+
+test('an inbox file response carries the file content security policy', async ({ page }) => {
+  await completeSetup(page);
+  const { id } = await postShare(page, {
+    text: 'Foto struk',
+    file: { name: 'struk.png', mimeType: 'image/png', buffer: Buffer.from(PNG_BYTES) },
+  });
+  await gotoSettled(page, `/inbox?item=${id}`);
+  const href = (await page.getByRole('list', { name: 'File' }).getByRole('link').getAttribute('href')) ?? '';
+  expect(href).toMatch(/^\/files\/inbox\/[0-9a-f-]{36}$/);
+
+  const response = await page.context().request.get(href);
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-security-policy']).toBe(FILE_CSP);
+  expect(response.headers()['x-content-type-options']).toBe('nosniff');
+
+  const visitor = await playwrightRequest.newContext({ baseURL: BASE_URL });
+  try {
+    expect((await visitor.get(href)).status()).toBe(401);
+  } finally {
+    await visitor.dispose();
+  }
+});
+
+test('the manifest and service worker script are served from the app origin', async ({ request }) => {
+  const manifest = await request.get('/manifest.webmanifest');
+  expect(manifest.status()).toBe(200);
+  expect(await manifest.json()).toMatchObject({ share_target: { action: '/capture/share', method: 'POST' } });
+
+  const worker = await request.get('/sw.js');
+  expect(worker.status()).toBe(200);
+  expect(worker.headers()['content-type']).toContain('javascript');
+  const source = await worker.text();
+  for (const needle of SERVER_ONLY) expect(source, `/sw.js contains ${needle}`).not.toContain(needle);
 });

@@ -1,3 +1,4 @@
+import { RateLimitedError } from '@archlin/kernel';
 import type { Clock } from '@archlin/kernel';
 
 export type RateLimitDecision = { allowed: true } | { allowed: false; retryAfterSeconds: number };
@@ -31,4 +32,11 @@ export function createFixedWindowLimiter(options: { limit: number; windowMs: num
       return { allowed: true };
     },
   };
+}
+
+export function spendOrRefuse(limiter: FixedWindowLimiter, key: string): void {
+  const decision = limiter.take(key);
+  if (!decision.allowed) {
+    throw new RateLimitedError('rate_limited', 'Terlalu banyak permintaan', { retryAfterSeconds: decision.retryAfterSeconds });
+  }
 }

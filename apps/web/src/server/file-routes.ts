@@ -39,7 +39,7 @@ const uploadHeadersSchema = z.strictObject({
 const DOWNLOAD_PATH = /^\/files\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
 // Done here and not in toAppError: that module also reaches the browser, and the platform server entry must not.
-function asAppError(err: unknown): unknown {
+export function asAppError(err: unknown): unknown {
   if (err instanceof FileTooLargeError) return new AppError({ code: err.code, message: 'File terlalu besar', status: 413 });
   if (err instanceof FileMissingError) return new AppError({ code: err.code, message: 'File tidak ditemukan di penyimpanan', status: 404 });
   if (err instanceof StorageUnavailableError) {
@@ -68,11 +68,6 @@ function readUploadHeaders(request: Request): z.infer<typeof uploadHeadersSchema
   return parsed.data;
 }
 
-function declaredMimeOf(request: Request): string | null {
-  const value = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
-  return value === undefined || value === '' ? null : value;
-}
-
 const emptyBody = (): ReadableStream<Uint8Array> =>
   new ReadableStream({
     start(controller) {
@@ -83,7 +78,7 @@ const emptyBody = (): ReadableStream<Uint8Array> =>
 export async function handleUpload({ request, auth }: RouteArgs, deps: FileRouteDeps): Promise<Response> {
   const { uow, knowledge, files, logger, maxBytes } = deps;
   const { pageId, uploadId, filename } = readUploadHeaders(request);
-  const declaredMime = declaredMimeOf(request);
+  const declaredMime = request.headers.get('content-type');
 
   let staged: StagedFile | undefined;
   try {

@@ -1,4 +1,5 @@
 import type { SearchDocument } from '@archlin/kernel';
+import { firstCodePoints } from '../../contracts';
 
 export const KEYWORD_BODY_MAX_CHARS = 200_000;
 export const CONTEXT_MAX_CHARS = 20_000;
@@ -19,12 +20,9 @@ export function stripControlChars(text: string): string {
   return text.replace(CONTROL, '');
 }
 
-// UTF-16 length is never below the code point count, so a short string needs no code point walk.
 function capCodePoints(text: string, max: number): { text: string; cut: boolean } {
-  if (text.length <= max) return { text, cut: false };
-  const points = Array.from(text);
-  if (points.length <= max) return { text, cut: false };
-  return { text: points.slice(0, max).join(''), cut: true };
+  const capped = firstCodePoints(text, max);
+  return { text: capped, cut: capped.length < text.length };
 }
 
 export function boundSearchDocument(doc: SearchDocument): BoundedDocument {

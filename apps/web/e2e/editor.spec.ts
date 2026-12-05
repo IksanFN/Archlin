@@ -460,6 +460,55 @@ test('editor blocks line up on the reading column and an empty paragraph keeps i
   expect(await blank.evaluate((p) => p.clientHeight)).toBeGreaterThan(0);
 });
 
+// The button sits where a code block's copy button and the line being typed land on a phone.
+test('the floating Catat cepat button steps aside while the editor is in use on a phone', async ({ page }) => {
+  await openEditor(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fab = page.locator('[data-slot="shell-fab"]');
+  await page.getByRole('textbox', { name: 'Judul' }).click();
+  await expect(fab).toBeVisible();
+
+  await editorOf(page).click();
+  await slash(page, 'kode', 'Blok kode');
+  await expect(fab).toBeHidden();
+  // Focus moving onto the copy button stays inside the editor, so the button cannot reappear under the tap.
+  await editorOf(page).getByRole('button', { name: 'Salin' }).focus();
+  await expect(fab).toBeHidden();
+
+  await page.getByRole('textbox', { name: 'Judul' }).click();
+  await expect(fab).toBeVisible();
+});
+
+test('an empty code block from the slash menu shows no typing hint over its header', async ({ page }) => {
+  await openEditor(page);
+  await page.keyboard.type('Baris di atas blok kode');
+  await page.keyboard.press('Enter');
+  await slash(page, 'kode', 'Blok kode');
+  // The hint lands on the node view's container, which holds the language select and copy button.
+  const codeBlock = editorOf(page).locator('.node-codeBlock');
+  await expect(codeBlock.locator('.kb-code-block')).toBeVisible();
+  await expect(codeBlock).not.toHaveClass(/\bis-empty\b/);
+  await expect(editorOf(page).locator('.is-empty')).toHaveCount(0);
+  // An empty paragraph still offers the hint.
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(editorOf(page).locator('p.is-empty')).toHaveAttribute('data-placeholder', 'Ketik / untuk menyisipkan blok');
+});
+
+// A captured run like "hahaha…" with kerning on took 2.2 s per keystroke at 40,000 characters.
+test('a long run without spaces in a quote stays editable', async ({ page }) => {
+  await openEditor(page);
+  await pasteHtml(page, `<blockquote><p>${'ha'.repeat(20_000)}</p></blockquote>`);
+  const keystrokeMs = await editorOf(page).evaluate(async (element) => {
+    const editor = (element as unknown as { editor: { commands: { insertContent(text: string): boolean } } }).editor;
+    const started = performance.now();
+    editor.commands.insertContent('x');
+    void document.body.offsetHeight;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return performance.now() - started;
+  });
+  expect(keystrokeMs).toBeLessThan(500);
+});
+
 test('quote and table use the agreed hierarchy', async ({ page }) => {
   await openEditor(page);
   await pasteHtml(page, '<blockquote><p>Petikan</p></blockquote><table><tr><th>Kolom</th></tr><tr><td>Nilai</td></tr></table>');

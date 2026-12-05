@@ -1,5 +1,5 @@
 import { createDatabase, createOwnerUnitOfWork } from '@archlin/db/runtime';
-import { buildRegistry } from '@archlin/kernel';
+import { buildRegistry, systemIds } from '@archlin/kernel';
 import type { WriteTx } from '@archlin/kernel';
 import { issueOwnerScope } from '@archlin/kernel/trusted';
 import { createTwoOwnerDatabase } from '@archlin/testing/db';
@@ -48,6 +48,7 @@ const withMigrator = async <T>(work: (client: pg.Client) => Promise<T>): Promise
 beforeEach(async () => {
   await withMigrator(async (client) => {
     await client.query('DELETE FROM public.fixture_files');
+    await client.query('DELETE FROM public.inbox_items');
     await client.query('DELETE FROM public.blobs');
   });
   clock = new FakeClock(new Date('2026-11-16T00:00:00.000Z'));
@@ -71,6 +72,20 @@ const stage = (text: string) =>
 const register = (text: string) =>
   write(async (tx) => blobs.register(tx, await stage(text)));
 const gc = () => write((tx) => blobs.collectGarbage(tx));
+const referenceFromInbox = (sha256: string) =>
+  withMigrator(async (client) => {
+    const item = systemIds.uuidv7();
+    await client.query(
+      `INSERT INTO public.inbox_items (id, owner_id, source_adapter, raw_text, parsed, status, client_capture_id, request_hash, created_at)
+       VALUES ($1, $2, 'share', '', '{"format":"plain"}', 'new', $3, $4, now())`,
+      [item, ownerA, systemIds.uuidv7(), 'c'.repeat(64)],
+    );
+    await client.query(
+      `INSERT INTO public.inbox_item_files (id, owner_id, inbox_item_id, position, blob_sha256, filename, mime, size)
+       VALUES ($1, $2, $3, 0, $4, 'a.txt', 'text/plain', 1)`,
+      [systemIds.uuidv7(), ownerA, item, sha256],
+    );
+  });
 const countRows = (table: string) =>
   withMigrator(async (client) => Number((await client.query(`SELECT count(*) AS n FROM public.${table}`)).rows[0].n));
 const referenceFromFixture = (sha256: string) =>
@@ -125,6 +140,14 @@ describe('BlobService', () => {
     clock.advance(50 * HOUR);
     expect(await gc()).toMatchObject({ deleted: 0 });
     expect(await storage.exists(blobKey(ownerA, late.sha256))).toBe(true);
+  });
+
+  it('a blob referenced only by an inbox file is never marked', async () => {
+    const blob = await register('di inbox');
+    await referenceFromInbox(blob.sha256);
+    clock.advance(25 * HOUR);
+    expect(await gc()).toEqual({ marked: 0, unmarked: 0, deleted: 0 });
+    expect(await storage.exists(blobKey(ownerA, blob.sha256))).toBe(true);
   });
 
   it('registering a marked blob again clears the mark so it survives the next collection', async () => {

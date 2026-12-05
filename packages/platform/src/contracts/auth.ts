@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { visibleText } from './text';
 
 // Shared with the browser so the length meter and the server rule cannot drift apart.
 export const PASSWORD_MIN_CHARS = 12;
@@ -38,6 +39,18 @@ export const confirmTotpInputSchema = z.strictObject({ code: z.string().min(1).m
 export const revokeSessionInputSchema = z.strictObject({ publicId: z.uuid() });
 export const securityEventsInputSchema = z.strictObject({ limit: z.number().int().min(1).max(100).default(50) });
 
+// Closed list: the same scopes are enforced by the api_tokens check constraint.
+export const API_TOKEN_SCOPES = ['capture:write'] as const;
+export type ApiTokenScope = (typeof API_TOKEN_SCOPES)[number];
+export const API_TOKEN_ACTIVE_MAX = 20;
+export const API_TOKEN_NAME_MAX_CHARS = 80;
+export const createApiTokenInputSchema = z.strictObject({
+  name: z.string().transform(visibleText).pipe(z.string().min(1).max(API_TOKEN_NAME_MAX_CHARS)),
+});
+export const apiTokenIdInputSchema = z.strictObject({ tokenId: z.uuid() });
+
+export type CreateApiTokenInput = z.infer<typeof createApiTokenInputSchema>;
+export type ApiTokenIdInput = z.infer<typeof apiTokenIdInputSchema>;
 export type SetupInput = z.infer<typeof setupInputSchema>;
 export type LoginInput = z.infer<typeof loginInputSchema>;
 export type TotpLoginInput = z.infer<typeof totpLoginInputSchema>;
@@ -90,6 +103,21 @@ export interface SessionSummary {
   lastSeenAt: string;
   userAgent: string | null;
   current: boolean;
+}
+
+export interface ApiTokenSummary {
+  id: string;
+  name: string;
+  scopes: ApiTokenScope[];
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+// The only response that ever carries the token itself.
+export interface CreatedApiToken {
+  token: string;
+  summary: ApiTokenSummary;
 }
 
 export interface SecurityEventSummary {

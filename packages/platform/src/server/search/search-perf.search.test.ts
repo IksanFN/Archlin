@@ -45,6 +45,8 @@ const BODY_WORDS = 300;
 const VOCAB_QUERY_COUNT = 40;
 const WARMUP_RUNS = 10;
 const MEASURED_RUNS = 100;
+const RELATED_CAPTURES = 20;
+const RELATED_RUNS = 60;
 const P95_BUDGET_MS = 300;
 // A shared dev laptop measures its own load, not the server; the budget is enforced only where it means something.
 const ENFORCE_BUDGET = process.env.SEARCH_PERF_ENFORCE === '1';
@@ -497,5 +499,41 @@ describe('search performance on 10k pages and 50k chunks', () => {
     }
     expect(overall.degradedRuns).toBe(0);
     expect(overall.p95Ms).toBeLessThan(P95_BUDGET_MS);
+  });
+
+  // Inbox suggestions send up to 1,000 characters; the spec sets no budget for them, so this only reports.
+  it('reports related() latency for 1,000-character captures', async () => {
+    const scope = issueOwnerScope(ownerA);
+    const captures = Array.from({ length: RELATED_CAPTURES }, (_, c) =>
+      Array.from({ length: 142 }, (_, w) => vocabWord((c * 389 + w * 17) % VOCAB_SIZE)).join(' '),
+    );
+    for (let i = 0; i < WARMUP_RUNS; i += 1) {
+      await service.related(scope, { text: captures[i % captures.length] ?? '', kinds: ['fixture.item'], limit: 3 });
+    }
+    degradations.clear();
+
+    const durations: number[] = [];
+    let degradedRuns = 0;
+    for (let i = 0; i < RELATED_RUNS; i += 1) {
+      const started = performance.now();
+      const result = await service.related(scope, { text: captures[i % captures.length] ?? '', kinds: ['fixture.item'], limit: 3 });
+      durations.push(performance.now() - started);
+      if (result.degraded.length > 0) degradedRuns += 1;
+    }
+    const sorted = [...durations].sort((a, b) => a - b);
+    const report = {
+      machine: machineDescription(),
+      captureChars: captures[0]?.length,
+      runs: RELATED_RUNS,
+      p50Ms: roundMs(percentile(sorted, 0.5)),
+      p95Ms: roundMs(percentile(sorted, 0.95)),
+      maxMs: roundMs(sorted.at(-1) ?? Number.NaN),
+      degradedRuns,
+      degradations: Object.fromEntries(degradations),
+    };
+    await mkdir(REPORT_DIR, { recursive: true });
+    await writeFile(join(REPORT_DIR, 'related-perf.json'), `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+    console.log('\nrelated() perf:', report);
+    expect(durations).toHaveLength(RELATED_RUNS);
   });
 });

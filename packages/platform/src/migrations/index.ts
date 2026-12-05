@@ -7,6 +7,11 @@ import { linksMigration } from './202611161000_links';
 import { blobsMigration } from './202611161010_blobs';
 import { searchMigration } from './202611171200_search';
 import { systemStatusMigration } from './202611171210_system_status';
+import { captureMigration } from './202612041000_capture';
+import { inboxResultIndexMigration } from './202612051000_inbox_result_index';
+import { inboxTriagedClearedMigration } from './202612051010_inbox_triaged_cleared';
+import { inboxUpdateColumnsMigration } from './202612051020_inbox_update_columns';
+import { inboxTriagedKeepsLabelMigration } from './202612061000_inbox_triaged_keeps_label';
 
 // Local names follow `<12-digit timestamp>_<name>`.
 export const platformMigrations: NamespacedMigrations = {
@@ -19,5 +24,10 @@ export const platformMigrations: NamespacedMigrations = {
     '202611161010_blobs': blobsMigration,
     '202611171200_search': searchMigration,
     '202611171210_system_status': systemStatusMigration,
+    '202612041000_capture': captureMigration,
+    '202612051000_inbox_result_index': inboxResultIndexMigration,
+    '202612051010_inbox_triaged_cleared': inboxTriagedClearedMigration,
+    '202612051020_inbox_update_columns': inboxUpdateColumnsMigration,
+    '202612061000_inbox_triaged_keeps_label': inboxTriagedKeepsLabelMigration,
   },
 };
