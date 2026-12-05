@@ -8,7 +8,8 @@ import { InlineStatus } from '@archlin/ui/components/inline-status';
 import { Input } from '@archlin/ui/components/input';
 import { NativeSelect } from '@archlin/ui/components/native-select';
 import { Skeleton } from '@archlin/ui/components/skeleton';
-import { useCallback, useRef, useState } from 'react';
+import { WarningIcon } from '@phosphor-icons/react/ssr';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { readLastNoteType, writeLastNoteType } from '~/components/new-page-menu';
 import { PageTreePicker } from '~/components/page-tree-picker';
@@ -21,6 +22,8 @@ import { AppError } from '~/server/errors';
 import { triageInboxItemFn } from '~/server/functions/capture';
 import { noteTypesFn } from '~/server/functions/note-types';
 import { listSpacesFn } from '~/server/functions/spaces';
+import { triageFieldError } from './triage-field-error';
+import type { TriageField, TriageFieldError } from './triage-field-error';
 
 const copy = messages.inbox.triage;
 const LAST_SPACE_KEY = 'archlin.capture.lastSpace';
@@ -117,27 +120,47 @@ function NewPageForm({ item, spaces, types, onDone, onFailure }: FormProps & { s
     const said = item.parsed.format === 'whatsapp' ? (item.parsed.messages[0]?.text ?? item.rawText) : item.rawText;
     return suggestTitle(said, item.url);
   });
-  const [titleError, setTitleError] = useState<string | undefined>(undefined);
+  const [fieldError, setFieldError] = useState<TriageFieldError | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // A parent that is gone elsewhere is still listed until the picker loads its tree again.
+  const [pickerLoad, setPickerLoad] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const spaceRef = useRef<HTMLSelectElement>(null);
+  const parentRef = useRef<HTMLDivElement>(null);
+  const noteTypeRef = useRef<HTMLSelectElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
 
-  function rejectTitle(message: string): void {
-    setTitleError(message);
+  const errorOf = (field: TriageField): string | undefined => (fieldError?.field === field ? fieldError.message : undefined);
+  const clearError = (field: TriageField): void => setFieldError((current) => (current?.field === field ? null : current));
+
+  // The reloaded picker mounts after the render that rejected its parent, so it takes focus here.
+  useEffect(() => {
+    if (pickerLoad > 0) parentRef.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus();
+  }, [pickerLoad]);
+
+  function reject(error: TriageFieldError): void {
+    setFieldError(error);
     setAttempt((current) => current + 1);
-    titleRef.current?.focus();
+    if (error.field === 'parentId') {
+      setParentId(null);
+      setPickerLoad((current) => current + 1);
+      return;
+    }
+    const target = error.field === 'spaceId' ? spaceRef.current : error.field === 'noteTypeId' ? noteTypeRef.current : titleRef.current;
+    target?.focus();
   }
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (pending) return;
     if (title.trim() === '') {
-      rejectTitle(copy.titleRequired);
+      reject({ field: 'title', message: copy.titleRequired });
       return;
     }
     setPending(true);
     setFailure(null);
+    setFieldError(null);
     try {
       const result = await triageInboxItemFn({
         data: { inboxItemId: item.id, targetId: KB_NEW_PAGE_TARGET, input: { spaceId, parentId, noteTypeId, title } },
@@ -151,8 +174,9 @@ function NewPageForm({ item, spaces, types, onDone, onFailure }: FormProps & { s
         onFailure(error);
         return;
       }
-      if (error instanceof AppError && error.code === 'invalid_capture_input' && hasTitleIssue(error.details)) {
-        rejectTitle(messages.errors.invalidField);
+      const onField = triageFieldError(error);
+      if (onField !== null) {
+        reject(onField);
         return;
       }
       const shown = messageForError(error);
@@ -164,15 +188,18 @@ function NewPageForm({ item, spaces, types, onDone, onFailure }: FormProps & { s
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className="grid gap-4">
-      <FormField label={copy.space}>
+      <FormField label={copy.space} error={errorOf('spaceId')} invalidAttempt={attempt}>
         {(control) => (
           <NativeSelect
             {...control}
+            ref={spaceRef}
             className={FIELD_TOUCH}
             value={spaceId}
             onChange={(event) => {
               setSpaceId(event.target.value);
               setParentId(null);
+              clearError('spaceId');
+              clearError('parentId');
             }}
           >
             {spaces.map((space) => (
@@ -183,20 +210,38 @@ function NewPageForm({ item, spaces, types, onDone, onFailure }: FormProps & { s
           </NativeSelect>
         )}
       </FormField>
-      <div className="flex min-w-0 flex-col gap-2">
+      <div ref={parentRef} className="flex min-w-0 flex-col gap-2">
         <span className="text-small font-medium text-fg">{copy.parent}</span>
         <PageTreePicker
-          key={spaceId}
+          key={`${spaceId}:${pickerLoad}`}
           spaceId={spaceId}
           selectedId={parentId}
           label={copy.parent}
           rootLabel={copy.noParent}
-          onSelect={(id) => setParentId(id)}
+          onSelect={(id) => {
+            setParentId(id);
+            clearError('parentId');
+          }}
         />
+        {errorOf('parentId') === undefined ? null : (
+          <p role="alert" className="flex items-center gap-1.5 text-micro text-danger">
+            <WarningIcon aria-hidden="true" size={14} className="shrink-0" />
+            {errorOf('parentId')}
+          </p>
+        )}
       </div>
-      <FormField label={copy.noteType}>
+      <FormField label={copy.noteType} error={errorOf('noteTypeId')} invalidAttempt={attempt}>
         {(control) => (
-          <NativeSelect {...control} className={FIELD_TOUCH} value={noteTypeId} onChange={(event) => setNoteTypeId(event.target.value)}>
+          <NativeSelect
+            {...control}
+            ref={noteTypeRef}
+            className={FIELD_TOUCH}
+            value={noteTypeId}
+            onChange={(event) => {
+              setNoteTypeId(event.target.value);
+              clearError('noteTypeId');
+            }}
+          >
             {types.map((type) => (
               <option key={type.id} value={type.id}>
                 {type.name}
@@ -205,7 +250,7 @@ function NewPageForm({ item, spaces, types, onDone, onFailure }: FormProps & { s
           </NativeSelect>
         )}
       </FormField>
-      <FormField label={copy.title} error={titleError} invalidAttempt={attempt}>
+      <FormField label={copy.title} error={errorOf('title')} invalidAttempt={attempt}>
         {(control) => (
           <Input
             {...control}
@@ -216,7 +261,7 @@ function NewPageForm({ item, spaces, types, onDone, onFailure }: FormProps & { s
             value={title}
             onChange={(event) => {
               setTitle(event.target.value);
-              setTitleError(undefined);
+              clearError('title');
             }}
           />
         )}
@@ -232,9 +277,4 @@ function NewPageForm({ item, spaces, types, onDone, onFailure }: FormProps & { s
       </DialogFooter>
     </form>
   );
-}
-
-function hasTitleIssue(details: unknown): boolean {
-  if (typeof details !== 'object' || details === null || !('issues' in details) || !Array.isArray(details.issues)) return false;
-  return details.issues.some((issue) => typeof issue === 'object' && issue !== null && 'path' in issue && issue.path === 'title');
 }
