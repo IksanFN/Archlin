@@ -80,6 +80,12 @@ describe('renderQueuedPage', () => {
     expect(renderQueuedPage({ ...model, notice: 'unreadable' })).toContain(messages.capture.queued.unreadableTitle);
   });
 
+  it('says a share the device could not store was not saved, without claiming it was kept', () => {
+    const html = renderQueuedPage({ ...model, notice: 'unsaved' });
+    expect(html).toContain(messages.capture.queued.unsavedTitle);
+    expect(html).not.toContain(messages.capture.queued.title);
+  });
+
   it('says a share from another site was refused, without claiming it was kept', () => {
     const html = renderQueuedPage({ ...model, notice: 'foreign' });
     expect(html).toContain(messages.capture.queued.foreignTitle);

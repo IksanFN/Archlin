@@ -8,6 +8,7 @@ import {
   outcomeOf,
   sendCapture,
   settle,
+  shareCapture,
 } from './capture-queue';
 import type { CaptureStore, MetaKey, QueuedCapture, ShareDraft } from './capture-queue';
 
@@ -192,6 +193,41 @@ describe('flushQueue and a cleared queue', () => {
     }, 'app', () => 2);
     expect(sent).toEqual(['c1']);
     expect((await store.all()).map((record) => record.clientCaptureId)).toEqual(['c1']);
+  });
+});
+
+describe('shareCapture', () => {
+  const brokenStore = (): CaptureStore => ({
+    ...memoryStore(),
+    put: () => Promise.reject(new DOMException('quota', 'QuotaExceededError')),
+  });
+
+  it('sends a share the device cannot store, and reports it saved when the server takes it', async () => {
+    const sent: string[] = [];
+    const result = await shareCapture(brokenStore(), newQueuedCapture(draft('halo'), 'c1', null, 0), async (record) => {
+      sent.push(record.clientCaptureId);
+      return { kind: 'saved', inboxItemId: 'i1' };
+    }, () => 1);
+    expect(sent).toEqual(['c1']);
+    expect(result).toEqual({ kind: 'saved', inboxItemId: 'i1' });
+  });
+
+  it('reports a share that is neither stored nor taken by the server as unsaved', async () => {
+    const result = await shareCapture(brokenStore(), newQueuedCapture(draft('halo'), 'c1', null, 0), async () => ({ kind: 'retry' }), () => 1);
+    expect(result).toEqual({ kind: 'unsaved' });
+  });
+
+  it('keeps a stored share the server did not take for the next flush, and drops a saved one', async () => {
+    const store = memoryStore();
+    expect(await shareCapture(store, newQueuedCapture(draft('satu'), 'c1', null, 0), async () => ({ kind: 'retry' }), () => 1)).toEqual({
+      kind: 'kept',
+    });
+    expect(await store.get('c1')).toMatchObject({ state: 'queued', attempts: 1 });
+
+    expect(
+      await shareCapture(store, newQueuedCapture(draft('dua'), 'c2', null, 0), async () => ({ kind: 'saved', inboxItemId: 'i2' }), () => 1),
+    ).toEqual({ kind: 'saved', inboxItemId: 'i2' });
+    expect(await store.get('c2')).toBeUndefined();
   });
 });
 

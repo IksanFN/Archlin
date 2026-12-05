@@ -145,6 +145,8 @@ export const messages = {
       goneBody: 'Biasanya artinya sudah terkirim.',
       unreadableTitle: 'Share tidak terbaca',
       unreadableBody: 'Perangkat tidak bisa membaca isi yang dibagikan. Coba bagikan lagi.',
+      unsavedTitle: 'Share belum tersimpan',
+      unsavedBody: 'Penyimpanan perangkat penuh atau rusak, dan server belum bisa dihubungi. Bagikan lagi setelah ada ruang atau koneksi.',
       foreignTitle: 'Share ditolak',
       foreignBody: 'Kiriman ini datang dari situs lain, bukan dari menu Bagikan, jadi tidak disimpan.',
       sharedAt: (time: string) => `Dibagikan ${time}`,

@@ -163,6 +163,32 @@ export async function sendCapture(
   }
 }
 
+export type ShareResult = { kind: 'saved'; inboxItemId: string } | { kind: 'kept' } | { kind: 'unsaved' };
+
+// Stored before the send so a killed app keeps the share; a store that refuses the write (full, broken) must not stop the send.
+export async function shareCapture(
+  store: CaptureStore,
+  record: QueuedCapture,
+  send: (record: QueuedCapture) => Promise<SendOutcome>,
+  now: () => number,
+): Promise<ShareResult> {
+  const sending: QueuedCapture = { ...record, state: 'sending', updatedAt: now() };
+  const kept = await store.put(sending).then(
+    () => true,
+    () => false,
+  );
+  const settled = settle(sending, await send(sending), now());
+  if (settled.kind === 'delete') {
+    // A record left behind is resent later and answered with the same item.
+    if (kept) await store.delete(record.clientCaptureId).catch(() => undefined);
+    return { kind: 'saved', inboxItemId: settled.inboxItemId };
+  }
+  if (!kept) return { kind: 'unsaved' };
+  // A record that stays in 'sending' is picked up again once it goes stale.
+  await store.put(settled.record).catch(() => undefined);
+  return { kind: 'kept' };
+}
+
 export async function flushQueue(
   store: CaptureStore,
   send: (record: QueuedCapture) => Promise<SendOutcome>,

@@ -8,10 +8,10 @@ export const QUEUED_PAGE_CSP =
 // Mirrors SOURCE_LABEL_MAX_CHARS: importing the contracts would bundle Zod into the worker.
 const SOURCE_LABEL_LIMIT = 120;
 
-export type QueuedNotice = 'unreadable' | 'foreign';
+export type QueuedNotice = 'unreadable' | 'foreign' | 'unsaved';
 
 export const readQueuedNotice = (value: string | null): QueuedNotice | null =>
-  value === 'unreadable' || value === 'foreign' ? value : null;
+  value === 'unreadable' || value === 'foreign' || value === 'unsaved' ? value : null;
 
 export interface QueuedPageModel {
   focus: QueuedCapture | null;
@@ -171,7 +171,9 @@ function pageView(model: QueuedPageModel): View {
       ? [copy.unreadableTitle, copy.unreadableBody]
       : model.notice === 'foreign'
         ? [copy.foreignTitle, copy.foreignBody]
-        : [copy.goneTitle, copy.goneBody];
+        : model.notice === 'unsaved'
+          ? [copy.unsavedTitle, copy.unsavedBody]
+          : [copy.goneTitle, copy.goneBody];
   const icon = model.notice === null ? badge(CHECK_PATH, 'text-fg-muted') : badge(WARNING_PATH, 'text-danger');
   return { title, content: heading(icon, title, body), actions: linkButton('/inbox', copy.openInbox) };
 }

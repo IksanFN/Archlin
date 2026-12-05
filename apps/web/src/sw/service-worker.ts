@@ -6,7 +6,7 @@ import {
   newQueuedCapture,
   requireSentQueue,
   sendCapture,
-  settle,
+  shareCapture,
 } from './capture-queue';
 import type { FlushReason, QueuedCapture } from './capture-queue';
 import { openCaptureStore } from './idb-capture-store';
@@ -71,21 +71,15 @@ async function handleShare(request: Request): Promise<Response> {
 
   const draft = readShareForm(form);
   const store = openCaptureStore();
-  const label = await store.getMeta('lastSourceLabel');
+  const label = await store.getMeta('lastSourceLabel').catch(() => null);
   const record = newQueuedCapture(draft, crypto.randomUUID(), label, Date.now());
-  // Store locally before touching the network so an unreachable server or killed app never loses the share.
-  await store.put(record);
-
-  const sending: QueuedCapture = { ...record, state: 'sending', updatedAt: Date.now() };
-  await store.put(sending);
-  const outcome = await sendCapture(sending, fetch, SHARE_SEND_TIMEOUT_MS);
-  const settled = settle(sending, outcome, Date.now());
-  if (settled.kind === 'delete') {
-    await store.delete(record.clientCaptureId);
-    return redirectTo(`/capture/share/done?id=${settled.inboxItemId}&ms=${Math.max(0, Date.now() - started)}`);
+  const send = (queued: QueuedCapture) => sendCapture(queued, fetch, SHARE_SEND_TIMEOUT_MS);
+  const result = await shareCapture(store, record, send, () => Date.now());
+  if (result.kind === 'saved') {
+    return redirectTo(`/capture/share/done?id=${result.inboxItemId}&ms=${Math.max(0, Date.now() - started)}`);
   }
+  if (result.kind === 'unsaved') return redirectTo(`${QUEUED_PATH}?error=unsaved`);
 
-  await store.put(settled.record);
   const registration = sw.registration as SyncRegistration;
   await registration.sync?.register(CAPTURE_SYNC_TAG).catch(() => undefined);
   return redirectTo(`/capture/share/queued?cid=${record.clientCaptureId}`);

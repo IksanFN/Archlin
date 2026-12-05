@@ -51,6 +51,21 @@ test('a share posted from another site is refused by the worker and stores nothi
   expect(await queuedCaptureCount(page)).toBe(0);
 });
 
+test('a share the device has no room to store is still sent to the server', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the storage quota is set through the Chrome DevTools Protocol');
+  await completeSetup(page);
+  await waitForServiceWorker(page);
+  const origin = new URL(page.url()).origin;
+  const cdp = await page.context().newCDPSession(page);
+  const { usage } = await cdp.send('Storage.getUsageAndQuota', { origin });
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: usage });
+
+  await shareViaForm(page, { text: 'Disk HP penuh' });
+  await expect(page).toHaveURL(/\/capture\/share\/done\?id=/);
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin });
+  expect(await inboxItems()).toEqual([expect.objectContaining({ rawText: 'Disk HP penuh' })]);
+});
+
 const stored = async (text: string) => (await inboxItems()).filter((item) => item.rawText === text);
 
 test('a share while the server is unreachable stays on the device and is sent once on the next flush', async ({ page }) => {
