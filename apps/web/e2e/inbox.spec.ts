@@ -73,9 +73,10 @@ test('a failed save keeps the text and saving again stores one item', async ({ p
   await expect(dialog.getByRole('alert')).toContainText('Belum tersimpan. Teks tetap di sini, coba simpan lagi.');
   expect(lost()).toBe(true);
   await expect(dialog.getByLabel('Catatan')).toHaveValue('Rotasi kunci backup');
+  await dialog.getByLabel('Sumber').fill('Ditambahkan setelah gagal');
   await dialog.getByRole('button', { name: 'Simpan' }).click();
   await expect(dialog).toBeHidden();
-  expect(await inboxItems()).toHaveLength(1);
+  expect(await inboxItems()).toEqual([expect.objectContaining({ sourceLabel: 'Ditambahkan setelah gagal' })]);
 });
 
 test('text edited after a lost answer is saved as a second item instead of conflicting forever', async ({ page }) => {

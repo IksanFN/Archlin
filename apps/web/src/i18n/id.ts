@@ -111,6 +111,23 @@ export const messages = {
       label: 'Sumber',
       suggestions: 'Saran label',
     },
+    done: {
+      mobileTitle: 'Tersimpan',
+      heading: 'Tersimpan di Inbox',
+      reassurance: 'Aman ditutup, rapikan nanti dari laptop.',
+      duration: (seconds: string) => `${seconds} detik`,
+      showAll: 'Tampilkan semua',
+      deviceLabel: 'Label terakhir di HP ini. Ketuk untuk mengganti.',
+      save: 'Simpan',
+      openInbox: 'Buka Inbox',
+      saved: 'Sumber disimpan.',
+      saveFailed: 'Sumber belum tersimpan. Coba lagi.',
+      triaged: 'Item ini sudah dirapikan.',
+    },
+    files: {
+      label: 'File',
+      kinds: { image: 'Gambar', pdf: 'PDF', text: 'Teks', docx: 'DOCX', other: 'File' },
+    },
     queued: {
       appLine: 'Archlin · Share',
       title: 'Disimpan di perangkat',

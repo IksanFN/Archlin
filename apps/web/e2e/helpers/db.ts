@@ -247,3 +247,17 @@ export async function insertInboxItems(
     );
   });
 }
+
+// What a triage leaves behind (the content moves to the note), for screens that meet an item triaged elsewhere.
+export async function markInboxItemTriaged(inboxItemId: string): Promise<void> {
+  await withClient(async (client) => {
+    const result = await client.query(
+      `update public.inbox_items
+          set status = 'triaged', triaged_at = now(), snoozed_until = null, discarded_at = null,
+              raw_text = '', url = null, source_label = null, parsed = '{"format":"plain"}'::jsonb
+        where id = $1`,
+      [inboxItemId],
+    );
+    if (result.rowCount !== 1) throw new Error(`no inbox item ${inboxItemId}`);
+  });
+}

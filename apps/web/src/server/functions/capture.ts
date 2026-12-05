@@ -1,5 +1,5 @@
-import { quickCaptureInputSchema } from '@archlin/platform/contracts';
-import type { CaptureReceipt, InboxBadge } from '@archlin/platform/contracts';
+import { inboxItemIdInputSchema, quickCaptureInputSchema, updateSourceInputSchema } from '@archlin/platform/contracts';
+import type { CaptureReceipt, InboxBadge, InboxItemView } from '@archlin/platform/contracts';
 import { z } from 'zod';
 import { getContainer } from '~/server/container';
 import { authedFn, strictInput } from '~/server/fn';
@@ -22,3 +22,17 @@ export const captureSourceLabelsFn = authedFn.validator(noInput).handler(({ cont
   const { uow, capture } = getContainer();
   return uow.read(context.auth.scope, (tx) => capture.sourceLabels(tx));
 });
+
+export const inboxItemFn = authedFn
+  .validator(strictInput(inboxItemIdInputSchema))
+  .handler(({ data, context }): Promise<InboxItemView> => {
+    const { uow, capture } = getContainer();
+    return uow.read(context.auth.scope, (tx) => capture.item(tx, data.inboxItemId));
+  });
+
+export const updateCaptureSourceFn = authedFn
+  .validator(strictInput(updateSourceInputSchema))
+  .handler(({ data, context }): Promise<InboxItemView> => {
+    const { uow, capture } = getContainer();
+    return uow.write(context.auth.scope, (tx) => capture.updateSource(tx, data));
+  });

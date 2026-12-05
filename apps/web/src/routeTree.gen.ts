@@ -27,6 +27,7 @@ import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/ind
 import { Route as AppSettingsSecurityRouteImport } from './routes/_app/settings/security'
 import { Route as AppSettingsSystemRouteImport } from './routes/_app/settings/system'
 import { Route as AppSettingsTrashRouteImport } from './routes/_app/settings/trash'
+import { Route as CaptureShareDoneRouteImport } from './routes/capture.share_.done'
 import { Route as FilesInboxFileIdRouteImport } from './routes/files.inbox.$fileId'
 import { Route as AppSSpaceSlugIndexRouteImport } from './routes/_app/s/$spaceSlug/index'
 import { Route as AppSettingsNoteTypesIndexRouteImport } from './routes/_app/settings/note-types/index'
@@ -122,6 +123,11 @@ const AppSettingsTrashRoute = AppSettingsTrashRouteImport.update({
   path: '/trash',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const CaptureShareDoneRoute = CaptureShareDoneRouteImport.update({
+  id: '/capture/share_/done',
+  path: '/capture/share/done',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FilesInboxFileIdRoute = FilesInboxFileIdRouteImport.update({
   id: '/inbox/$fileId',
   path: '/inbox/$fileId',
@@ -167,6 +173,7 @@ export interface FileRoutesByFullPath {
   '/settings/security': typeof AppSettingsSecurityRoute
   '/settings/system': typeof AppSettingsSystemRoute
   '/settings/trash': typeof AppSettingsTrashRoute
+  '/capture/share/done': typeof CaptureShareDoneRoute
   '/files/inbox/$fileId': typeof FilesInboxFileIdRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/settings/note-types/$noteTypeId': typeof AppSettingsNoteTypesNoteTypeIdRoute
@@ -188,6 +195,7 @@ export interface FileRoutesByTo {
   '/settings/security': typeof AppSettingsSecurityRoute
   '/settings/system': typeof AppSettingsSystemRoute
   '/settings/trash': typeof AppSettingsTrashRoute
+  '/capture/share/done': typeof CaptureShareDoneRoute
   '/files/inbox/$fileId': typeof FilesInboxFileIdRoute
   '/settings': typeof AppSettingsIndexRoute
   '/settings/note-types/$noteTypeId': typeof AppSettingsNoteTypesNoteTypeIdRoute
@@ -214,6 +222,7 @@ export interface FileRoutesById {
   '/_app/settings/security': typeof AppSettingsSecurityRoute
   '/_app/settings/system': typeof AppSettingsSystemRoute
   '/_app/settings/trash': typeof AppSettingsTrashRoute
+  '/capture/share_/done': typeof CaptureShareDoneRoute
   '/files/inbox/$fileId': typeof FilesInboxFileIdRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/settings/note-types/$noteTypeId': typeof AppSettingsNoteTypesNoteTypeIdRoute
@@ -240,6 +249,7 @@ export interface FileRouteTypes {
     | '/settings/security'
     | '/settings/system'
     | '/settings/trash'
+    | '/capture/share/done'
     | '/files/inbox/$fileId'
     | '/settings/'
     | '/settings/note-types/$noteTypeId'
@@ -261,6 +271,7 @@ export interface FileRouteTypes {
     | '/settings/security'
     | '/settings/system'
     | '/settings/trash'
+    | '/capture/share/done'
     | '/files/inbox/$fileId'
     | '/settings'
     | '/settings/note-types/$noteTypeId'
@@ -286,6 +297,7 @@ export interface FileRouteTypes {
     | '/_app/settings/security'
     | '/_app/settings/system'
     | '/_app/settings/trash'
+    | '/capture/share_/done'
     | '/files/inbox/$fileId'
     | '/_app/settings/'
     | '/_app/settings/note-types/$noteTypeId'
@@ -302,6 +314,7 @@ export interface RootRouteChildren {
   SetupRoute: typeof SetupRoute
   ApiCaptureRoute: typeof ApiCaptureRoute
   CaptureShareRoute: typeof CaptureShareRoute
+  CaptureShareDoneRoute: typeof CaptureShareDoneRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -432,6 +445,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsTrashRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/capture/share_/done': {
+      id: '/capture/share_/done'
+      path: '/capture/share/done'
+      fullPath: '/capture/share/done'
+      preLoaderRoute: typeof CaptureShareDoneRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/files/inbox/$fileId': {
       id: '/files/inbox/$fileId'
       path: '/inbox/$fileId'
@@ -554,6 +574,7 @@ const rootRouteChildren: RootRouteChildren = {
   SetupRoute: SetupRoute,
   ApiCaptureRoute: ApiCaptureRoute,
   CaptureShareRoute: CaptureShareRoute,
+  CaptureShareDoneRoute: CaptureShareDoneRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

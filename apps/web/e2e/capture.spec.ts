@@ -8,8 +8,8 @@ import {
   waitForServiceWorker,
   waitForShellCache,
 } from './helpers/capture';
-import { inboxItems, resetAccount } from './helpers/db';
-import { ACCOUNT, completeSetup, openAccountMenu, signIn } from './helpers/flows';
+import { inboxItems, markInboxItemTriaged, resetAccount } from './helpers/db';
+import { ACCOUNT, completeSetup, gotoSettled, openAccountMenu, signIn } from './helpers/flows';
 
 test.use({ serviceWorkers: 'allow' });
 
@@ -94,4 +94,51 @@ test('sign-out counts unsent captures and clears them only on confirm', async ({
   await expect(page).toHaveURL(/\/login/);
   await expect.poll(() => queuedCaptureCount(page)).toBe(0);
   expect(await stored('Tertahan di perangkat')).toHaveLength(0);
+});
+
+test('the confirmation shows the share and its save time, and the saved source fills the next share', async ({ page }) => {
+  await completeSetup(page);
+  await waitForServiceWorker(page);
+  await shareViaForm(page, {
+    text: '[04/12/26 14.05] Rudi: Rotasi sertifikat besok pagi',
+    files: [{ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from(PNG_BYTES) }],
+  });
+  await expect(page.getByText(/Tersimpan di Inbox · \d+,\d detik/)).toBeVisible();
+  await expect(page.getByText('Rudi · 14.05')).toBeVisible();
+  await expect(page.getByText('Rotasi sertifikat besok pagi', { exact: true })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'File' }).locator('img')).toHaveJSProperty('complete', true);
+  await expect(page.getByRole('link', { name: /foto\.png/ })).toBeVisible();
+
+  const save = page.getByRole('button', { name: 'Simpan' });
+  await expect(save).toBeDisabled();
+  await page.getByLabel('Sumber').fill('Grup WA Tim Infra');
+  await save.click();
+  await expect(page.getByText('Sumber disimpan.')).toBeVisible();
+  await expect(save).toBeDisabled();
+
+  await page.goto('/');
+  await waitForServiceWorker(page);
+  await shareViaForm(page, { text: 'Server prod down' });
+  await expect(page.getByLabel('Sumber')).toHaveValue('Grup WA Tim Infra');
+  expect(await stored('Server prod down')).toEqual([expect.objectContaining({ sourceLabel: 'Grup WA Tim Infra' })]);
+});
+
+test('an item triaged elsewhere says so and locks its source', async ({ page }) => {
+  await completeSetup(page);
+  await waitForServiceWorker(page);
+  await shareViaForm(page, { text: 'Sudah dipindah ke catatan' });
+  const id = new URL(page.url()).searchParams.get('id') ?? '';
+  await markInboxItemTriaged(id);
+  await page.getByLabel('Sumber').fill('Terlambat');
+  await page.getByRole('button', { name: 'Simpan' }).click();
+  await expect(page.getByText('Item ini sudah dirapikan.')).toBeVisible();
+  await expect(page.getByLabel('Sumber')).toBeDisabled();
+});
+
+test('an unknown or missing id shows the not found screen', async ({ page }) => {
+  await completeSetup(page);
+  await gotoSettled(page, '/capture/share/done?id=01939f00-0000-7000-8000-000000000000');
+  await expect(page.getByRole('heading', { name: 'Halaman tidak ditemukan' })).toBeVisible();
+  await gotoSettled(page, '/capture/share/done?id=bukan-uuid');
+  await expect(page.getByRole('heading', { name: 'Halaman tidak ditemukan' })).toBeVisible();
 });
