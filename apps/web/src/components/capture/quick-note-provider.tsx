@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import { useSpotlight } from '~/components/search/spotlight-provider';
 import { messages } from '~/i18n/id';
 import { notifyInboxChanged } from '~/lib/inbox-sync';
+import { dropQuickNoteDraft, keepQuickNoteDraft, readQuickNoteDraft } from '~/lib/quick-note-draft';
+import type { QuickNoteDraft } from '~/lib/quick-note-draft';
 import { isQuickNoteShortcut } from '~/lib/quick-note-shortcut';
 import { QuickNoteDialog } from './quick-note-dialog';
 
@@ -29,7 +31,11 @@ export function QuickNoteProvider({ children }: { children: ReactNode }) {
     setCaptureId((current) => current ?? crypto.randomUUID());
   }, [closeSpotlight]);
 
-  const close = useCallback(() => setCaptureId(null), []);
+  // Closing or saving ends the note, and with it any copy kept from an interrupted session.
+  const close = useCallback(() => {
+    dropQuickNoteDraft();
+    setCaptureId(null);
+  }, []);
 
   const onSaved = useCallback(() => {
     close();
@@ -39,10 +45,21 @@ export function QuickNoteProvider({ children }: { children: ReactNode }) {
     });
   }, [close, navigate]);
 
-  const onSessionLost = useCallback(() => {
-    close();
-    void navigate({ to: '/login' });
-  }, [close, navigate]);
+  const onSessionLost = useCallback(
+    (draft: QuickNoteDraft) => {
+      keepQuickNoteDraft(draft);
+      setCaptureId(null);
+      void navigate({ to: '/login' });
+    },
+    [navigate],
+  );
+
+  // Back from signing in, the interrupted note opens by itself so it cannot be forgotten.
+  useEffect(() => {
+    if (readQuickNoteDraft() === null) return;
+    const frame = window.requestAnimationFrame(open);
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
 
   // On window, so it also fires while the editor has focus.
   useEffect(() => {

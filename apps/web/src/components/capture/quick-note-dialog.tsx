@@ -13,6 +13,8 @@ import { messages } from '~/i18n/id';
 import { rememberSourceLabel } from '~/lib/capture-device';
 import { messageForError } from '~/lib/client-errors';
 import { useIsMac } from '~/lib/platform';
+import { readQuickNoteDraft } from '~/lib/quick-note-draft';
+import type { QuickNoteDraft } from '~/lib/quick-note-draft';
 import { AppError } from '~/server/errors';
 import { quickCaptureFn, updateCaptureSourceFn } from '~/server/functions/capture';
 import { SourceField } from './source-field';
@@ -27,7 +29,7 @@ export interface QuickNoteDialogProps {
   triggerRef: RefObject<HTMLElement | null>;
   onClose(): void;
   onSaved(): void;
-  onSessionLost(): void;
+  onSessionLost(draft: QuickNoteDraft): void;
 }
 
 // Opened many times a day, often from the keyboard, so it does not animate (M51).
@@ -83,7 +85,7 @@ interface QuickNoteFormProps {
   textRef: RefObject<HTMLTextAreaElement | null>;
   savingRef: RefObject<boolean>;
   onSaved(): void;
-  onSessionLost(): void;
+  onSessionLost(draft: QuickNoteDraft): void;
 }
 
 function QuickNoteForm({ captureId, textRef, savingRef, onSaved, onSessionLost }: QuickNoteFormProps) {
@@ -92,11 +94,13 @@ function QuickNoteForm({ captureId, textRef, savingRef, onSaved, onSessionLost }
   const urlId = `${baseId}-url`;
   const isMac = useIsMac();
   const { suggestions } = useSourceSuggestions();
-  const captureIdRef = useRef(captureId);
+  // A note interrupted by sign-in comes back under its first id, so one that did arrive is not stored twice.
+  const [kept] = useState(readQuickNoteDraft);
+  const captureIdRef = useRef(kept?.captureId ?? captureId);
   const urlRef = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState('');
-  const [source, setSource] = useState('');
-  const [url, setUrl] = useState('');
+  const [text, setText] = useState(kept?.text ?? '');
+  const [source, setSource] = useState(kept?.source ?? '');
+  const [url, setUrl] = useState(kept?.url ?? '');
   const [urlInvalid, setUrlInvalid] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -130,7 +134,7 @@ function QuickNoteForm({ captureId, textRef, savingRef, onSaved, onSessionLost }
       setBusy(false);
       const shown = messageForError(error);
       if (shown.kind === 'redirect_login') {
-        onSessionLost();
+        onSessionLost({ captureId: captureIdRef.current, text, source, url });
         return;
       }
       // The earlier attempt did reach the server, and the text has changed since: the next save is a new item.

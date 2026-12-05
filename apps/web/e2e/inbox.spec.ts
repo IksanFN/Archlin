@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { inboxItems, insertInboxItems, pageCount, resetAccount } from './helpers/db';
-import { completeSetup, gotoSettled, reloadSettled } from './helpers/flows';
+import { completeSetup, gotoSettled, reloadSettled, signIn } from './helpers/flows';
 import { createSpace } from './helpers/knowledge';
 import { createPageWithBody, embedPending, waitForModelReady } from './helpers/search';
 import { advanceClock } from './helpers/totp';
@@ -103,6 +103,29 @@ test('the floating button opens Catat cepat on a phone width', async ({ page }) 
   await completeSetup(page);
   await page.getByRole('button', { name: 'Catat cepat' }).click();
   await expect(quickNote(page)).toBeVisible();
+});
+
+test('a session that ends during Catat cepat brings the note back after sign-in', async ({ page }) => {
+  await completeSetup(page);
+  await openQuickNote(page);
+  const dialog = quickNote(page);
+  await dialog.getByLabel('Catatan').fill('Jangan sampai hilang');
+  await dialog.getByLabel('Sumber').fill('Catat cepat · Laptop');
+  await page.context().clearCookies();
+  await dialog.getByRole('button', { name: 'Simpan' }).click();
+  await expect(page).toHaveURL(/login/);
+  await signIn(page);
+  await expect(dialog.getByLabel('Catatan')).toHaveValue('Jangan sampai hilang');
+  await expect(dialog.getByLabel('Sumber')).toHaveValue('Catat cepat · Laptop');
+  await dialog.getByRole('button', { name: 'Simpan' }).click();
+  await expect(dialog).toBeHidden();
+  expect(await inboxItems()).toEqual([expect.objectContaining({ rawText: 'Jangan sampai hilang' })]);
+  // Once saved, nothing comes back.
+  await reloadSettled(page);
+  // The shortcut listens once the reloaded page has hydrated.
+  await page.waitForLoadState('networkidle');
+  await openQuickNote(page);
+  await expect(dialog.getByLabel('Catatan')).toHaveValue('');
 });
 
 const inboxRows = (page: Page) => page.getByRole('list', { name: 'Daftar Inbox' }).getByRole('listitem');
