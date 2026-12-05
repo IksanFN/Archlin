@@ -10,7 +10,7 @@ import { fixtureMigrations, fixtureModule } from '@archlin/testing/fixture-modul
 import { sql } from 'kysely';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { blobKey, INBOX_PREVIEW_CHARS } from '../../contracts';
+import { blobKey, INBOX_PAGE_SIZE, INBOX_PREVIEW_CHARS } from '../../contracts';
 import type { InboxTab, SnoozeInput } from '../../contracts';
 import { createBlobService } from '../files';
 import type { FileStorage } from '../files';
@@ -112,7 +112,7 @@ const textFile = async (text: string): Promise<IncomingFile> => ({
   ),
 });
 
-const list = (tab: InboxTab, offset = 0, scope = scopeA()) => uow.read(scope, (tx) => service.list(tx, { tab, offset }));
+const list = (tab: InboxTab, offset = 0, scope = scopeA()) => uow.read(scope, (tx) => service.list(tx, { tab, offset, limit: INBOX_PAGE_SIZE }));
 const textsIn = async (tab: InboxTab) => (await list(tab)).items.map((item) => item.preview);
 const badge = () => uow.read(scopeA(), (tx) => service.badge(tx));
 const snooze = (inboxItemId: string, choice: { preset: 'tomorrow' | 'next_monday' } | { date: string }) =>
@@ -217,6 +217,14 @@ describe('Inbox tabs and badge', () => {
     expect([firstPage.items.length, firstPage.hasMore, firstPage.counts.new]).toEqual([50, true, 51]);
     const secondPage = await list('new', 50);
     expect([secondPage.items.map((item) => item.preview), secondPage.hasMore]).toEqual([['item 50'], false]);
+  });
+
+  it('a larger limit returns every shown item in one page, so a reload is one call', async () => {
+    for (let i = 0; i < 120; i += 1) await capture(`item ${i}`);
+    const shown = await uow.read(scopeA(), (tx) => service.list(tx, { tab: 'new', offset: 0, limit: 100 }));
+    expect([shown.items.length, shown.hasMore, shown.counts.new]).toEqual([100, true, 120]);
+    const all = await uow.read(scopeA(), (tx) => service.list(tx, { tab: 'new', offset: 0, limit: 120 }));
+    expect([all.items.length, all.hasMore]).toEqual([120, false]);
   });
 
   it('lists a preview of a long capture and leaves the whole text to the item', async () => {

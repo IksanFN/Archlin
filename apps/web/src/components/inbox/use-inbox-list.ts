@@ -26,19 +26,14 @@ export function useInboxList(tab: InboxTab) {
   const pages = useRef(1);
   const session = useRef(createSearchSession<InboxPage>());
 
-  // A reload fetches every page already shown, so an action further down does not throw the reader back to the top.
+  // A reload reads every page already shown, so an action further down does not throw the reader back to the top.
   const load = useCallback(async () => {
     const seq = session.current.next();
     try {
-      let items: InboxItemSummary[] = [];
-      let last: InboxPage | null = null;
-      for (let page = 0; page < pages.current && (last === null || last.hasMore); page += 1) {
-        last = await inboxListFn({ data: { tab, offset: page * INBOX_PAGE_SIZE } });
-        items = items.concat(last.items);
-      }
-      if (last === null || !session.current.accept(seq, last)) return;
-      setCounts(last.counts);
-      setState({ status: 'ready', tab, items: unique(items), hasMore: last.hasMore });
+      const page = await inboxListFn({ data: { tab, offset: 0, limit: pages.current * INBOX_PAGE_SIZE } });
+      if (!session.current.accept(seq, page)) return;
+      setCounts(page.counts);
+      setState({ status: 'ready', tab, items: page.items, hasMore: page.hasMore });
     } catch {
       if (session.current.latest() === seq) setState({ status: 'error' });
     }

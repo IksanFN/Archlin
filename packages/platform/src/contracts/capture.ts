@@ -122,6 +122,8 @@ export const snoozeInputSchema = z.union([
 export const inboxListInputSchema = z.strictObject({
   tab: z.enum(['new', 'snoozed', 'discarded']),
   offset: z.int().min(0).max(INBOX_OFFSET_MAX).default(0),
+  // Up to every page a reader can have loaded, so a reload after an action is one call.
+  limit: z.int().min(1).max(INBOX_OFFSET_MAX + INBOX_PAGE_SIZE).default(INBOX_PAGE_SIZE),
 });
 export const triageInputSchema = z.strictObject({
   inboxItemId: z.uuid(),

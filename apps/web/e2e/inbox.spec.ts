@@ -209,6 +209,27 @@ test('more than fifty items show Muat lebih banyak', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Muat lebih banyak' })).toBeHidden();
 });
 
+test('a change reloads every shown page in one request', async ({ page }) => {
+  await completeSetup(page);
+  await insertInboxItems(101);
+  await gotoSettled(page, '/inbox');
+  await page.getByRole('button', { name: 'Muat lebih banyak' }).click();
+  await expect(inboxRows(page)).toHaveCount(100);
+  await page.getByRole('button', { name: 'Muat lebih banyak' }).click();
+  await expect(inboxRows(page)).toHaveCount(101);
+
+  const listCalls: string[] = [];
+  page.on('request', (request) => {
+    const body = request.postData() ?? '';
+    if (request.url().includes('/_serverFn/') && body.includes('"tab"') && body.includes('"offset"')) listCalls.push(body);
+  });
+  await openQuickNote(page);
+  await quickNote(page).getByLabel('Catatan').fill('Satu lagi');
+  await page.keyboard.press('Control+Enter');
+  await expect(inboxRows(page)).toHaveCount(102);
+  expect(listCalls).toHaveLength(1);
+});
+
 test('an empty inbox offers Catat cepat', async ({ page }) => {
   await completeSetup(page);
   await gotoSettled(page, '/inbox');

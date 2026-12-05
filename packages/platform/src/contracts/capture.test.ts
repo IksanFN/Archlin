@@ -6,6 +6,7 @@ import {
   captureUrlSchema,
   inboxListInputSchema,
   INBOX_OFFSET_MAX,
+  INBOX_PAGE_SIZE,
   quickCaptureInputSchema,
   snoozeInputSchema,
   triageInputSchema,
@@ -49,9 +50,16 @@ describe('capture contracts', () => {
   });
 
   it('pages the inbox from zero up to the offset limit', () => {
-    expect(inboxListInputSchema.parse({ tab: 'new' })).toEqual({ tab: 'new', offset: 0 });
+    expect(inboxListInputSchema.parse({ tab: 'new' })).toEqual({ tab: 'new', offset: 0, limit: INBOX_PAGE_SIZE });
     expect(inboxListInputSchema.safeParse({ tab: 'new', offset: INBOX_OFFSET_MAX + 1 }).success).toBe(false);
     expect(inboxListInputSchema.safeParse({ tab: 'triaged' }).success).toBe(false);
+  });
+
+  it('lets one call read every item a reader can have loaded, and no more', () => {
+    const loadedMax = INBOX_OFFSET_MAX + INBOX_PAGE_SIZE;
+    expect(inboxListInputSchema.safeParse({ tab: 'new', limit: loadedMax }).success).toBe(true);
+    expect(inboxListInputSchema.safeParse({ tab: 'new', limit: loadedMax + 1 }).success).toBe(false);
+    expect(inboxListInputSchema.safeParse({ tab: 'new', limit: 0 }).success).toBe(false);
   });
 
   it('triage names a namespaced target', () => {

@@ -23,7 +23,6 @@ import {
   exceedsCodePoints,
   firstCodePoints,
   INBOX_AGING_DAYS,
-  INBOX_PAGE_SIZE,
   INBOX_PREVIEW_CHARS,
   SOURCE_LABEL_MAX_CHARS,
   SOURCE_LABEL_SUGGESTIONS,
@@ -398,7 +397,7 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
     return { result: await createdEntity(tx, entityId), files: files.length };
   }
 
-  async function listPage(tx: ReadTx, tab: InboxTab, offset: number, now: Date) {
+  async function listPage(tx: ReadTx, tab: InboxTab, offset: number, limit: number, now: Date) {
     const all = dbOf(tx)
       .selectFrom('inbox_items')
       .select([
@@ -414,7 +413,7 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
           : all.where('status', '=', 'discarded').orderBy('discarded_at', 'desc').orderBy('id', 'desc');
     // One row past the page tells whether there is a next one.
     return ordered
-      .limit(INBOX_PAGE_SIZE + 1)
+      .limit(limit + 1)
       .offset(offset)
       .execute();
   }
@@ -500,14 +499,14 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
 
     async list(tx, input) {
       const now = clock.now();
-      const rows = await listPage(tx, input.tab, input.offset, now);
+      const rows = await listPage(tx, input.tab, input.offset, input.limit, now);
       const counted = await inboxCountsSql(now).execute(dbOf(tx));
       const counts = counted.rows[0];
       return {
         tab: input.tab,
-        items: await summariesOf(tx, rows.slice(0, INBOX_PAGE_SIZE)),
+        items: await summariesOf(tx, rows.slice(0, input.limit)),
         counts: { new: counts?.due ?? 0, snoozed: counts?.snoozed ?? 0, discarded: counts?.discarded ?? 0 },
-        hasMore: rows.length > INBOX_PAGE_SIZE,
+        hasMore: rows.length > input.limit,
       };
     },
 
