@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { confirmIdentityIfAsked, gotoSettled } from './flows';
 
@@ -92,29 +93,29 @@ export async function shareViaForm(page: Page, input: ShareFormInput): Promise<v
   ]);
 }
 
-// The app offers its stylesheet to the worker after load; the offline page is unstyled until the worker has recorded it,
-// which happens after the file is already in the cache.
+// The offline page is unstyled until the worker has recorded the stylesheet. Polled through expect, because
+// waitForFunction takes the promise itself as truthy and returns at once.
 export async function waitForShellCache(page: Page): Promise<void> {
-  await page.waitForFunction(
-    () =>
-      new Promise<boolean>((resolve) => {
-        const open = indexedDB.open('archlin-capture');
-        open.onerror = () => resolve(false);
-        open.onsuccess = () => {
-          const db = open.result;
-          if (!db.objectStoreNames.contains('meta')) {
-            db.close();
-            resolve(false);
-            return;
-          }
-          const read = db.transaction('meta').objectStore('meta').get('stylesheet');
-          read.onsuccess = () => {
-            db.close();
-            resolve(Boolean(read.result));
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        // Opening a database that does not exist yet would create it without the worker's stores.
+        if (!(await indexedDB.databases()).some((database) => database.name === 'archlin-capture')) return false;
+        return new Promise<boolean>((resolve) => {
+          const open = indexedDB.open('archlin-capture');
+          open.onerror = () => resolve(false);
+          open.onsuccess = () => {
+            const db = open.result;
+            const read = db.transaction('meta').objectStore('meta').get('stylesheet');
+            read.onsuccess = () => {
+              db.close();
+              resolve(Boolean(read.result));
+            };
           };
-        };
+        });
       }),
-  );
+    )
+    .toBe(true);
 }
 
 export function queuedCaptureCount(page: Page): Promise<number> {
