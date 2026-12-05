@@ -8,6 +8,7 @@ const key = (over: Partial<KeyboardEvent>) => ({
   altKey: false,
   shiftKey: false,
   isComposing: false,
+  getModifierState: () => false,
   ...over,
 });
 
@@ -33,6 +34,10 @@ describe('quick note shortcut', () => {
   // AltGr reports Ctrl+Alt on Windows and types a character on several layouts, so Shift must not join the shown chord.
   it('ignores the shown chord with Shift added', () => {
     expect(isQuickNoteShortcut(key({ ctrlKey: true, altKey: true, shiftKey: true }))).toBe(false);
+  });
+
+  it('ignores AltGr, which Windows reports as Ctrl+Alt while it types a letter such as the Polish ń', () => {
+    expect(isQuickNoteShortcut(key({ ctrlKey: true, altKey: true, getModifierState: (name) => name === 'AltGraph' }))).toBe(false);
   });
 
   it('labels the shortcut per platform', () => {
