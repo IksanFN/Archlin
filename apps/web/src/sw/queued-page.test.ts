@@ -133,3 +133,14 @@ describe('queued page actions', () => {
     expect(isSameOriginReferrer('about:client', 'https://a.test')).toBe(false);
   });
 });
+
+describe('queued page pending line', () => {
+  it('counts the waiting items only beside an item that is itself waiting', () => {
+    const line = messages.capture.queued.pending(2);
+    expect(renderQueuedPage({ ...model, focus: record(), waiting: 2 })).toContain(line);
+    expect(renderQueuedPage({ ...model, focus: record({ state: 'auth_required' }), waiting: 2 })).toContain(line);
+    expect(renderQueuedPage({ ...model, focus: record({ state: 'rejected' }), waiting: 2 })).not.toContain(line);
+    expect(renderQueuedPage({ ...model, waiting: 2 })).not.toContain(line);
+    expect(renderQueuedPage({ ...model, notice: 'unreadable', waiting: 2 })).not.toContain(line);
+  });
+});
