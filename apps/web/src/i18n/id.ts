@@ -97,7 +97,8 @@ export const messages = {
       textTooLong: 'Teks terlalu panjang (maks 100.000 karakter).',
       hint: 'Masuk ke Inbox. Rapikan nanti.',
       save: 'Simpan',
-      close: 'Tutup',
+      // The button shows "Esc", so its name carries that word for speech input; parentheses would hide it from the check.
+      close: 'Tutup, Esc',
       saved: 'Masuk ke Inbox.',
       openInbox: 'Buka Inbox',
       failed: 'Belum tersimpan. Teks tetap di sini, coba simpan lagi.',
