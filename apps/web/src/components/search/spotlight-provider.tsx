@@ -1,7 +1,8 @@
 import type { SearchScope } from '@archlin/platform/contracts';
-import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { messages } from '~/i18n/id';
+import { currentPlatformIsMac, useIsMac } from '~/lib/platform';
 import { searchScopesFn } from '~/server/functions/search';
 import { Spotlight } from './spotlight';
 
@@ -14,22 +15,9 @@ interface SpotlightContextValue {
 
 const SpotlightContext = createContext<SpotlightContextValue | null>(null);
 
-interface NavigatorWithUAData extends Navigator {
-  userAgentData?: { platform?: string };
-}
-
-function isMacPlatform(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const platform = (navigator as NavigatorWithUAData).userAgentData?.platform ?? navigator.platform;
-  return /mac/i.test(platform);
-}
-
-const subscribeNoop = () => () => undefined;
-
 export function SpotlightProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
-  // Server snapshot stays false so SSR and hydration emit the Windows label; client switches to Mac after mount.
-  const isMac = useSyncExternalStore(subscribeNoop, isMacPlatform, () => false);
+  const isMac = useIsMac();
   const [scopes, setScopes] = useState<SearchScope[]>([]);
   const scopesLoadedRef = useRef(false);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -60,7 +48,7 @@ export function SpotlightProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const mac = isMacPlatform();
+    const mac = currentPlatformIsMac();
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.isComposing || event.altKey || event.shiftKey) return;
       if (event.key.toLowerCase() !== 'k') return;

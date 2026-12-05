@@ -227,3 +227,23 @@ export async function inboxItems(): Promise<
     }));
   });
 }
+
+// Writes rows straight into the Inbox, for list limits and ages that capturing one at a time cannot reach.
+export async function insertInboxItems(
+  count: number,
+  opts: { ageDays?: number; label?: string | null; text?: string } = {},
+): Promise<void> {
+  const { ageDays = 0, label = 'Skrip uji', text = 'Tangkapan' } = opts;
+  await withClient(async (client) => {
+    const owner = await client.query<{ id: string }>('select id from public.users limit 1');
+    const ownerId = owner.rows[0]?.id;
+    if (ownerId === undefined) throw new Error('no user exists to own inbox items');
+    await client.query(
+      `insert into public.inbox_items (id, owner_id, source_adapter, source_label, raw_text, parsed, status, client_capture_id, request_hash, created_at)
+       select gen_random_uuid(), $1, 'api', $3, $4 || ' ' || n, '{"format":"plain"}'::jsonb, 'new', gen_random_uuid(), repeat('0', 64),
+              now() - make_interval(days => $5::int) - make_interval(secs => ($2 - n)::double precision)
+         from generate_series(1, $2::int) as n`,
+      [ownerId, count, label, text, ageDays],
+    );
+  });
+}

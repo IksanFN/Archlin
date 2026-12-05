@@ -10,6 +10,10 @@ interface NavItemProps {
   icon: Icon;
   label: string;
   meta?: string;
+  // Amber marks a count that is waiting for the owner.
+  metaTone?: 'default' | 'attention';
+  // Read aloud instead of the bare meta, which means nothing without its column.
+  metaLabel?: string;
   selected: boolean;
 }
 
@@ -30,7 +34,7 @@ function navRowClass(rail: boolean, selected: boolean): string {
 }
 
 // Rows stay 44px tall (MOCKUPS rule 4) so they are comfortable touch targets in the mobile drawer too.
-function NavItem({ to, icon: NavIcon, label, meta, selected }: NavItemProps) {
+function NavItem({ to, icon: NavIcon, label, meta, metaTone = 'default', metaLabel, selected }: NavItemProps) {
   const { variant } = use(ShellContext);
   const rail = variant === 'rail';
 
@@ -40,14 +44,21 @@ function NavItem({ to, icon: NavIcon, label, meta, selected }: NavItemProps) {
       <span className={rail ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{label}</span>
       {meta === undefined || rail ? null : (
         <span
+          aria-hidden={metaLabel === undefined ? undefined : true}
+          data-tone={metaTone}
           className={cn(
             'font-mono text-micro transition-colors duration-[120ms]',
-            selected ? 'text-fg-secondary' : 'text-fg-muted group-hover/nav:text-fg-secondary',
+            metaTone === 'attention'
+              ? 'text-attention'
+              : selected
+                ? 'text-fg-secondary'
+                : 'text-fg-muted group-hover/nav:text-fg-secondary',
           )}
         >
           {meta}
         </span>
       )}
+      {metaLabel === undefined ? null : <span className="sr-only">{metaLabel}</span>}
     </Link>
   );
 

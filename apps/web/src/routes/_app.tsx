@@ -4,6 +4,8 @@ import { AppShell } from '@archlin/ui/shell/app-shell';
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/ssr';
 import { createFileRoute, Outlet, redirect, useLocation, useMatches } from '@tanstack/react-router';
 import { AppSidebar } from '~/components/app-sidebar';
+import { CaptureFab } from '~/components/capture/capture-fab';
+import { QuickNoteProvider } from '~/components/capture/quick-note-provider';
 import { SpotlightProvider, useSpotlight } from '~/components/search/spotlight-provider';
 import { messages } from '~/i18n/id';
 import { knowledgeClient } from '~/lib/knowledge-client';
@@ -36,6 +38,7 @@ function mobileTitleFromMatches(matches: ReadonlyArray<{ loaderData?: unknown }>
       return data.mobileTitle;
     }
   }
+  if (pathname.startsWith('/inbox')) return messages.nav.inbox;
   return pathname.startsWith('/settings') ? messages.nav.settings : messages.nav.today;
 }
 
@@ -57,18 +60,21 @@ function AppLayout() {
     // The provider also keeps knowledge server functions in the client graph so their stable ids are emitted.
     <KnowledgeClientProvider client={knowledgeClient}>
       <SpotlightProvider>
-        <AppShell
-          title={title}
-          sidebar={<AppSidebar displayName={viewer.displayName} />}
-          mobileActions={<MobileSearchAction />}
-          labels={{
-            skipToContent: messages.common.skipToContent,
-            navigation: messages.nav.label,
-            openNavigation: messages.nav.openNavigation,
-          }}
-        >
-          <Outlet />
-        </AppShell>
+        <QuickNoteProvider>
+          <AppShell
+            title={title}
+            sidebar={<AppSidebar displayName={viewer.displayName} />}
+            mobileActions={<MobileSearchAction />}
+            floatingAction={<CaptureFab />}
+            labels={{
+              skipToContent: messages.common.skipToContent,
+              navigation: messages.nav.label,
+              openNavigation: messages.nav.openNavigation,
+            }}
+          >
+            <Outlet />
+          </AppShell>
+        </QuickNoteProvider>
       </SpotlightProvider>
     </KnowledgeClientProvider>
   );
