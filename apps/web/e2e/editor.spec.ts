@@ -460,6 +460,25 @@ test('editor blocks line up on the reading column and an empty paragraph keeps i
   expect(await blank.evaluate((p) => p.clientHeight)).toBeGreaterThan(0);
 });
 
+// The button sits where a code block's copy button and the line being typed land on a phone.
+test('the floating Catat cepat button steps aside while the editor is in use on a phone', async ({ page }) => {
+  await openEditor(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fab = page.locator('[data-slot="shell-fab"]');
+  await page.getByRole('textbox', { name: 'Judul' }).click();
+  await expect(fab).toBeVisible();
+
+  await editorOf(page).click();
+  await slash(page, 'kode', 'Blok kode');
+  await expect(fab).toBeHidden();
+  // Focus moving onto the copy button stays inside the editor, so the button cannot reappear under the tap.
+  await editorOf(page).getByRole('button', { name: 'Salin' }).focus();
+  await expect(fab).toBeHidden();
+
+  await page.getByRole('textbox', { name: 'Judul' }).click();
+  await expect(fab).toBeVisible();
+});
+
 test('an empty code block from the slash menu shows no typing hint over its header', async ({ page }) => {
   await openEditor(page);
   await page.keyboard.type('Baris di atas blok kode');

@@ -14,6 +14,9 @@
 }
 /* A docked toolbar or a screen's own bottom bar owns the bottom edge, so the floating action steps aside. */
 .app-shell:has(.shell-dock:not(:empty), [data-slot="bottom-bar"]) :is([data-slot="shell-fab"], [data-slot="shell-fab-space"]) { display: none; }
+/* While an editor has focus the button would cover the line being typed and a code block's copy button; the space stays,
+   so the page does not jump. Focus-within keeps it away while a control inside the editor is being tapped. */
+.app-shell:has([contenteditable="true"]:focus-within) [data-slot="shell-fab"] { display: none; }
 .app-shell:has(.shell-dock:not(:empty)) > aside { height: 100%; }
 .app-shell:has(.shell-dock:not(:empty)) > .shell-column {
   height: 100%;
