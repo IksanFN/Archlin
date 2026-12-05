@@ -103,7 +103,10 @@ export function InboxPage({ tab, itemId, timeZone }: InboxPageProps) {
       }
       const next = items[index + 1]?.id ?? items[index - 1]?.id;
       await leaving.leave(inboxItemId);
-      if (selectedRef.current === inboxItemId) await select(next);
+      const stillHere = selectedRef.current === inboxItemId;
+      // Before the leaving state is released, or the row paints again until the reload answers.
+      list.remove(inboxItemId);
+      if (stillHere) await select(next);
       notifyInboxChanged();
       return true;
     } catch (error) {

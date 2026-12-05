@@ -77,8 +77,15 @@ export function useInboxList(tab: InboxTab) {
     }
   }, [tab]);
 
+  // Takes a row out at once; the reload that follows an action brings the counts and the rest.
+  const remove = useCallback((inboxItemId: string) => {
+    setState((current) =>
+      current.status === 'ready' ? { ...current, items: current.items.filter((item) => item.id !== inboxItemId) } : current,
+    );
+  }, []);
+
   // A list still showing another tab counts as loading.
   const shown: InboxListState = state.status === 'ready' && state.tab !== tab ? { status: 'loading' } : state;
   const canLoadMore = shown.status === 'ready' && shown.hasMore && pages.current * INBOX_PAGE_SIZE <= INBOX_OFFSET_MAX;
-  return { state: shown, counts, canLoadMore, loadingMore, moreFailed, loadMore, retry };
+  return { state: shown, counts, canLoadMore, loadingMore, moreFailed, loadMore, retry, remove };
 }

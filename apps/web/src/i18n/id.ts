@@ -235,7 +235,6 @@ export const messages = {
     suggestions: {
       title: 'Mungkin sudah ada catatannya',
       append: 'Tambahkan ke sini',
-      appendTo: (title: string) => `Tambahkan ke “${title}”`,
       duplicate: 'Kemungkinan duplikat',
       degraded: 'Pencarian makna sedang tidak tersedia. Saran memakai kata saja.',
       failed: 'Saran gagal dimuat.',

@@ -370,3 +370,20 @@ test('a list that fails to load says so and loads again on retry', async ({ page
   await page.getByRole('button', { name: 'Coba lagi' }).click();
   await expect(inboxRows(page)).toHaveText([/Tangkapan 1/]);
 });
+
+test('a discarded row stays gone while the list is still reloading', async ({ page }) => {
+  await completeSetup(page);
+  await insertInboxItems(3);
+  await gotoSettled(page, '/inbox');
+  await expect(inboxRows(page)).toHaveCount(3);
+  let slow = false;
+  await page.route('**/_serverFn/**', async (route) => {
+    if (slow && (route.request().postData() ?? '').includes('"offset"')) await new Promise((resolve) => setTimeout(resolve, 3000));
+    await route.continue();
+  });
+  slow = true;
+  await itemActions(page).getByRole('button', { name: 'Buang' }).click();
+  // Past the exit animation but well before the delayed reload answers.
+  await page.waitForTimeout(900);
+  await expect(inboxRows(page).filter({ hasText: 'Tangkapan 1' })).toHaveCount(0, { timeout: 100 });
+});
