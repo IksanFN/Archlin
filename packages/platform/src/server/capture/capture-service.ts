@@ -344,7 +344,7 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
     return row;
   }
 
-  // A triaged item lives in its note now and keeps no label, so a late resend leaves it alone.
+  // A triaged item's note already took its label, so a late resend leaves it alone.
   async function relabelUntriaged(tx: WriteTx, inboxItemId: string, sourceLabel: string | null): Promise<void> {
     const row = await lockItem(tx, inboxItemId);
     if (row.status !== 'triaged') await update(tx, row.id, { source_label: sourceLabel });
@@ -386,10 +386,9 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
         result_entity_id: entityId,
         triaged_at: clock.now(),
         snoozed_until: null,
-        // The note holds the content now; only the keys that answer a late retry stay.
+        // The note holds the content now; the retry keys stay, and the label stays for the source suggestions.
         raw_text: '',
         url: null,
-        source_label: null,
         parsed: JSON.stringify(PLAIN_CAPTURE),
       })
       .where('id', '=', row.id)

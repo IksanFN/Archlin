@@ -179,13 +179,16 @@ describe('inbox schema', () => {
   it.each([
     ['text', { rawText: 'isi' }],
     ['a url', { rawText: '', url: 'https://x.id/a' }],
-    ['a source label', { rawText: '', sourceLabel: 'Grup WA' }],
     ['a parsed chat', { rawText: '', parsed: '{"format":"whatsapp","messages":[]}' }],
   ])('a triaged row cannot keep %s', async (_case, overrides) => {
     await expect(insertItem(ownerA, { status: 'triaged', triagedAt: new Date(), ...overrides })).rejects.toMatchObject({
       code: '23514',
       constraint: 'inbox_items_triaged_cleared',
     });
+  });
+
+  it('a triaged row keeps its source label, which the source suggestions still read', async () => {
+    await expect(insertItem(ownerA, { status: 'triaged', triagedAt: new Date(), rawText: '', sourceLabel: 'Grup WA' })).resolves.toBeDefined();
   });
 
   // Every deleted entity runs this ON DELETE SET NULL lookup, under the tree lock of a Trash purge.

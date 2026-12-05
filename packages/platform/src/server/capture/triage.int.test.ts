@@ -161,7 +161,7 @@ describe('CaptureService.triage', () => {
     expect(body).toBe('server down');
   });
 
-  it('keeps only what a late retry needs once the item is triaged', async () => {
+  it('keeps only what a late retry and the source suggestions need once the item is triaged', async () => {
     const input = {
       sourceAdapter: 'share' as const,
       clientCaptureId: crypto.randomUUID(),
@@ -187,13 +187,14 @@ describe('CaptureService.triage', () => {
     expect(await stored()).toEqual({
       raw_text: '',
       url: null,
-      source_label: null,
+      source_label: 'Grup WA Tim Infra',
       parsed: { format: 'plain' },
       client_capture_id: input.clientCaptureId,
       request_hash: before.request_hash,
       result_entity_id: result.entityId,
     });
     expect(await service.capture(scopeA(), input)).toEqual({ inboxItemId, created: false });
+    expect(await uow.read(scopeA(), (tx) => service.sourceLabels(tx))).toEqual(['Grup WA Tim Infra']);
   });
 
   it('reports kind, space slug and title of the created entity', async () => {
