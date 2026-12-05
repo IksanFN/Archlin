@@ -156,6 +156,7 @@ function shareForm(options: {
   text?: string;
   url?: string;
   sourceLabel?: string;
+  sourceEdited?: boolean;
   files?: File[];
 }): FormData {
   const form = new FormData();
@@ -164,6 +165,7 @@ function shareForm(options: {
   if (options.text !== undefined) form.set('text', options.text);
   if (options.url !== undefined) form.set('url', options.url);
   if (options.sourceLabel !== undefined) form.set('sourceLabel', options.sourceLabel);
+  if (options.sourceEdited === true) form.set('sourceEdited', '1');
   for (const file of options.files ?? []) form.append('files', file);
   return form;
 }
@@ -220,6 +222,43 @@ describe('share capture and inbox files', () => {
     );
     expect(again.status).toBe(200);
     expect(await json<{ id: string; created: boolean }>(again)).toEqual({ id: firstBody.id, created: false });
+  });
+
+  it('a resend carries over a source typed on the device while it waited, and only that', async () => {
+    const clientCaptureId = systemIds.uuidv7();
+    const first = await json<{ id: string }>(await share(shareForm({ clientCaptureId, text: 'Halo', sourceLabel: 'Label bawaan' })));
+    const stored = () => uow.read(issueOwnerScope(ownerA), (tx) => capture.item(tx, first.id));
+
+    // The untouched device default must not undo a label changed on another device since the first send.
+    await uow.write(issueOwnerScope(ownerA), (tx) => capture.updateSource(tx, { inboxItemId: first.id, sourceLabel: 'Diubah di laptop' }));
+    expect((await share(shareForm({ clientCaptureId, text: 'Halo', sourceLabel: 'Label bawaan' }))).status).toBe(200);
+    expect((await stored()).sourceLabel).toBe('Diubah di laptop');
+
+    const edited = shareForm({ clientCaptureId, text: 'Halo', sourceLabel: 'Grup WA Tim Infra', sourceEdited: true });
+    expect((await share(edited)).status).toBe(200);
+    expect((await stored()).sourceLabel).toBe('Grup WA Tim Infra');
+
+    expect((await share(shareForm({ clientCaptureId, text: 'Halo', sourceLabel: '', sourceEdited: true }))).status).toBe(200);
+    expect((await stored()).sourceLabel).toBeNull();
+  });
+
+  it('a resend with a typed source after the item became a note still answers 200', async () => {
+    const clientCaptureId = systemIds.uuidv7();
+    const first = await json<{ id: string }>(await share(shareForm({ clientCaptureId, text: 'Halo' })));
+    const client = new pg.Client({ connectionString: urls.migrator });
+    await client.connect();
+    try {
+      await client.query(
+        `update public.inbox_items set status = 'triaged', triaged_at = now(), raw_text = '', url = null, source_label = null,
+           parsed = '{"format":"plain"}'::jsonb where id = $1`,
+        [first.id],
+      );
+    } finally {
+      await client.end();
+    }
+    const again = await share(shareForm({ clientCaptureId, text: 'Halo', sourceLabel: 'Terlambat', sourceEdited: true }));
+    expect(again.status).toBe(200);
+    expect(await json<{ id: string; created: boolean }>(again)).toEqual({ id: first.id, created: false });
   });
 
   it('without a session answers 401', async () => {

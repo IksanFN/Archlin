@@ -95,8 +95,8 @@ export function ApiTokensPage({ timeZone }: { timeZone: string }) {
         )}
       </div>
 
-      <section aria-labelledby={`${limitId}-example`} className="flex max-w-[760px] min-w-0 flex-col gap-2">
-        <h2 id={`${limitId}-example`} className="font-mono text-micro tracking-[0.04em] text-fg-muted uppercase">
+      <section aria-label={copy.exampleLabel} className="flex max-w-[760px] min-w-0 flex-col gap-2">
+        <h2 className="font-mono text-micro tracking-[0.04em] text-fg-muted uppercase">
           {copy.exampleLabel}
         </h2>
         {/* Wrapped rather than scrolled, so no keyboard stop is needed to read it and a phone never scrolls sideways. */}

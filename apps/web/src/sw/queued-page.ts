@@ -55,7 +55,7 @@ export async function performQueuedAction(
   }
   const trimmed = [...action.sourceLabel.trim()].slice(0, SOURCE_LABEL_LIMIT).join('');
   const sourceLabel = trimmed === '' ? null : trimmed;
-  await store.put({ ...record, sourceLabel });
+  await store.put({ ...record, sourceLabel, sourceEdited: record.sourceEdited === true || sourceLabel !== record.sourceLabel });
   await store.setMeta('lastSourceLabel', sourceLabel);
   return recordPath(action.cid);
 }

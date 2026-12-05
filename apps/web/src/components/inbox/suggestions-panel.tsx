@@ -21,13 +21,13 @@ export interface SuggestionsPanelProps {
 }
 
 export function SuggestionsPanel({ inboxItemId, busy, onAppend }: SuggestionsPanelProps) {
-  const headingId = useId();
   const load = useCallback(() => captureSuggestionsFn({ data: { inboxItemId } }), [inboxItemId]);
   const { state, reload } = useAsyncData<CaptureSuggestions>(load);
 
   return (
-    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3 border-t border-line-subtle pt-5">
-      <h3 id={headingId} className="text-small font-medium text-fg">
+    // Named directly: Firefox crashes under axe on a section labelled by its own heading.
+    <section aria-label={copy.title} className="flex min-w-0 flex-col gap-3 border-t border-line-subtle pt-5">
+      <h3 className="text-small font-medium text-fg">
         {copy.title}
       </h3>
       {state.status === 'loading' ? (

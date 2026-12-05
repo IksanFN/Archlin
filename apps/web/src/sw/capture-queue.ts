@@ -30,6 +30,8 @@ export interface QueuedCapture {
   text: string;
   url: string;
   sourceLabel: string | null;
+  // Set once the owner changes the label on the device; the default it started with never overrides the server's.
+  sourceEdited?: boolean;
   files: QueuedFile[];
   state: QueueState;
   attempts: number;
@@ -144,6 +146,7 @@ export async function sendCapture(
   body.set('text', record.text);
   body.set('url', record.url);
   body.set('sourceLabel', record.sourceLabel ?? '');
+  if (record.sourceEdited === true) body.set('sourceEdited', '1');
   for (const file of record.files) body.append('files', file.blob, file.name);
 
   try {

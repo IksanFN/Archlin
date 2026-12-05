@@ -1,4 +1,4 @@
-import { systemIds, UnsupportedMediaTypeError, ValidationError } from '@archlin/kernel';
+import { ConflictError, systemIds, UnsupportedMediaTypeError, ValidationError } from '@archlin/kernel';
 import type { Ids, Logger, OwnerScope, OwnerUnitOfWork } from '@archlin/kernel';
 import { apiCaptureJsonSchema, blobKey, CAPTURE_BODY_MAX_BYTES, captureUrlSchema } from '@archlin/platform/contracts';
 import type { CaptureReceipt, CaptureSourceAdapter } from '@archlin/platform/contracts';
@@ -98,6 +98,15 @@ async function storeCapture(
   }
 }
 
+async function relabel(scope: OwnerScope, inboxItemId: string, sourceLabel: string | null, deps: CaptureRouteDeps): Promise<void> {
+  try {
+    await deps.uow.write(scope, (tx) => deps.capture.updateSource(tx, { inboxItemId, sourceLabel }));
+  } catch (err) {
+    // A triaged item lives in its note now; refusing the resend would only strand the share on the device.
+    if (!(err instanceof ConflictError) || err.code !== 'inbox_item_triaged') throw err;
+  }
+}
+
 export async function handleShareCapture({ request, auth }: ShareRouteArgs, deps: CaptureRouteDeps): Promise<Response> {
   const { fields, files } = await readMultipart(request, CAPTURE_BODY_MAX_BYTES, 'files');
   const clientIdParsed = z.uuid().safeParse(fields.get('clientCaptureId'));
@@ -123,6 +132,8 @@ export async function handleShareCapture({ request, auth }: ShareRouteArgs, deps
     files,
     deps,
   );
+  // A resend answers with the first item, which never saw a label typed while the share waited on the device.
+  if (!receipt.created && fields.get('sourceEdited') === '1') await relabel(auth.scope, receipt.inboxItemId, sourceLabel, deps);
   // Share payloads hold personal content, so only counts and outcome reach the log (K7).
   deps.logger.info({ files: files.length, created: receipt.created }, 'share capture stored');
   return Response.json(

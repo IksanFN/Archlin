@@ -113,6 +113,17 @@ describe('queued page actions', () => {
     expect(readQueuedAction(form({ action: 'retry' }))).toBeNull();
   });
 
+  it('marks the source as typed on the device only once it differs', async () => {
+    const store = memoryStore(record({ sourceLabel: 'Label bawaan' }));
+    const noFlush = async () => new Map<string, string>();
+    await performQueuedAction({ action: 'source', cid: 'c1', sourceLabel: 'Label bawaan' }, store, noFlush);
+    expect((await store.get('c1'))?.sourceEdited).toBeFalsy();
+    await performQueuedAction({ action: 'source', cid: 'c1', sourceLabel: '' }, store, noFlush);
+    expect((await store.get('c1'))?.sourceEdited).toBe(true);
+    await performQueuedAction({ action: 'source', cid: 'c1', sourceLabel: '' }, store, noFlush);
+    expect((await store.get('c1'))?.sourceEdited).toBe(true);
+  });
+
   it('trims and bounds the source label like the server and remembers it for the next share', async () => {
     const store = memoryStore(record());
     const noFlush = async () => new Map<string, string>();

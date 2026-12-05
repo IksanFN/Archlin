@@ -147,6 +147,18 @@ describe('capture-queue', () => {
     expect((seen?.getAll('files')[0] as File).name).toBe('a.txt');
   });
 
+  it('sendCapture says the source was typed on the device only when it was', async () => {
+    const sent: (FormDataEntryValue | null)[] = [];
+    const fetcher: typeof fetch = async (_url, init) => {
+      sent.push((init?.body as FormData).get('sourceEdited'));
+      return Response.json({ id: 'i1' }, { status: 201 });
+    };
+    const untouched = newQueuedCapture(draft('halo'), 'c1', 'Label bawaan', 0);
+    await sendCapture(untouched, fetcher, 1_000);
+    await sendCapture({ ...untouched, sourceEdited: true }, fetcher, 1_000);
+    expect(sent).toEqual([null, '1']);
+  });
+
   it('sendCapture maps a timeout to retry', async () => {
     const fetcher: typeof fetch = (_url, init) =>
       new Promise((_, reject) => {

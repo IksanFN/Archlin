@@ -60,11 +60,15 @@ test('M5: a share whose answer was lost after the commit is sent again and store
   const committed = await stored(text);
   expect(committed).toHaveLength(1);
   expect(await queuedCaptureCount(page)).toBe(1);
+  await page.getByLabel('Sumber').fill('Grup WA Tim Infra');
+  await page.getByRole('button', { name: 'Simpan' }).click();
+  await expect(page.getByLabel('Sumber')).toHaveValue('Grup WA Tim Infra');
 
   reachable = true;
   await page.getByRole('button', { name: 'Coba kirim sekarang' }).click();
   await expect(page).toHaveURL(new RegExp(`/capture/share/done\\?id=${committed[0]?.id}`));
-  expect(await stored(text)).toHaveLength(1);
+  // One item still, and it carries the source typed while it waited on the device.
+  expect(await stored(text)).toEqual([expect.objectContaining({ sourceLabel: 'Grup WA Tim Infra' })]);
   await expect.poll(() => queuedCaptureCount(page)).toBe(0);
 });
 
