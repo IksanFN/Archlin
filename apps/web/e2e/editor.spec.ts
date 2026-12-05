@@ -460,6 +460,21 @@ test('editor blocks line up on the reading column and an empty paragraph keeps i
   expect(await blank.evaluate((p) => p.clientHeight)).toBeGreaterThan(0);
 });
 
+// A captured run like "hahaha…" with kerning on took 2.2 s per keystroke at 40,000 characters.
+test('a long run without spaces in a quote stays editable', async ({ page }) => {
+  await openEditor(page);
+  await pasteHtml(page, `<blockquote><p>${'ha'.repeat(20_000)}</p></blockquote>`);
+  const keystrokeMs = await editorOf(page).evaluate(async (element) => {
+    const editor = (element as unknown as { editor: { commands: { insertContent(text: string): boolean } } }).editor;
+    const started = performance.now();
+    editor.commands.insertContent('x');
+    void document.body.offsetHeight;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return performance.now() - started;
+  });
+  expect(keystrokeMs).toBeLessThan(500);
+});
+
 test('quote and table use the agreed hierarchy', async ({ page }) => {
   await openEditor(page);
   await pasteHtml(page, '<blockquote><p>Petikan</p></blockquote><table><tr><th>Kolom</th></tr><tr><td>Nilai</td></tr></table>');

@@ -3,6 +3,8 @@
   outline: none;
   /* The block handle sits in this gutter, so the pointer stays inside the editor on its way to the handle. */
   padding-inline-start: var(--kb-handle-gutter);
+  /* Kerning reshapes a run without break points on every wrapped line: 40,000 characters took 2.2 s per keystroke. */
+  font-kerning: none;
 }
 
 .kb-editor[data-gutter='outside'] .ProseMirror {
