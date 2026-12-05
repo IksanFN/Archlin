@@ -13,7 +13,12 @@ describe('motion', () => {
   });
 
   it('tabIndicatorTransform moves and scales a 1px bar under the tab', () => {
-    expect(tabIndicatorTransform(rect(10, 0, 400, 40), rect(130, 0, 80, 40))).toBe('translateX(120px) scaleX(80)');
+    expect(tabIndicatorTransform(rect(10, 0, 400, 40), rect(130, 0, 80, 40), 80)).toBe('translateX(120px) scaleX(80)');
+  });
+
+  it('tabIndicatorTransform spans the tab box, not a tab scaled down while pressed', () => {
+    // An 80px tab pressed to 0.98 draws 78.4px wide, centred where the tab is.
+    expect(tabIndicatorTransform(rect(10, 0, 400, 40), rect(130.8, 0, 78.4, 40), 80)).toBe('translateX(120px) scaleX(80)');
   });
 
   it('flipDirection follows the change', () => {

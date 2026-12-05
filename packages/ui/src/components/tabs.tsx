@@ -15,17 +15,25 @@ function TabsList({ className, children, ...props }: ComponentProps<typeof TabsP
   useLayoutEffect(() => {
     const list = listRef.current;
     if (list === null) return;
+    let live = true;
     const update = (): void => {
       const active = list.querySelector('[role="tab"][data-state="active"]');
       if (!(active instanceof HTMLElement)) return;
-      setTransform(tabIndicatorTransform(list.getBoundingClientRect(), active.getBoundingClientRect()));
+      const layoutWidth = Number.parseFloat(getComputedStyle(active).width);
+      setTransform(tabIndicatorTransform(list.getBoundingClientRect(), active.getBoundingClientRect(), layoutWidth));
     };
     update();
     const resize = new ResizeObserver(update);
     resize.observe(list);
+    // A tab can change width while the list keeps its own: a count in the label, or the web font arriving.
+    for (const tab of list.querySelectorAll('[role="tab"]')) resize.observe(tab);
+    void document.fonts.ready.then(() => {
+      if (live) update();
+    });
     const mutation = new MutationObserver(update);
     mutation.observe(list, { attributes: true, subtree: true, attributeFilter: ['data-state'] });
     return () => {
+      live = false;
       resize.disconnect();
       mutation.disconnect();
     };

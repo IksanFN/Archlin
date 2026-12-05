@@ -90,6 +90,26 @@ test('the type list and the type editor have no axe violations', async ({ page }
   await expectNoA11yViolations(page);
 });
 
+// The press scale was measured as the tab's width, and nothing measured again once the press ended.
+test('the tab underline matches the tab it marks after a click', async ({ page }) => {
+  await completeSetup(page);
+  await gotoSettled(page, '/settings/note-types');
+  await page.getByRole('link', { name: 'Runbook' }).click();
+  for (const name of ['Template', 'Field']) {
+    await page.getByRole('tab', { name }).click();
+    await expect
+      .poll(() =>
+        page.getByRole('tablist').evaluate((list) => {
+          const tab = list.querySelector('[role="tab"][data-state="active"]')?.getBoundingClientRect();
+          const bar = list.querySelector(':scope > span[aria-hidden="true"]')?.getBoundingClientRect();
+          if (tab === undefined || bar === undefined) return Number.POSITIVE_INFINITY;
+          return Math.max(Math.abs(tab.left - bar.left), Math.abs(tab.width - bar.width));
+        }),
+      )
+      .toBeLessThan(0.5);
+  }
+});
+
 test('creates a note type with fields and uses it for a page', async ({ page }) => {
   await completeSetup(page);
   await createSpace(page, 'Kerja');
