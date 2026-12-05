@@ -138,6 +138,11 @@ const parsedCaptureSchema: z.ZodType<ParsedCapture> = z.union([
 
 const PLAIN_CAPTURE: ParsedCapture = { format: 'plain' };
 
+// The date, time and sender in front of every copied chat line say nothing about its subject.
+function spokenText(rawText: string, parsed: ParsedCapture): string {
+  return parsed.format === 'whatsapp' ? parsed.messages.map((message) => message.text).join('\n') : rawText;
+}
+
 const itemNotFound = () => new NotFoundError('inbox_item_not_found', 'Item Inbox tidak ditemukan');
 const fileNotFound = () => new NotFoundError('inbox_file_not_found', 'File Inbox tidak ditemukan');
 const itemTriaged = (resultEntityId: string | null) =>
@@ -316,7 +321,12 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
     rows: readonly (SummaryRow & { preview: string; truncated: boolean })[],
   ): Promise<InboxItemSummary[]> {
     const files = await filesByItem(tx, rows.map((row) => row.id));
-    return rows.map((row) => ({ ...stateOf(row, files), preview: row.preview, truncated: row.truncated }));
+    // Parsing the 280-character head costs less than reading each row's stored parse.
+    return rows.map((row) => ({
+      ...stateOf(row, files),
+      preview: spokenText(row.preview, parseSource(row.preview)),
+      truncated: row.truncated,
+    }));
   }
 
   async function viewsOf(tx: ReadTx, rows: readonly ItemRow[]): Promise<InboxItemView[]> {
@@ -563,8 +573,7 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
 
     async suggestions(scope, input) {
       const { rawText, url, parsed } = await uow.read(scope, (tx) => item(tx, input.inboxItemId));
-      // The date, time and sender in front of every copied chat line say nothing about its subject.
-      const body = parsed.format === 'whatsapp' ? parsed.messages.map((message) => message.text).join('\n') : rawText;
+      const body = spokenText(rawText, parsed);
       const text = visibleText(body) === '' ? (url ?? '') : firstCodePoints(body, SUGGESTION_TEXT_CHARS);
       if (text.trim() === '') return { related: [], possibleDuplicate: null, degraded: [] };
       const kinds = registry.searchableKinds.filter((kind) => registry.treeableKinds.includes(kind));

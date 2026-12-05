@@ -236,6 +236,12 @@ describe('Inbox tabs and badge', () => {
     expect((await uow.read(scopeA(), (tx) => service.item(tx, id))).rawText).toHaveLength(INBOX_PREVIEW_CHARS + 5_000);
   });
 
+  it('previews a copied chat by what was said, without the date and sender of each line', async () => {
+    await capture('[04/12/26 14.05] Rudi: server down\n[04/12/26 14.06] Sinta: cek VPN dulu');
+    await capture('Catatan biasa: [bukan chat]');
+    expect(await textsIn('new')).toEqual(['server down\ncek VPN dulu', 'Catatan biasa: [bukan chat]']);
+  });
+
   it('each listed item carries its own files in order', async () => {
     await capture('dua file', { files: [await textFile('a'), await textFile('b')] });
     await capture('satu file', { files: [await textFile('c')] });
