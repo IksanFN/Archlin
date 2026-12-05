@@ -80,6 +80,19 @@ describe('renderQueuedPage', () => {
     expect(renderQueuedPage({ ...model, notice: 'unreadable' })).toContain(messages.capture.queued.unreadableTitle);
   });
 
+  it('gives every icon its own size, so a page without the stylesheet is not filled by one', () => {
+    const pages = [
+      renderQueuedPage({ ...model, focus: record(), waiting: 1 }),
+      renderQueuedPage({ ...model, focus: record({ state: 'rejected', rejection: 'rejected' }) }),
+      renderQueuedPage(model),
+    ];
+    for (const html of pages) {
+      const icons = html.match(/<svg\b[^>]*>/g) ?? [];
+      expect(icons.length).toBeGreaterThan(0);
+      for (const icon of icons) expect(icon).toMatch(/ width="22" height="22"/);
+    }
+  });
+
   it('names the stylesheet and theme it was given and carries no script or inline style', () => {
     const html = renderQueuedPage({ ...model, focus: record(), waiting: 2, stylesheet: '/assets/app-1a2b.css', theme: 'light' });
     expect(html).toContain('<link rel="stylesheet" href="/assets/app-1a2b.css">');

@@ -80,7 +80,7 @@ const FIELD = 'w-full rounded-[10px] border border-line-subtle bg-overlay px-3.5
 const copy = messages.capture.queued;
 
 function badge(path: string, tone: string): string {
-  return `<span class="flex size-12 items-center justify-center rounded-pill bg-surface ${tone}"><svg class="size-[22px]" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="${path}"/></svg></span>`;
+  return `<span class="flex size-12 items-center justify-center rounded-pill bg-surface ${tone}"><svg width="22" height="22" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="${path}"/></svg></span>`;
 }
 
 function heading(icon: string, title: string, body: string): string {

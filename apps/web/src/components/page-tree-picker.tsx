@@ -2,7 +2,7 @@ import { cn } from '@archlin/ui/lib/utils';
 import type { TreeNode } from '@archlin/platform/contracts';
 import { CaretRightIcon, FileTextIcon, FolderSimpleIcon } from '@phosphor-icons/react/ssr';
 import { useEffect, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
 import { messages } from '~/i18n/id';
 import { treeChildrenFn } from '~/server/functions/tree';
 
@@ -97,11 +97,13 @@ function PickerBranch({
               tabIndex={activeId === node.id ? 0 : -1}
               onFocus={() => onActivate(node.id)}
               className={cn(
-                'flex h-[30px] items-center gap-1 rounded-sm pr-2 text-small [@media(pointer:coarse)]:h-11',
+                // A finger's chevron column is 44px and already reads as the first step, so the row drops its base inset.
+                'flex h-[30px] items-center gap-1 rounded-sm pr-2 pl-[calc(22px+var(--indent))] text-small [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:pl-[var(--indent)]',
                 selectedId === node.id && !disabled ? 'bg-selected text-fg' : 'text-fg-secondary',
                 disabled && 'text-fg-disabled',
               )}
-              style={{ paddingLeft: 8 + 14 * (level - 1) }}
+              // Rows start at level 2, under the space root.
+              style={{ '--indent': `${14 * (level - 2)}px` } as CSSProperties}
               onClick={() => {
                 if (!disabled) onSelect(node.id, parentId);
               }}

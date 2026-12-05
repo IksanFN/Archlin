@@ -189,7 +189,7 @@ function ChipInput({
                 onClick={() => commit(option)}
                 className={cn(
                   // Stacked options grow instead of padding their hit area, which would cover the next option.
-                  'cursor-pointer rounded-sm px-2.5 py-1.5 text-small text-fg-secondary [@media(pointer:coarse)]:flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center',
+                  'cursor-pointer rounded-sm px-2.5 py-1.5 text-small wrap-anywhere text-fg-secondary [@media(pointer:coarse)]:flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center',
                   index === active ? 'bg-surface-hover text-fg' : 'hover:bg-overlay',
                 )}
               >

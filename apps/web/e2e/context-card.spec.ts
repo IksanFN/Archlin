@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { expectNoA11yViolations } from './helpers/a11y';
 import { resetAccount } from './helpers/db';
 import { completeSetup, gotoSettled, reloadSettled } from './helpers/flows';
+import { expectNoSidewaysScroll } from './helpers/layout';
 
 test.beforeEach(async () => {
   await resetAccount();
@@ -48,6 +49,28 @@ test('context, aliases, tags and type fields are saved and survive a reload', as
   await expect(page.getByLabel('Risiko', { exact: true })).toHaveValue('tinggi');
   await expect(page.getByRole('button', { name: 'Hapus alias tagihan' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hapus tag ops' })).toBeVisible();
+});
+
+test.describe('under a coarse pointer', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('a tag without break points wraps in the suggestion list', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await completeSetup(page);
+    await createSpace(page, 'Kerja');
+    await openNewPage(page, 'Quick Note');
+    const tag = 'w'.repeat(48);
+    await chipField(page, 'Tag').fill(tag);
+    await chipField(page, 'Tag').press('Enter');
+    await expect(page.getByRole('button', { name: `Hapus tag ${tag}` })).toBeVisible();
+
+    await gotoSettled(page, '/s/kerja');
+    await openNewPage(page, 'Quick Note');
+    await page.setViewportSize({ width: 320, height: 640 });
+    await chipField(page, 'Tag').fill('www');
+    await expect(page.getByRole('option', { name: tag })).toBeVisible();
+    await expectNoSidewaysScroll(page.getByRole('option', { name: tag }).locator('..'), 'tag suggestions');
+  });
 });
 
 test('an existing tag is suggested on another page and the folded card stays folded after a reload', async ({ page }) => {

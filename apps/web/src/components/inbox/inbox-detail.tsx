@@ -166,11 +166,8 @@ function ItemHeader({ item, timeZone }: { item: InboxItemView; timeZone: string 
   const aging = item.status !== 'discarded' && isAging(item.createdAt, now);
   const age = ageLabel(item.createdAt, now);
   const name = meta?.sender ?? copy.adapters[item.sourceAdapter];
-  const details = [
-    meta === null ? null : item.sourceLabel,
-    meta?.sentAt ? formatSentDateTime(meta.sentAt) : age,
-    meta === null ? (item.sourceLabel ?? copy.noSource) : null,
-  ].filter((part): part is string => part !== null && part !== undefined);
+  const when = meta?.sentAt ? formatSentDateTime(meta.sentAt) : age;
+  const label = meta === null ? (item.sourceLabel ?? copy.noSource) : item.sourceLabel;
 
   return (
     <header className="flex min-w-0 flex-wrap items-center gap-3">
@@ -180,7 +177,23 @@ function ItemHeader({ item, timeZone }: { item: InboxItemView; timeZone: string 
       {/* On a phone the age badge drops to its own line, so the sender and time are not cut short. */}
       <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-2.75rem)]">
         <h2 className="truncate text-small font-medium text-fg">{name}</h2>
-        <p className="font-mono text-micro tracking-[0.04em] break-words text-fg-muted uppercase sm:truncate">{details.join(' · ')}</p>
+        {/* Only the label gives way on a narrow line: a long one must not push the time out of sight. */}
+        <p className="font-mono text-micro tracking-[0.04em] break-words text-fg-muted uppercase sm:flex">
+          {meta === null ? (
+            <>
+              <span className="sm:shrink-0 sm:whitespace-pre">{when} · </span>
+              <span className="sm:min-w-0 sm:truncate">{label}</span>
+            </>
+          ) : (
+            <>
+              {label === null ? null : <span className="sm:min-w-0 sm:truncate">{label}</span>}
+              <span className="sm:shrink-0 sm:whitespace-pre">
+                {label === null ? '' : ' · '}
+                {when}
+              </span>
+            </>
+          )}
+        </p>
       </div>
       <span
         className={cn(

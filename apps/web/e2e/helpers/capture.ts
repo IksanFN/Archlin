@@ -12,11 +12,16 @@ export interface ShareFormInput {
 // Posts what the service worker posts, for specs that keep the worker blocked.
 export async function postShare(
   page: Page,
-  input: { text: string; file?: { name: string; mimeType: string; buffer: Buffer } },
+  input: { text: string; sourceLabel?: string; file?: { name: string; mimeType: string; buffer: Buffer } },
 ): Promise<{ id: string }> {
   const response = await page.context().request.post('/capture/share', {
     headers: { origin: new URL(page.url()).origin },
-    multipart: { text: input.text, clientCaptureId: randomUUID(), ...(input.file === undefined ? {} : { files: input.file }) },
+    multipart: {
+      text: input.text,
+      clientCaptureId: randomUUID(),
+      ...(input.sourceLabel === undefined ? {} : { sourceLabel: input.sourceLabel }),
+      ...(input.file === undefined ? {} : { files: input.file }),
+    },
   });
   if (response.status() !== 201) throw new Error(`/capture/share answered ${response.status()}`);
   return (await response.json()) as { id: string };
@@ -87,9 +92,29 @@ export async function shareViaForm(page: Page, input: ShareFormInput): Promise<v
   ]);
 }
 
-// The app offers its stylesheet to the worker after load; the offline page is unstyled until that has landed.
+// The app offers its stylesheet to the worker after load; the offline page is unstyled until the worker has recorded it,
+// which happens after the file is already in the cache.
 export async function waitForShellCache(page: Page): Promise<void> {
-  await page.waitForFunction(async () => (await (await caches.open('archlin-shell-v1')).keys()).some((request) => request.url.endsWith('.css')));
+  await page.waitForFunction(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const open = indexedDB.open('archlin-capture');
+        open.onerror = () => resolve(false);
+        open.onsuccess = () => {
+          const db = open.result;
+          if (!db.objectStoreNames.contains('meta')) {
+            db.close();
+            resolve(false);
+            return;
+          }
+          const read = db.transaction('meta').objectStore('meta').get('stylesheet');
+          read.onsuccess = () => {
+            db.close();
+            resolve(Boolean(read.result));
+          };
+        };
+      }),
+  );
 }
 
 export function queuedCaptureCount(page: Page): Promise<number> {

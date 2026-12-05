@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { expectTouchHitArea } from './helpers/a11y';
+import { postShare } from './helpers/capture';
 import { inboxItems, insertInboxItems, pageCount, resetAccount } from './helpers/db';
 import { completeSetup, gotoSettled, reloadSettled, signIn } from './helpers/flows';
 import { createSpace } from './helpers/knowledge';
+import { expectNoSidewaysScroll, expectTextNotClipped } from './helpers/layout';
 import { createPageWithBody, embedPending, waitForModelReady } from './helpers/search';
 import { advanceClock } from './helpers/totp';
 
@@ -352,6 +355,69 @@ test('triaging an item another tab already triaged shows a clear message and no 
   await expect(newNoteDialog(second)).toBeHidden();
   await expect(second.getByRole('heading', { name: 'Inbox bersih.' })).toBeVisible();
   expect(await pageCount()).toBe(1);
+});
+
+const LONG_LABEL = 'Grup WhatsApp Tim Infrastruktur dan Operasional Gedung Utama lantai tiga sayap timur Grup WhatsApp Tim Infrastruktur dan';
+
+test('the time a message was sent stays visible beside a long source label or sender', async ({ page }) => {
+  await completeSetup(page);
+  const { id } = await postShare(page, { text: '[04/12/26 14.05] Rudi: Pindah VPN', sourceLabel: LONG_LABEL.slice(0, 120) });
+  await gotoSettled(page, `/inbox?item=${id}`);
+  await expectTextNotClipped(page.getByRole('article').locator('header'), '14.05');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const long = await postShare(page, { text: '[04/12/26 14.07] Rudi Hartono Wijaya Kusuma Negara Sosrokartono: Siap' });
+  await gotoSettled(page, `/capture/share/done?id=${long.id}`);
+  await expectTextNotClipped(page.getByRole('main'), '14.07');
+});
+
+test.describe('under a coarse pointer', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 1440, height: 900 } });
+  const phone = { width: 390, height: 844 };
+
+  test('a source label without break points wraps in the suggestion list', async ({ page }) => {
+    await completeSetup(page);
+    await insertInboxItems(1, { label: 'L'.repeat(120) });
+    await page.setViewportSize(phone);
+    await gotoSettled(page, '/');
+    await page.getByRole('button', { name: 'Catat cepat' }).click();
+    await quickNote(page).getByLabel('Sumber').click();
+    await expect(quickNote(page).getByRole('option')).toHaveCount(1);
+    await expectNoSidewaysScroll(quickNote(page).getByRole('listbox'), 'source suggestions');
+  });
+
+  test('the action in a toast has a 44px hit area', async ({ page }) => {
+    await completeSetup(page);
+    await insertInboxItems(2);
+    await page.setViewportSize(phone);
+    await gotoSettled(page, '/inbox');
+    await page.getByRole('link', { name: /Tangkapan 1/ }).click();
+    await itemActions(page).getByRole('button', { name: 'Lainnya' }).click();
+    await page.getByRole('menuitem', { name: 'Buang' }).click();
+    const toast = page.locator('[data-sonner-toast]').filter({ hasText: 'Dibuang.' });
+    await expect(toast).toBeVisible();
+    // The toast slides in; its box is only final once that has finished.
+    await page.waitForTimeout(600);
+    await expectTouchHitArea(toast.getByRole('button', { name: 'Pulihkan' }), 'toast action');
+  });
+
+  test('a child page sits one step in from the space root in the parent picker', async ({ page }) => {
+    await completeSetup(page);
+    const { slug } = await createSpace(page, 'Kerja');
+    await createPageWithBody(page, { space: slug, title: 'Jadwal backup', body: 'Isi' });
+    await insertInboxItems(1);
+    await page.setViewportSize(phone);
+    await gotoSettled(page, '/inbox');
+    await page.getByRole('link', { name: /Tangkapan 1/ }).click();
+    await itemActions(page).getByRole('button', { name: 'Jadikan catatan baru' }).click();
+    const picker = newNoteDialog(page).getByRole('tree', { name: 'Induk (opsional)' });
+    const child = await picker.getByText('Jadwal backup', { exact: true }).boundingBox();
+    const root = await picker.getByRole('treeitem', { name: 'Tanpa induk' }).locator('svg').boundingBox();
+    const childRow = await picker.getByRole('treeitem', { name: 'Jadwal backup' }).locator('svg').last().boundingBox();
+    expect(child).not.toBeNull();
+    // Icon to icon: one level of indent plus the chevron column, not a whole second touch target.
+    expect((childRow?.x ?? 0) - (root?.x ?? 0)).toBeLessThanOrEqual(48);
+  });
 });
 
 // Last in the file: it moves the server clock, which stays moved for the rest of the run.

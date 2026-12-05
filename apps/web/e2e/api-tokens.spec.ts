@@ -3,6 +3,7 @@ import type { APIRequestContext } from '@playwright/test';
 import { createApiToken } from './helpers/capture';
 import { inboxItems, insertApiTokens, resetAccount } from './helpers/db';
 import { completeSetup, gotoSettled } from './helpers/flows';
+import { expectNoSidewaysScroll } from './helpers/layout';
 
 test.beforeEach(async () => {
   await resetAccount();
@@ -38,6 +39,15 @@ test('a revoked token gets 401', async ({ page, request }) => {
   await expect(confirm).toBeHidden();
   await expect(page.getByText('Dicabut', { exact: true })).toBeVisible();
   expect((await capture(request, token)).status()).toBe(401);
+});
+
+test('a token name without break points wraps inside the revoke dialog', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await completeSetup(page);
+  await createApiToken(page, 'N'.repeat(80));
+  await page.getByRole('button', { name: 'Selesai' }).click();
+  await page.getByRole('button', { name: 'Cabut' }).click();
+  await expectNoSidewaysScroll(page.getByRole('dialog'), 'revoke dialog');
 });
 
 test('security events list the token creation and revocation', async ({ page }) => {

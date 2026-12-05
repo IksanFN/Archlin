@@ -161,7 +161,7 @@ function RevokeDialog({ token, onClose, onRevoked }: { token: ApiTokenSummary | 
     <Dialog open={token !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent {...focus}>
         <DialogHeader>
-          <DialogTitle className="break-words">{token === null ? '' : copy.revokeTitle(token.name)}</DialogTitle>
+          <DialogTitle>{token === null ? '' : copy.revokeTitle(token.name)}</DialogTitle>
           <DialogDescription>{copy.revokeBody}</DialogDescription>
         </DialogHeader>
         <DialogFooter>

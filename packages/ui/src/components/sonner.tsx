@@ -32,7 +32,8 @@ function Toaster({ toastOptions, position, ...props }: ToasterProps) {
         error: <WarningIcon size={18} className="text-danger" />,
         loading: <CircleNotchIcon size={18} className="animate-spin" />,
       }}
-      toastOptions={{ duration: 5000, classNames: { toast: 'text-small shadow-overlay!' }, ...toastOptions }}
+      // Sonner draws its action 24px tall, so the hit area is padded rather than the button grown.
+      toastOptions={{ duration: 5000, classNames: { toast: 'text-small shadow-overlay!', actionButton: 'relative touch-hit' }, ...toastOptions }}
       style={
         {
           '--width': 'min(420px, calc(100vw - 32px))',

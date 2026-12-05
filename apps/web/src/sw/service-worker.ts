@@ -64,7 +64,7 @@ async function handleShare(request: Request): Promise<Response> {
   const store = openCaptureStore();
   const label = await store.getMeta('lastSourceLabel');
   const record = newQueuedCapture(draft, crypto.randomUUID(), label, Date.now());
-  // Store locally before touching the network so an unreachable server or killed app never loses the share (R25).
+  // Store locally before touching the network so an unreachable server or killed app never loses the share.
   await store.put(record);
 
   const sending: QueuedCapture = { ...record, state: 'sending', updatedAt: Date.now() };

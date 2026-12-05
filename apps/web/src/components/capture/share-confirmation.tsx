@@ -121,7 +121,10 @@ function SharedMessage({ item }: { item: InboxItemView }) {
       {meta === null ? null : (
         <p className="flex min-w-0 items-center gap-2 font-mono text-micro tracking-[0.4px] text-fg-muted uppercase">
           <ChatCircleIcon aria-hidden="true" size={14} className="shrink-0" />
-          <span className="truncate">{meta.sentAt === null ? meta.sender : `${meta.sender} · ${formatSentTime(meta.sentAt)}`}</span>
+          <span className="flex min-w-0">
+            <span className="truncate">{meta.sender}</span>
+            {meta.sentAt === null ? null : <span className="shrink-0 whitespace-pre"> · {formatSentTime(meta.sentAt)}</span>}
+          </span>
         </p>
       )}
       {text === '' ? null : <ClampedText text={text} />}
