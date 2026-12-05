@@ -1,4 +1,5 @@
 import type { ShareDraft } from './capture-queue';
+import { isSameOriginReferrer } from './queued-page';
 
 const stringField = (form: FormData, key: string): string => {
   const value = form.get(key);
@@ -16,4 +17,9 @@ export function readShareForm(form: FormData): ShareDraft {
     url: stringField(form, 'url'),
     files,
   };
+}
+
+// The worker resends with the session cookie, so a post another site navigated here would pass the server's CSRF check.
+export function acceptsShareFrom(referrer: string, origin: string): boolean {
+  return referrer === '' || isSameOriginReferrer(referrer, origin);
 }

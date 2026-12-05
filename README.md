@@ -158,6 +158,7 @@ Catat cepat dibuka dengan `Ctrl+Alt+N` (Windows dan Linux) atau `⌘⌥N` (macOS
 - Isi catatan, kueri pencarian, dan embedding tidak keluar dari server; tidak ada telemetri dan tidak ada CDN. Log tidak mencatat isi catatan.
 - Sesi memakai cookie `__Host-archlin_session`, CSP tetap tanpa `unsafe-eval`, dan CSRF diperiksa untuk setiap server function.
 - Aplikasi berjalan sebagai role `cortex_app` (tanpa DDL) dengan RLS aktif. Migrasi memakai `cortex_migrator`, backup memakai `cortex_backup`.
+- Service worker menolak share yang dikirim halaman dari situs lain. Halaman yang menyembunyikan referrer (`referrerpolicy="no-referrer"`) tidak bisa dibedakan dari share Android, jadi selama Anda masuk, situs mana pun yang Anda buka di browser itu bisa menambah item ke Inbox. Server membatasinya 30 share per menit per sesi. Risiko ini belum ditutup; item asing cukup dibuang dari Inbox.
 - Jangan memasang proxy pihak ketiga yang mengakhiri TLS di depan aplikasi: itu bertentangan dengan keputusan D20 di spec.
 - File `.env`, `.env.migrate`, dan kunci privat backup tidak pernah masuk Git. Hook pre-commit dan `gitleaks git --redact --config .gitleaks.toml` memindai secret; kredensial lokal yang sengaja ada di repo (database sekali pakai di `127.0.0.1`) dikecualikan di `.gitleaks.toml`.
 

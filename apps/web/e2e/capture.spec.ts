@@ -31,6 +31,26 @@ test('a share is stored through the service worker and redirects to the confirma
   ]);
 });
 
+test('a share posted from another site is refused by the worker and stores nothing', async ({ page }) => {
+  await completeSetup(page);
+  await waitForServiceWorker(page);
+  const action = new URL('/capture/share', page.url()).href;
+  await page.route('http://evil.example/**', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><form method="post" enctype="multipart/form-data" action="${action}"><input type="hidden" name="text" value="Disisipkan situs lain"></form>`,
+    }),
+  );
+  await page.goto('http://evil.example/');
+  await Promise.all([
+    page.waitForURL(/\/capture\/share\/queued\?error=foreign$/),
+    page.locator('form').evaluate((form: HTMLFormElement) => form.submit()),
+  ]);
+  await expect(page.getByRole('heading', { name: 'Share ditolak' })).toBeVisible();
+  expect(await inboxItems()).toEqual([]);
+  expect(await queuedCaptureCount(page)).toBe(0);
+});
+
 const stored = async (text: string) => (await inboxItems()).filter((item) => item.rawText === text);
 
 test('a share while the server is unreachable stays on the device and is sent once on the next flush', async ({ page }) => {

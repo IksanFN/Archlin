@@ -9,6 +9,8 @@ import { getContainer } from './container';
 import { AppError } from './errors';
 import { asAppError, contentDisposition } from './file-routes';
 import { readMultipart } from './multipart';
+import { createFixedWindowLimiter, spendOrRefuse } from './rate-limiter';
+import type { FixedWindowLimiter } from './rate-limiter';
 import { readJsonBody } from './route-wrappers';
 
 export interface CaptureRouteDeps {
@@ -17,11 +19,17 @@ export interface CaptureRouteDeps {
   files: FileStorage;
   ids: Ids;
   logger: Logger;
+  shareLimiter: FixedWindowLimiter;
 }
 
+// Bounds what a post that slips past the worker's referrer check can store; a queue flush that hits it retries later.
+const SHARES_PER_MINUTE = 30;
+let shareLimiter: FixedWindowLimiter | undefined;
+
 export function captureRouteDeps(): CaptureRouteDeps {
-  const { uow, capture, files, logger } = getContainer();
-  return { uow, capture, files, ids: systemIds, logger };
+  const { uow, capture, files, logger, clock } = getContainer();
+  shareLimiter ??= createFixedWindowLimiter({ limit: SHARES_PER_MINUTE, windowMs: 60_000, clock });
+  return { uow, capture, files, ids: systemIds, logger, shareLimiter };
 }
 
 interface ShareRouteArgs {
@@ -108,6 +116,7 @@ async function relabel(scope: OwnerScope, inboxItemId: string, sourceLabel: stri
 }
 
 export async function handleShareCapture({ request, auth }: ShareRouteArgs, deps: CaptureRouteDeps): Promise<Response> {
+  spendOrRefuse(deps.shareLimiter, auth.sessionPublicId);
   const { fields, files } = await readMultipart(request, CAPTURE_BODY_MAX_BYTES, 'files');
   const clientIdParsed = z.uuid().safeParse(fields.get('clientCaptureId'));
   if (!clientIdParsed.success) {

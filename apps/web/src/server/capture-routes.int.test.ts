@@ -35,6 +35,7 @@ import { captureSettings } from '../../../../archlin.config';
 import { handleApiCapture, handleInboxFileDownload, handleShareCapture } from './capture-routes';
 import type { CaptureRouteDeps } from './capture-routes';
 import { SESSION_COOKIE } from './cookie-names';
+import { createFixedWindowLimiter } from './rate-limiter';
 import { authedStreamRoute, tokenStreamRoute } from './route-wrappers';
 import type { RouteDeps } from './route-wrappers';
 
@@ -148,7 +149,8 @@ const routeDeps: RouteDeps = {
   },
 };
 
-const captureDeps = (): CaptureRouteDeps => ({ uow, capture, files: storage, ids: systemIds, logger });
+const shareLimiter = createFixedWindowLimiter({ limit: 1_000, windowMs: 60_000, clock });
+const captureDeps = (): CaptureRouteDeps => ({ uow, capture, files: storage, ids: systemIds, logger, shareLimiter });
 
 function shareForm(options: {
   clientCaptureId?: string | null;

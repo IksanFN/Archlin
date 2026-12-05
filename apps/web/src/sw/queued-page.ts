@@ -8,10 +8,15 @@ export const QUEUED_PAGE_CSP =
 // Mirrors SOURCE_LABEL_MAX_CHARS: importing the contracts would bundle Zod into the worker.
 const SOURCE_LABEL_LIMIT = 120;
 
+export type QueuedNotice = 'unreadable' | 'foreign';
+
+export const readQueuedNotice = (value: string | null): QueuedNotice | null =>
+  value === 'unreadable' || value === 'foreign' ? value : null;
+
 export interface QueuedPageModel {
   focus: QueuedCapture | null;
   waiting: number;
-  notice: 'unreadable' | null;
+  notice: QueuedNotice | null;
   stylesheet: string | null;
   theme: 'dark' | 'light';
 }
@@ -161,10 +166,14 @@ function recordView(record: QueuedCapture): View {
 
 function pageView(model: QueuedPageModel): View {
   if (model.focus !== null) return recordView(model.focus);
-  const unreadable = model.notice === 'unreadable';
-  const title = unreadable ? copy.unreadableTitle : copy.goneTitle;
-  const icon = unreadable ? badge(WARNING_PATH, 'text-danger') : badge(CHECK_PATH, 'text-fg-muted');
-  return { title, content: heading(icon, title, unreadable ? copy.unreadableBody : copy.goneBody), actions: linkButton('/inbox', copy.openInbox) };
+  const [title, body] =
+    model.notice === 'unreadable'
+      ? [copy.unreadableTitle, copy.unreadableBody]
+      : model.notice === 'foreign'
+        ? [copy.foreignTitle, copy.foreignBody]
+        : [copy.goneTitle, copy.goneBody];
+  const icon = model.notice === null ? badge(CHECK_PATH, 'text-fg-muted') : badge(WARNING_PATH, 'text-danger');
+  return { title, content: heading(icon, title, body), actions: linkButton('/inbox', copy.openInbox) };
 }
 
 export function renderQueuedPage(model: QueuedPageModel): string {

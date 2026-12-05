@@ -10,8 +10,16 @@ import {
 } from './capture-queue';
 import type { FlushReason, QueuedCapture } from './capture-queue';
 import { openCaptureStore } from './idb-capture-store';
-import { QUEUED_PAGE_CSP, QUEUED_PATH, isSameOriginReferrer, performQueuedAction, readQueuedAction, renderQueuedPage } from './queued-page';
-import { readShareForm } from './share-form';
+import {
+  QUEUED_PAGE_CSP,
+  QUEUED_PATH,
+  isSameOriginReferrer,
+  performQueuedAction,
+  readQueuedAction,
+  readQueuedNotice,
+  renderQueuedPage,
+} from './queued-page';
+import { acceptsShareFrom, readShareForm } from './share-form';
 import { SHELL_CACHE, cacheShell, isShellAsset, isShellStylesheet } from './shell-cache';
 
 interface SyncManager {
@@ -52,6 +60,7 @@ function runFlush(reason: FlushReason): Promise<ReadonlyMap<string, string>> {
 const redirectTo = (path: string): Response => Response.redirect(new URL(path, sw.location.origin).href, 303);
 
 async function handleShare(request: Request): Promise<Response> {
+  if (!acceptsShareFrom(request.referrer, sw.location.origin)) return redirectTo(`${QUEUED_PATH}?error=foreign`);
   const started = Date.now();
   let form: FormData;
   try {
@@ -89,7 +98,7 @@ async function showQueuedPage(url: URL): Promise<Response> {
   const html = renderQueuedPage({
     focus: records.find((record) => record.clientCaptureId === url.searchParams.get('cid')) ?? null,
     waiting: records.filter((record) => record.state !== 'rejected').length,
-    notice: url.searchParams.get('error') === 'unreadable' ? 'unreadable' : null,
+    notice: readQueuedNotice(url.searchParams.get('error')),
     stylesheet: stylesheet !== null && isShellStylesheet(stylesheet) ? stylesheet : null,
     theme: (await store.getMeta('theme')) === 'light' ? 'light' : 'dark',
   });

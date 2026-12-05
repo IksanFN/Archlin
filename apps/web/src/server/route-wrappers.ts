@@ -1,4 +1,4 @@
-import { ForbiddenError, RateLimitedError, systemIds, UnauthorizedError, ValidationError } from '@archlin/kernel';
+import { ForbiddenError, systemIds, UnauthorizedError, ValidationError } from '@archlin/kernel';
 import type { Clock, Logger, OwnerScope } from '@archlin/kernel';
 import type { AuthContext, AuthService } from '@archlin/platform/server';
 import type { z } from 'zod';
@@ -6,7 +6,7 @@ import { getContainer } from './container';
 import { SESSION_COOKIE } from './cookie-names';
 import { AppError, payloadTooLarge, toAppError } from './errors';
 import { MAX_BODY_BYTES } from './limits';
-import { createFixedWindowLimiter } from './rate-limiter';
+import { createFixedWindowLimiter, spendOrRefuse } from './rate-limiter';
 import type { FixedWindowLimiter } from './rate-limiter';
 
 // Plain HTTP endpoints (spec 12.1). Server functions go through fn.ts; this file covers the few routes that must be
@@ -160,10 +160,7 @@ async function authorizeToken(
   if (!api.scopes.includes(scope)) {
     throw new ForbiddenError('insufficient_scope', 'Token tidak memiliki izin untuk aksi ini');
   }
-  const decision = getLimiter(resolved.clock).take(api.tokenId);
-  if (!decision.allowed) {
-    throw new RateLimitedError('rate_limited', 'Terlalu banyak permintaan', { retryAfterSeconds: decision.retryAfterSeconds });
-  }
+  spendOrRefuse(getLimiter(resolved.clock), api.tokenId);
   return { owner: api.owner, tokenId: api.tokenId };
 }
 

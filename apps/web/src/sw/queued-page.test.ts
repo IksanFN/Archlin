@@ -80,6 +80,12 @@ describe('renderQueuedPage', () => {
     expect(renderQueuedPage({ ...model, notice: 'unreadable' })).toContain(messages.capture.queued.unreadableTitle);
   });
 
+  it('says a share from another site was refused, without claiming it was kept', () => {
+    const html = renderQueuedPage({ ...model, notice: 'foreign' });
+    expect(html).toContain(messages.capture.queued.foreignTitle);
+    expect(html).not.toContain(messages.capture.queued.title);
+  });
+
   it('gives every icon its own size, so a page without the stylesheet is not filled by one', () => {
     const pages = [
       renderQueuedPage({ ...model, focus: record(), waiting: 1 }),
