@@ -1,4 +1,4 @@
-import { visibleText } from '@archlin/platform/contracts';
+import { API_TOKEN_NAME_MAX_CHARS, visibleText } from '@archlin/platform/contracts';
 import { Button } from '@archlin/ui/components/button';
 import { CopyButton } from '@archlin/ui/components/copy-button';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@archlin/ui/components/dialog';
@@ -16,7 +16,6 @@ import { createApiTokenFn } from '~/server/functions/api-tokens';
 import { useReauth } from '../reauth-dialog';
 
 const copy = messages.settings.apiTokens;
-const NAME_MAX_CHARS = 80;
 
 export function CreateTokenDialog({ open, onClose, onCreated }: { open: boolean; onClose(): void; onCreated(): void }) {
   // The token lives only here: the server keeps its hash, so closing the dialog drops the last copy.
@@ -98,7 +97,7 @@ function NameForm({ onCreated }: { onCreated(token: string): void }) {
             ref={inputRef}
             autoFocus
             autoComplete="off"
-            maxLength={NAME_MAX_CHARS}
+            maxLength={API_TOKEN_NAME_MAX_CHARS}
             className="[@media(pointer:coarse)]:h-11"
             leadingIcon={<TagIcon aria-hidden="true" />}
             value={name}

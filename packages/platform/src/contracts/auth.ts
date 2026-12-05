@@ -43,7 +43,10 @@ export const securityEventsInputSchema = z.strictObject({ limit: z.number().int(
 export const API_TOKEN_SCOPES = ['capture:write'] as const;
 export type ApiTokenScope = (typeof API_TOKEN_SCOPES)[number];
 export const API_TOKEN_ACTIVE_MAX = 20;
-export const createApiTokenInputSchema = z.strictObject({ name: z.string().transform(visibleText).pipe(z.string().min(1).max(80)) });
+export const API_TOKEN_NAME_MAX_CHARS = 80;
+export const createApiTokenInputSchema = z.strictObject({
+  name: z.string().transform(visibleText).pipe(z.string().min(1).max(API_TOKEN_NAME_MAX_CHARS)),
+});
 export const apiTokenIdInputSchema = z.strictObject({ tokenId: z.uuid() });
 
 export type CreateApiTokenInput = z.infer<typeof createApiTokenInputSchema>;

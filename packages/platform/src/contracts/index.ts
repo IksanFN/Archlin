@@ -1,5 +1,6 @@
 export {
   API_TOKEN_ACTIVE_MAX,
+  API_TOKEN_NAME_MAX_CHARS,
   API_TOKEN_SCOPES,
   apiTokenIdInputSchema,
   changePasswordInputSchema,
