@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { isAcceptedCaptureMime } from '@archlin/platform/server';
-import { ARCHLIN_MARK } from '@archlin/ui/shell/logo-mark';
+import { ARCHLIN_MARK } from '@archlin/ui/lib/archlin-mark';
 import { describe, expect, it } from 'vitest';
 import { messages } from '../i18n/id';
 

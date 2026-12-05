@@ -1,4 +1,5 @@
 import { SOURCE_LABEL_MAX_CHARS } from '@archlin/platform/contracts';
+import { ARCHLIN_MARK, ARCHLIN_MARK_TIGHT_VIEW_BOX } from '@archlin/ui/lib/archlin-mark';
 import { describe, expect, it } from 'vitest';
 import { messages } from '../i18n/id';
 import { newQueuedCapture } from './capture-queue';
@@ -101,8 +102,14 @@ describe('renderQueuedPage', () => {
     for (const html of pages) {
       const icons = html.match(/<svg\b[^>]*>/g) ?? [];
       expect(icons.length).toBeGreaterThan(0);
-      for (const icon of icons) expect(icon).toMatch(/ width="22" height="22"/);
+      for (const icon of icons) expect(icon).toMatch(/ width="\d+" height="\d+"/);
     }
+  });
+
+  it('puts the Archlin mark beside the app line, as the confirmation page does', () => {
+    const html = renderQueuedPage(model);
+    for (const path of ARCHLIN_MARK.paths) expect(html).toContain(`<path d="${path}"/>`);
+    expect(html).toContain(`viewBox="${ARCHLIN_MARK_TIGHT_VIEW_BOX}"`);
   });
 
   it('names the stylesheet and theme it was given and carries no script or inline style', () => {

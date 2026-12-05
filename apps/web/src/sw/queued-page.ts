@@ -1,5 +1,8 @@
+import { ARCHLIN_MARK, ARCHLIN_MARK_TIGHT_VIEW_BOX } from '@archlin/ui/lib/archlin-mark';
 import { messages } from '../i18n/id';
 import type { CaptureStore, QueuedCapture } from './capture-queue';
+
+const APP_MARK = `<svg width="16" height="16" viewBox="${ARCHLIN_MARK_TIGHT_VIEW_BOX}" fill="currentColor" aria-hidden="true" class="h-4 w-4 text-fg">${ARCHLIN_MARK.paths.map((path) => `<path d="${path}"/>`).join('')}</svg>`;
 
 export const QUEUED_PATH = '/capture/share/queued';
 export const QUEUED_PAGE_CSP =
@@ -185,5 +188,5 @@ export function renderQueuedPage(model: QueuedPageModel): string {
     model.focus !== null && model.focus.state !== 'rejected' && model.waiting > 0
       ? `<p class="rounded-[10px] border border-line-subtle px-3.5 py-3 text-small text-fg-secondary">${escapeHtml(copy.pending(model.waiting))}</p>`
       : '';
-  return `<!doctype html><html lang="id" data-theme="${model.theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(view.title)} · ${escapeHtml(messages.appName)}</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">${stylesheet}</head><body class="min-h-dvh font-sans text-body antialiased"><main class="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-5 px-6 py-5"><p class="text-center font-mono text-micro tracking-[0.4px] text-fg-muted uppercase">${escapeHtml(copy.appLine)}</p>${view.content}${pending}<div class="mt-auto flex flex-col gap-2.5 pt-3">${view.actions}</div></main></body></html>`;
+  return `<!doctype html><html lang="id" data-theme="${model.theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(view.title)} · ${escapeHtml(messages.appName)}</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">${stylesheet}</head><body class="min-h-dvh font-sans text-body antialiased"><main class="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-5 px-6 py-5"><p class="flex items-center justify-center gap-2 font-mono text-micro tracking-[0.4px] text-fg-muted uppercase">${APP_MARK}${escapeHtml(copy.appLine)}</p>${view.content}${pending}<div class="mt-auto flex flex-col gap-2.5 pt-3">${view.actions}</div></main></body></html>`;
 }
