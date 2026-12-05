@@ -15,7 +15,7 @@ export const quickCaptureFn = authedFn
   .validator(strictInput(quickCaptureInputSchema))
   .handler(
     ({ data, context }): Promise<CaptureReceipt> =>
-      getContainer().capture.capture(context.auth.scope, { ...data, sourceAdapter: 'quick', files: [] }),
+      getContainer().capture.capture(context.auth.scope, { ...data, sourceAdapter: 'quick', files: [], relabelOnResend: true }),
   );
 
 export const inboxBadgeFn = authedFn.validator(strictInput(z.strictObject({}))).handler(({ context }): Promise<InboxBadge> => {

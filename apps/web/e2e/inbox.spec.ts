@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { expectTouchHitArea } from './helpers/a11y';
 import { postShare } from './helpers/capture';
-import { inboxItems, insertInboxItems, pageCount, resetAccount } from './helpers/db';
+import { inboxItems, insertInboxItems, markInboxItemTriaged, pageCount, resetAccount } from './helpers/db';
 import { completeSetup, gotoSettled, reloadSettled, signIn } from './helpers/flows';
 import { createSpace } from './helpers/knowledge';
 import { expectNoSidewaysScroll, expectTextNotClipped } from './helpers/layout';
@@ -83,6 +83,24 @@ test('a failed save keeps the text and saving again stores one item', async ({ p
   await dialog.getByRole('button', { name: 'Simpan' }).click();
   await expect(dialog).toBeHidden();
   expect(await inboxItems()).toEqual([expect.objectContaining({ sourceLabel: 'Ditambahkan setelah gagal' })]);
+});
+
+test('saving again after the lost first save was triaged elsewhere closes the dialog', async ({ page }) => {
+  await completeSetup(page);
+  await loseFirstCaptureAnswer(page);
+  await openQuickNote(page);
+  const dialog = quickNote(page);
+  await dialog.getByLabel('Catatan').fill('Sudah dirapikan di laptop lain');
+  await dialog.getByRole('button', { name: 'Simpan' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  const [stored] = await inboxItems();
+  if (stored === undefined) throw new Error('the first save should have reached the server');
+  await markInboxItemTriaged(stored.id);
+
+  await dialog.getByLabel('Sumber').fill('Label terlambat');
+  await dialog.getByRole('button', { name: 'Simpan' }).click();
+  await expect(dialog).toBeHidden();
+  expect(await inboxItems()).toEqual([expect.objectContaining({ id: stored.id, status: 'triaged', sourceLabel: null })]);
 });
 
 test('text edited after a lost answer is saved as a second item instead of conflicting forever', async ({ page }) => {

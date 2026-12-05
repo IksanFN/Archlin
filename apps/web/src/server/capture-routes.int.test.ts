@@ -410,6 +410,20 @@ describe('api capture', () => {
     expect(await json<{ id: string }>(again)).toEqual({ id: firstBody.id });
   });
 
+  it('a retry that names a source applies it, and one without sourceLabel keeps the stored one', async () => {
+    const { token } = await createToken();
+    const clientCaptureId = systemIds.uuidv7();
+    const send = (fields: Record<string, string>) =>
+      callApi(JSON.stringify({ text: 'Backup selesai', clientCaptureId, ...fields }), token, { 'content-type': 'application/json' });
+    const { id } = await json<{ id: string }>(await send({ sourceLabel: 'Skrip lama' }));
+    const label = async () => (await uow.read(issueOwnerScope(ownerA), (tx) => capture.item(tx, id))).sourceLabel;
+
+    expect((await send({ sourceLabel: 'Skrip server' })).status).toBe(200);
+    expect(await label()).toBe('Skrip server');
+    expect((await send({})).status).toBe(200);
+    expect(await label()).toBe('Skrip server');
+  });
+
   it('a JSON capture without clientCaptureId is stored every time', async () => {
     const { token } = await createToken();
     const payload = JSON.stringify({ text: 'Catat tanpa kunci' });

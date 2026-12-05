@@ -133,7 +133,7 @@ curl -X POST https://<host>/api/capture \
   -F "text=Struk belanja" -F "files=@foto.jpg"
 ```
 
-Field: `text`, `url` (hanya http atau https), `sourceLabel` (maksimal 120 karakter), `clientCaptureId` (UUID, opsional), dan `files` pada multipart. Batas: 1 MB per permintaan JSON, 20 MB per permintaan multipart, 5 file (gambar, PDF, teks, atau DOCX), 100.000 karakter teks, 60 permintaan per menit per token.
+Field: `text`, `url` (hanya http atau https), `sourceLabel` (maksimal 120 karakter), `clientCaptureId` (UUID, opsional), dan `files` pada multipart. Batas: 1 MB per permintaan JSON, 20 MB per permintaan multipart, 5 file (gambar, PDF, teks, atau DOCX), 100.000 karakter teks, 60 permintaan per menit per token. Kiriman ulang dengan `clientCaptureId` yang sama mengganti label dengan `sourceLabel` yang dikirim; tanpa `sourceLabel`, label tersimpan dipertahankan.
 
 | Kode | Arti |
 |---|---|

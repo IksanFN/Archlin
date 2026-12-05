@@ -150,6 +150,24 @@ describe('CaptureService.capture', () => {
     expect((await itemOf(first.inboxItemId)).sourceLabel).toBe('Grup A');
   });
 
+  it('a retry that carries a label the sender chose applies it, and leaves a triaged item as it is', async () => {
+    const once = quick({ text: 'dipilih', sourceLabel: 'Grup A' });
+    const first = await service.capture(scopeA(), once);
+    const resend = (sourceLabel: string) => service.capture(scopeA(), { ...once, sourceLabel, relabelOnResend: true });
+
+    expect(await resend('  Grup B  ')).toEqual({ inboxItemId: first.inboxItemId, created: false });
+    expect((await itemOf(first.inboxItemId)).sourceLabel).toBe('Grup B');
+
+    await withMigrator((client) =>
+      client.query(
+        `UPDATE public.inbox_items SET status = 'triaged', triaged_at = now(), raw_text = '', url = null, source_label = null, parsed = '{"format":"plain"}' WHERE id = $1`,
+        [first.inboxItemId],
+      ),
+    );
+    expect(await resend('Telat')).toEqual({ inboxItemId: first.inboxItemId, created: false });
+    expect((await itemOf(first.inboxItemId)).sourceLabel).toBeNull();
+  });
+
   it('the same key with a different payload is refused with capture_conflict and writes nothing', async () => {
     const once = quick({ text: 'asli' });
     await service.capture(scopeA(), once);

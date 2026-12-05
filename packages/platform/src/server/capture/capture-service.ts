@@ -73,6 +73,8 @@ export interface CaptureInput {
   url: string | null;
   sourceLabel: string | null;
   files: readonly IncomingFile[];
+  // A resend answers with the stored item; set when this label is the sender's choice and should replace the stored one.
+  relabelOnResend?: boolean;
 }
 
 export interface InboxFileRecord {
@@ -342,6 +344,12 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
     return row;
   }
 
+  // A triaged item lives in its note now and keeps no label, so a late resend leaves it alone.
+  async function relabelUntriaged(tx: WriteTx, inboxItemId: string, sourceLabel: string | null): Promise<void> {
+    const row = await lockItem(tx, inboxItemId);
+    if (row.status !== 'triaged') await update(tx, row.id, { source_label: sourceLabel });
+  }
+
   async function update(tx: WriteTx, inboxItemId: string, patch: Updateable<InboxItemsTable>): Promise<InboxItemView> {
     await dbOf(tx).updateTable('inbox_items').set(patch).where('id', '=', inboxItemId).execute();
     return item(tx, inboxItemId);
@@ -472,6 +480,10 @@ export function createCaptureService(deps: CaptureServiceDeps): CaptureService {
         }
         return { inboxItemId, created: true };
       });
+      // Its own transaction: inside the first, this row lock would follow the blob lock, the reverse of triage's order.
+      if (!receipt.created && input.relabelOnResend === true) {
+        await uow.write(scope, (tx) => relabelUntriaged(tx, receipt.inboxItemId, draft.sourceLabel));
+      }
       // Text, label, url and filenames are what the owner keeps, so only shape and outcome are logged (spec 13.4 K7).
       logger.info(
         { adapter: input.sourceAdapter, textLength: draft.text.length, files: draft.files.length, created: receipt.created },

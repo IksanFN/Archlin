@@ -16,7 +16,7 @@ import { useIsMac } from '~/lib/platform';
 import { readQuickNoteDraft } from '~/lib/quick-note-draft';
 import type { QuickNoteDraft } from '~/lib/quick-note-draft';
 import { AppError } from '~/server/errors';
-import { quickCaptureFn, updateCaptureSourceFn } from '~/server/functions/capture';
+import { quickCaptureFn } from '~/server/functions/capture';
 import { SourceField } from './source-field';
 import { useSourceSuggestions } from './use-source-suggestions';
 
@@ -125,11 +125,9 @@ function QuickNoteForm({ captureId, textRef, savingRef, onSaved, onSessionLost }
     setBusy(true);
     setFailure(null);
     try {
-      const receipt = await quickCaptureFn({
+      await quickCaptureFn({
         data: { clientCaptureId: captureIdRef.current, text, url: trimmedUrl === '' ? null : trimmedUrl, sourceLabel: label },
       });
-      // A retry that found the first item kept its first label, which may have changed since.
-      if (!receipt.created) await updateCaptureSourceFn({ data: { inboxItemId: receipt.inboxItemId, sourceLabel: label } });
     } catch (error) {
       setBusy(false);
       const shown = messageForError(error);
