@@ -1,0 +1,84 @@
+import { INBOX_OFFSET_MAX, INBOX_PAGE_SIZE } from '@archlin/platform/contracts';
+import type { InboxCounts, InboxItemSummary, InboxPage, InboxTab } from '@archlin/platform/contracts';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { subscribeInboxChanged } from '~/lib/inbox-sync';
+import { createSearchSession } from '~/lib/search-session';
+import { inboxListFn } from '~/server/functions/capture';
+
+interface Loaded {
+  tab: InboxTab;
+  items: InboxItemSummary[];
+  hasMore: boolean;
+}
+
+export type InboxListState = { status: 'loading' } | { status: 'error' } | ({ status: 'ready' } & Loaded);
+
+// Items that moved between two page requests must not appear twice.
+function unique(items: readonly InboxItemSummary[]): InboxItemSummary[] {
+  return [...new Map(items.map((item) => [item.id, item])).values()];
+}
+
+export function useInboxList(tab: InboxTab) {
+  const [state, setState] = useState<InboxListState>({ status: 'loading' });
+  const [counts, setCounts] = useState<InboxCounts | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const pages = useRef(1);
+  const session = useRef(createSearchSession<InboxPage>());
+
+  // A reload fetches every page already shown, so an action further down does not throw the reader back to the top.
+  const load = useCallback(async () => {
+    const seq = session.current.next();
+    try {
+      let items: InboxItemSummary[] = [];
+      let last: InboxPage | null = null;
+      for (let page = 0; page < pages.current && (last === null || last.hasMore); page += 1) {
+        last = await inboxListFn({ data: { tab, offset: page * INBOX_PAGE_SIZE } });
+        items = items.concat(last.items);
+      }
+      if (last === null || !session.current.accept(seq, last)) return;
+      setCounts(last.counts);
+      setState({ status: 'ready', tab, items: unique(items), hasMore: last.hasMore });
+    } catch {
+      if (session.current.latest() === seq) setState({ status: 'error' });
+    }
+  }, [tab]);
+
+  useEffect(() => {
+    pages.current = 1;
+    setState({ status: 'loading' });
+    setMoreFailed(false);
+    void load();
+  }, [load]);
+
+  useEffect(() => subscribeInboxChanged(() => void load()), [load]);
+
+  const retry = useCallback(() => {
+    setState({ status: 'loading' });
+    void load();
+  }, [load]);
+
+  const loadMore = useCallback(async () => {
+    const seq = session.current.next();
+    setLoadingMore(true);
+    setMoreFailed(false);
+    try {
+      const next = await inboxListFn({ data: { tab, offset: pages.current * INBOX_PAGE_SIZE } });
+      if (!session.current.accept(seq, next)) return;
+      pages.current += 1;
+      setCounts(next.counts);
+      setState((current) =>
+        current.status === 'ready' ? { ...current, items: unique([...current.items, ...next.items]), hasMore: next.hasMore } : current,
+      );
+    } catch {
+      if (session.current.latest() === seq) setMoreFailed(true);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [tab]);
+
+  // A list still showing another tab counts as loading.
+  const shown: InboxListState = state.status === 'ready' && state.tab !== tab ? { status: 'loading' } : state;
+  const canLoadMore = shown.status === 'ready' && shown.hasMore && pages.current * INBOX_PAGE_SIZE <= INBOX_OFFSET_MAX;
+  return { state: shown, counts, canLoadMore, loadingMore, moreFailed, loadMore, retry };
+}

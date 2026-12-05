@@ -12,8 +12,8 @@
   min-height: 0;
   overflow: hidden;
 }
-/* A docked toolbar owns the bottom edge, so the floating action steps aside. */
-.app-shell:has(.shell-dock:not(:empty)) :is([data-slot="shell-fab"], [data-slot="shell-fab-space"]) { display: none; }
+/* A docked toolbar or a screen's own bottom bar owns the bottom edge, so the floating action steps aside. */
+.app-shell:has(.shell-dock:not(:empty), [data-slot="bottom-bar"]) :is([data-slot="shell-fab"], [data-slot="shell-fab-space"]) { display: none; }
 .app-shell:has(.shell-dock:not(:empty)) > aside { height: 100%; }
 .app-shell:has(.shell-dock:not(:empty)) > .shell-column {
   height: 100%;
@@ -51,6 +51,12 @@
       translate: -50% -50%;
     }
   }
+}
+
+/* Captured text arrives raw. Kerning a long run without break points reshapes it on every line, which froze the tab. */
+@utility capture-text {
+  overflow-wrap: anywhere;
+  font-kerning: none;
 }
 
 @theme {

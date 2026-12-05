@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { firstMessageMeta, formatSentDateTime, formatSentTime, messageBody } from './inbox-time';
+import {
+  ageLabel,
+  dayAfter,
+  firstMessageMeta,
+  formatSentDateTime,
+  formatSentTime,
+  isAging,
+  messageBody,
+  purgeCountdownDays,
+  snoozedUntilLabel,
+} from './inbox-time';
 
 const whatsapp = (messages: { sender: string; sentAt: string | null; text: string }[]) => ({ format: 'whatsapp' as const, messages });
 
@@ -33,5 +43,40 @@ describe('copied chat messages', () => {
   it('prints the phone time as written, without moving it between zones', () => {
     expect(formatSentTime('2026-12-04T14:05')).toBe('14.05');
     expect(formatSentDateTime('2026-11-02T21:14')).toBe('2/11/26 21.14');
+  });
+});
+
+// Friday 4 December 2026, noon in Jakarta.
+const now = new Date('2026-12-04T05:00:00Z');
+
+describe('inbox times', () => {
+  it('labels age and flags items older than seven days', () => {
+    expect(ageLabel('2026-12-04T04:59:30Z', now)).toBe('baru saja');
+    expect(ageLabel('2026-12-04T04:55:00Z', now)).toBe('5 menit');
+    expect(ageLabel('2026-12-04T02:00:00Z', now)).toBe('3 jam');
+    expect(ageLabel('2026-11-26T05:00:00Z', now)).toBe('8 hari');
+    expect(ageLabel('2026-12-04T05:10:00Z', now)).toBe('baru saja');
+    expect(isAging('2026-11-27T05:01:00Z', now)).toBe(false);
+    expect(isAging('2026-11-27T04:59:00Z', now)).toBe(true);
+  });
+
+  it('counts down the thirty-day purge without going below zero', () => {
+    expect(purgeCountdownDays('2026-11-27T05:00:00Z', now)).toBe(23);
+    expect(purgeCountdownDays('2026-11-04T06:00:00Z', now)).toBe(0);
+    expect(purgeCountdownDays('2026-10-01T00:00:00Z', now)).toBe(0);
+  });
+
+  it('names the snooze time relative to today in the owner zone', () => {
+    expect(snoozedUntilLabel('2026-12-05T01:00:00Z', now, 'Asia/Jakarta')).toBe('Besok, 08.00');
+    expect(snoozedUntilLabel('2026-12-07T01:00:00Z', now, 'Asia/Jakarta')).toBe('Senin, 08.00');
+    expect(snoozedUntilLabel('2026-12-12T01:00:00Z', now, 'Asia/Jakarta')).toBe('12 Des, 08.00');
+    expect(snoozedUntilLabel('2027-01-11T01:00:00Z', now, 'Asia/Jakarta')).toBe('11 Jan 2027, 08.00');
+    // 17:30 UTC on Friday is already Saturday in Jakarta.
+    expect(snoozedUntilLabel('2026-12-05T01:00:00Z', new Date('2026-12-04T17:30:00Z'), 'Asia/Jakarta')).toBe('Hari ini, 08.00');
+  });
+
+  it('offers the day after today in the owner zone as the earliest snooze date', () => {
+    expect(dayAfter(now, 'Asia/Jakarta')).toBe('2026-12-05');
+    expect(dayAfter(new Date('2026-12-31T17:30:00Z'), 'Asia/Jakarta')).toBe('2027-01-02');
   });
 });

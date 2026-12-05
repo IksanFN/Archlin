@@ -144,7 +144,7 @@ function ClampedText({ text }: { text: string }) {
 
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
-      <p ref={ref} className={`w-full text-body break-words whitespace-pre-wrap text-fg-secondary ${expanded ? '' : 'line-clamp-8'}`}>
+      <p ref={ref} className={`capture-text w-full text-body whitespace-pre-wrap text-fg-secondary ${expanded ? '' : 'line-clamp-8'}`}>
         {text}
       </p>
       {clipped && !expanded ? (

@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { inboxItems, resetAccount } from './helpers/db';
-import { completeSetup } from './helpers/flows';
+import { inboxItems, insertInboxItems, resetAccount } from './helpers/db';
+import { completeSetup, gotoSettled, reloadSettled } from './helpers/flows';
+import { createSpace } from './helpers/knowledge';
+import { createPageWithBody, embedPending, waitForModelReady } from './helpers/search';
+import { advanceClock } from './helpers/totp';
 
 test.beforeEach(async () => {
   await resetAccount();
@@ -100,4 +103,180 @@ test('the floating button opens Catat cepat on a phone width', async ({ page }) 
   await completeSetup(page);
   await page.getByRole('button', { name: 'Catat cepat' }).click();
   await expect(quickNote(page)).toBeVisible();
+});
+
+const inboxRows = (page: Page) => page.getByRole('list', { name: 'Daftar Inbox' }).getByRole('listitem');
+const tab = (page: Page, name: RegExp) => page.getByRole('tab', { name });
+
+async function captureQuickly(page: Page, text: string): Promise<void> {
+  await openQuickNote(page);
+  await quickNote(page).getByLabel('Catatan').fill(text);
+  await page.keyboard.press('Control+Enter');
+  await expect(quickNote(page)).toBeHidden();
+}
+
+test('tabs list items oldest first and move them on snooze, discard and restore', async ({ page }) => {
+  await completeSetup(page);
+  await insertInboxItems(4);
+  await gotoSettled(page, '/inbox');
+  await expect(inboxRows(page)).toHaveText([/Tangkapan 1/, /Tangkapan 2/, /Tangkapan 3/, /Tangkapan 4/]);
+  await expect(tab(page, /^Baru · 4$/)).toBeVisible();
+
+  const actions = page.getByRole('group', { name: 'Aksi item' });
+  await actions.getByRole('button', { name: 'Tunda' }).click();
+  await page.getByRole('menuitem', { name: 'Senin depan, 08.00' }).click();
+  await expect(tab(page, /^Ditunda · 1$/)).toBeVisible();
+  await expect(inboxRows(page)).toHaveCount(3);
+  // The selection moves on to the next item.
+  await expect(page.getByRole('link', { name: /Tangkapan 2/ })).toHaveAttribute('aria-current', /page|true/);
+
+  await actions.getByRole('button', { name: 'Tunda' }).click();
+  await page.getByRole('menuitem', { name: 'Pilih tanggal…' }).click();
+  const dateDialog = page.getByRole('dialog', { name: 'Tunda sampai tanggal' });
+  const confirm = dateDialog.getByRole('button', { name: 'Tunda sampai tanggal ini' });
+  await expect(confirm).toBeDisabled();
+  await dateDialog.getByLabel('Tanggal').fill('2030-01-15');
+  await confirm.click();
+  await expect(tab(page, /^Ditunda · 2$/)).toBeVisible();
+
+  await actions.getByRole('button', { name: 'Buang' }).click();
+  await expect(page.getByText('Dibuang. Bisa dipulihkan dari tab Dibuang.')).toBeVisible();
+  await expect(tab(page, /^Dibuang · 1$/)).toBeVisible();
+  await expect(inboxRows(page)).toHaveText([/Tangkapan 4/]);
+
+  await tab(page, /^Ditunda/).click();
+  await expect(inboxRows(page).first()).toContainText('Muncul lagi');
+  await expect(inboxRows(page)).toHaveCount(2);
+
+  await tab(page, /^Dibuang/).click();
+  await expect(inboxRows(page).first()).toContainText('Dihapus permanen dalam 29 hari');
+  await inboxRows(page).first().getByRole('button', { name: 'Pulihkan' }).click();
+  await expect(page.getByText('Tidak ada yang dibuang.')).toBeVisible();
+  await expect(tab(page, /^Baru · 2$/)).toBeVisible();
+});
+
+test('more than fifty items show Muat lebih banyak', async ({ page }) => {
+  await completeSetup(page);
+  await insertInboxItems(51);
+  await gotoSettled(page, '/inbox');
+  await expect(inboxRows(page)).toHaveCount(50);
+  await page.getByRole('button', { name: 'Muat lebih banyak' }).click();
+  await expect(inboxRows(page)).toHaveCount(51);
+  await expect(page.getByRole('button', { name: 'Muat lebih banyak' })).toBeHidden();
+});
+
+test('an empty inbox offers Catat cepat', async ({ page }) => {
+  await completeSetup(page);
+  await gotoSettled(page, '/inbox');
+  await expect(page.getByRole('heading', { name: 'Inbox bersih.' })).toBeVisible();
+  await page.getByRole('main').getByRole('button', { name: 'Catat cepat' }).click();
+  await expect(quickNote(page)).toBeVisible();
+  // A capture made from here shows up without a reload.
+  await quickNote(page).getByLabel('Catatan').fill('Baru masuk');
+  await page.keyboard.press('Control+Enter');
+  await expect(inboxRows(page)).toHaveText([/Baru masuk/]);
+});
+
+test('on a phone an item opens full screen with a bottom bar instead of the floating button', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await completeSetup(page);
+  await insertInboxItems(2);
+  await gotoSettled(page, '/inbox');
+  const fab = page.getByRole('button', { name: 'Catat cepat' });
+  await expect(fab).toBeVisible();
+  await page.getByRole('link', { name: /Tangkapan 1/ }).click();
+  await expect(page.getByRole('list', { name: 'Daftar Inbox' })).toBeHidden();
+  await expect(fab).toBeHidden();
+  // The action bar sits on the bottom edge even under a short message.
+  const bar = await page.getByRole('group', { name: 'Aksi item' }).boundingBox();
+  expect(Math.round((bar?.y ?? 0) + (bar?.height ?? 0))).toBe(844);
+  await page.getByRole('group', { name: 'Aksi item' }).getByRole('button', { name: 'Lainnya' }).click();
+  await page.getByRole('menuitem', { name: 'Buang' }).click();
+  await expect(page.getByText('Tangkapan 2', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Kembali ke Inbox' }).click();
+  await expect(inboxRows(page)).toHaveText([/Tangkapan 2/]);
+});
+
+test('leaving an item while its action is still running keeps the reader on the list', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await completeSetup(page);
+  await insertInboxItems(2);
+  await gotoSettled(page, '/inbox');
+  await page.getByRole('link', { name: /Tangkapan 1/ }).click();
+  await expect(page.getByText('Tangkapan 1', { exact: true })).toBeVisible();
+  let slow = false;
+  await page.route('**/_serverFn/**', async (route) => {
+    if (slow) await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  slow = true;
+  await page.getByRole('group', { name: 'Aksi item' }).getByRole('button', { name: 'Lainnya' }).click();
+  await page.getByRole('menuitem', { name: 'Buang' }).click();
+  await page.getByRole('link', { name: 'Kembali ke Inbox' }).click();
+  slow = false;
+  await expect(page.getByText('Dibuang. Bisa dipulihkan dari tab Dibuang.')).toBeVisible();
+  await expect(inboxRows(page)).toHaveText([/Tangkapan 2/]);
+  await expect(page).toHaveURL(/\/inbox\?tab=new$/);
+});
+
+test('suggestions offer a similar note, flag a likely duplicate and append to it', async ({ page }) => {
+  await completeSetup(page);
+  const { slug } = await createSpace(page, 'Kerja');
+  const body = 'Backup harian database produksi dijalankan pukul dua pagi';
+  await createPageWithBody(page, { space: slug, title: 'Jadwal backup', body });
+  await waitForModelReady(page);
+  await embedPending(page);
+  await captureQuickly(page, body);
+
+  await gotoSettled(page, '/inbox');
+  const suggestions = page.getByRole('region', { name: 'Mungkin sudah ada catatannya' });
+  const duplicate = suggestions.locator('[data-duplicate]');
+  await expect(duplicate).toContainText('Kemungkinan duplikat');
+  await expect(duplicate).toContainText('Jadwal backup');
+  await duplicate.getByRole('button', { name: 'Tambahkan ke sini' }).click();
+  await expect(page.getByText('Ditambahkan ke “Jadwal backup”.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox bersih.' })).toBeVisible();
+  expect(await inboxItems()).toEqual([expect.objectContaining({ status: 'triaged' })]);
+  await page.getByRole('button', { name: 'Buka catatan' }).click();
+  await expect(page.getByRole('textbox', { name: 'Isi halaman' })).toContainText('📥');
+});
+
+// Last in the file: it moves the server clock, which stays moved for the rest of the run.
+test('a snoozed item comes back to Baru once the server clock passes 08:00', async ({ page, request }) => {
+  await completeSetup(page);
+  await insertInboxItems(1);
+  await gotoSettled(page, '/inbox');
+  await page.getByRole('group', { name: 'Aksi item' }).getByRole('button', { name: 'Tunda' }).click();
+  await page.getByRole('menuitem', { name: 'Besok, 08.00' }).click();
+  await expect(tab(page, /^Ditunda · 1$/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inbox bersih.' })).toBeVisible();
+  await advanceClock(request, 48 * 60 * 60 * 1000);
+  await reloadSettled(page);
+  await expect(inboxRows(page)).toHaveText([/Tangkapan 1/]);
+});
+
+// A minified log or a base64 blob has no break points; wrapping it must not freeze the tab.
+test('a capture of one unbroken 99,000 character run stays responsive', async ({ page }) => {
+  await completeSetup(page);
+  await insertInboxItems(1, { text: 'x'.repeat(99_000) });
+  const started = Date.now();
+  await gotoSettled(page, '/inbox');
+  await expect(page.getByRole('group', { name: 'Aksi item' })).toBeVisible();
+  await tab(page, /^Dibuang/).click();
+  await expect(page.getByRole('heading', { name: 'Tidak ada yang dibuang.' })).toBeVisible();
+  expect(Date.now() - started).toBeLessThan(10_000);
+});
+
+test('a list that fails to load says so and loads again on retry', async ({ page }) => {
+  await completeSetup(page);
+  await insertInboxItems(1);
+  let broken = true;
+  await page.route('**/_serverFn/**', (route) =>
+    broken && (route.request().postData() ?? '').includes('"offset"') ? route.abort('connectionreset') : route.continue(),
+  );
+  await gotoSettled(page, '/inbox');
+  await expect(page.getByRole('alert')).toContainText('Inbox gagal dimuat. Periksa koneksi ke server.');
+  broken = false;
+  await page.getByRole('button', { name: 'Coba lagi' }).click();
+  await expect(inboxRows(page)).toHaveText([/Tangkapan 1/]);
 });

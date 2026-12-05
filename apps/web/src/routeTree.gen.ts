@@ -15,6 +15,7 @@ import { Route as HealthRouteImport } from './routes/health'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as ApiCaptureRouteImport } from './routes/api.capture'
@@ -61,6 +62,11 @@ const SetupRoute = SetupRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInboxRoute = AppInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSearchRoute = AppSearchRouteImport.update({
@@ -162,6 +168,7 @@ export interface FileRoutesByFullPath {
   '/health': typeof HealthRoute
   '/login': typeof LoginRouteWithChildren
   '/setup': typeof SetupRoute
+  '/inbox': typeof AppInboxRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/api/capture': typeof ApiCaptureRoute
@@ -185,6 +192,7 @@ export interface FileRoutesByTo {
   '/files': typeof FilesRouteWithChildren
   '/health': typeof HealthRoute
   '/setup': typeof SetupRoute
+  '/inbox': typeof AppInboxRoute
   '/search': typeof AppSearchRoute
   '/api/capture': typeof ApiCaptureRoute
   '/capture/share': typeof CaptureShareRoute
@@ -210,6 +218,7 @@ export interface FileRoutesById {
   '/health': typeof HealthRoute
   '/login': typeof LoginRouteWithChildren
   '/setup': typeof SetupRoute
+  '/_app/inbox': typeof AppInboxRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/api/capture': typeof ApiCaptureRoute
@@ -238,6 +247,7 @@ export interface FileRouteTypes {
     | '/health'
     | '/login'
     | '/setup'
+    | '/inbox'
     | '/search'
     | '/settings'
     | '/api/capture'
@@ -261,6 +271,7 @@ export interface FileRouteTypes {
     | '/files'
     | '/health'
     | '/setup'
+    | '/inbox'
     | '/search'
     | '/api/capture'
     | '/capture/share'
@@ -285,6 +296,7 @@ export interface FileRouteTypes {
     | '/health'
     | '/login'
     | '/setup'
+    | '/_app/inbox'
     | '/_app/search'
     | '/_app/settings'
     | '/api/capture'
@@ -359,6 +371,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inbox': {
+      id: '/_app/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof AppInboxRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/search': {
@@ -527,6 +546,7 @@ const AppSSpaceSlugRouteWithChildren = AppSSpaceSlugRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppInboxRoute: typeof AppInboxRoute
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
@@ -534,6 +554,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppInboxRoute: AppInboxRoute,
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppIndexRoute: AppIndexRoute,

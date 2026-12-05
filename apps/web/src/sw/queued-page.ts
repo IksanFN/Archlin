@@ -113,8 +113,8 @@ function sharedCard(record: QueuedCapture): string {
     text === ''
       ? ''
       : record.state === 'rejected'
-        ? `<textarea readonly rows="8" aria-label="${escapeHtml(copy.rejectedText)}" class="${FIELD} py-3">${escapeHtml(text)}</textarea>`
-        : `<p class="line-clamp-12 text-[15px] leading-normal break-words whitespace-pre-wrap text-fg-secondary">${escapeHtml(text)}</p>`;
+        ? `<textarea readonly rows="8" aria-label="${escapeHtml(copy.rejectedText)}" class="capture-text ${FIELD} py-3">${escapeHtml(text)}</textarea>`
+        : `<p class="capture-text line-clamp-12 text-[15px] leading-normal whitespace-pre-wrap text-fg-secondary">${escapeHtml(text)}</p>`;
   const files =
     record.files.length === 0
       ? ''

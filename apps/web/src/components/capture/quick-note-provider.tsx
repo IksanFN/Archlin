@@ -35,7 +35,7 @@ export function QuickNoteProvider({ children }: { children: ReactNode }) {
     close();
     notifyInboxChanged();
     toast(messages.capture.quickNote.saved, {
-      action: { label: messages.capture.quickNote.openInbox, onClick: () => void navigate({ to: '/inbox' as string }) },
+      action: { label: messages.capture.quickNote.openInbox, onClick: () => void navigate({ to: '/inbox' }) },
     });
   }, [close, navigate]);
 
