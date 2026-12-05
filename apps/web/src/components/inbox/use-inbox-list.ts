@@ -1,8 +1,10 @@
 import { INBOX_OFFSET_MAX, INBOX_PAGE_SIZE } from '@archlin/platform/contracts';
 import type { InboxCounts, InboxItemSummary, InboxPage, InboxTab } from '@archlin/platform/contracts';
+import { useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { subscribeInboxChanged } from '~/lib/inbox-sync';
 import { createSearchSession } from '~/lib/search-session';
+import { redirectIfSessionLost } from '~/lib/session-lost';
 import { inboxListFn } from '~/server/functions/capture';
 
 interface Loaded {
@@ -25,6 +27,7 @@ export function useInboxList(tab: InboxTab) {
   const [moreFailed, setMoreFailed] = useState(false);
   const pages = useRef(1);
   const session = useRef(createSearchSession<InboxPage>());
+  const navigate = useNavigate();
 
   // A reload reads every page already shown, so an action further down does not throw the reader back to the top.
   const load = useCallback(async () => {
@@ -34,10 +37,11 @@ export function useInboxList(tab: InboxTab) {
       if (!session.current.accept(seq, page)) return;
       setCounts(page.counts);
       setState({ status: 'ready', tab, items: page.items, hasMore: page.hasMore });
-    } catch {
-      if (session.current.latest() === seq) setState({ status: 'error' });
+    } catch (error) {
+      if (session.current.latest() !== seq) return;
+      if (!redirectIfSessionLost(error, (to) => void navigate({ to }))) setState({ status: 'error' });
     }
-  }, [tab]);
+  }, [tab, navigate]);
 
   useEffect(() => {
     pages.current = 1;
@@ -65,12 +69,13 @@ export function useInboxList(tab: InboxTab) {
       setState((current) =>
         current.status === 'ready' ? { ...current, items: unique([...current.items, ...next.items]), hasMore: next.hasMore } : current,
       );
-    } catch {
-      if (session.current.latest() === seq) setMoreFailed(true);
+    } catch (error) {
+      if (session.current.latest() !== seq) return;
+      if (!redirectIfSessionLost(error, (to) => void navigate({ to }))) setMoreFailed(true);
     } finally {
       setLoadingMore(false);
     }
-  }, [tab]);
+  }, [tab, navigate]);
 
   // Takes a row out at once; the reload that follows an action brings the counts and the rest.
   const remove = useCallback((inboxItemId: string) => {

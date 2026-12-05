@@ -9,7 +9,8 @@ const REFRESH_MS = 60_000;
 // Shares arrive from the phone without this tab knowing, so a visible tab asks again every minute.
 export function useInboxBadge(): InboxBadge | null {
   const load = useCallback(() => inboxBadgeFn({ data: {} }), []);
-  const { state, reload } = useAsyncData(load);
+  // A background poll must not pull the owner off a screen, such as an editor with unsaved text, to sign in.
+  const { state, reload } = useAsyncData(load, { redirectOnSessionLost: false });
 
   useEffect(() => {
     const refreshIfVisible = () => {

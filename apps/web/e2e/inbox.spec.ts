@@ -152,6 +152,21 @@ test('a session that ends during Catat cepat brings the note back after sign-in'
 const inboxRows = (page: Page) => page.getByRole('list', { name: 'Daftar Inbox' }).getByRole('listitem');
 const tab = (page: Page, name: RegExp) => page.getByRole('tab', { name });
 
+// A load that no navigation starts, such as a dialog's list, is the one no route guard sees.
+test('a dialog that loads after the session ended goes to sign-in instead of failing', async ({ page }) => {
+  await completeSetup(page);
+  await createSpace(page, 'Kerja');
+  const { id } = await postShare(page, { text: 'Sesi berakhir' });
+  for (const action of ['Jadikan catatan baru', 'Tambahkan ke catatan']) {
+    await gotoSettled(page, `/inbox?tab=new&item=${id}`);
+    await expect(page.getByRole('button', { name: action }).first()).toBeVisible();
+    await page.context().clearCookies();
+    await page.getByRole('button', { name: action }).first().click();
+    await expect(page).toHaveURL(/\/login/);
+    await signIn(page);
+  }
+});
+
 async function captureQuickly(page: Page, text: string): Promise<void> {
   await openQuickNote(page);
   await quickNote(page).getByLabel('Catatan').fill(text);

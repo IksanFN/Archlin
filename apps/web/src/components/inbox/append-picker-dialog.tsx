@@ -5,12 +5,14 @@ import { InlineStatus } from '@archlin/ui/components/inline-status';
 import { Input } from '@archlin/ui/components/input';
 import { cn } from '@archlin/ui/lib/utils';
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/ssr';
+import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { KindIcon } from '~/components/search/kind-icon';
 import { formatPath } from '~/components/search/result-row';
 import { messages } from '~/i18n/id';
 import { createSearchSession, SPOTLIGHT_DEBOUNCE_MS, SPOTLIGHT_LIMIT } from '~/lib/search-session';
+import { redirectIfSessionLost } from '~/lib/session-lost';
 import { useReturnFocus } from '~/lib/use-return-focus';
 import { searchFn } from '~/server/functions/search';
 
@@ -55,6 +57,7 @@ function Picker({ onPick }: { onPick(hit: SearchHit): void }) {
   const [found, setFound] = useState<Found>({ status: 'loading' });
   const [selected, setSelected] = useState(-1);
   const session = useRef(createSearchSession<SearchResponse>());
+  const navigate = useNavigate();
 
   // An empty query lists the recently viewed notes; typing searches, one debounced request at a time.
   useEffect(() => {
@@ -70,15 +73,16 @@ function Picker({ onPick }: { onPick(hit: SearchHit): void }) {
             // Only a typed search preselects, so Enter on an untouched dialog appends nowhere.
             setSelected(q === '' || hits.length === 0 ? -1 : 0);
           },
-          () => {
-            if (session.current.latest() === seq) setFound({ status: 'error' });
+          (error: unknown) => {
+            if (session.current.latest() !== seq || redirectIfSessionLost(error, (to) => void navigate({ to }))) return;
+            setFound({ status: 'error' });
           },
         );
       },
       q === '' ? 0 : SPOTLIGHT_DEBOUNCE_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [query, attempt]);
+  }, [query, attempt, navigate]);
 
   const hits = found.status === 'ready' ? found.hits : [];
   // Results for an older query must not be confirmable while the new ones are on their way.

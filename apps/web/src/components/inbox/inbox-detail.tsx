@@ -15,6 +15,7 @@ import { messages } from '~/i18n/id';
 import { messageForError } from '~/lib/client-errors';
 import { ageLabel, firstMessageMeta, formatSentDateTime, isAging, messageBody, purgeCountdownDays, snoozedUntilLabel } from '~/lib/inbox-time';
 import { notifyInboxChanged } from '~/lib/inbox-sync';
+import { redirectIfSessionLost } from '~/lib/session-lost';
 import { AppError } from '~/server/errors';
 import { inboxItemFn, updateCaptureSourceFn } from '~/server/functions/capture';
 import { CaptureLink } from './capture-link';
@@ -46,6 +47,7 @@ export function InboxDetail(props: InboxDetailProps) {
   const { inboxItemId, tab, layout } = props;
   const [state, setState] = useState<DetailState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const navigate = useNavigate();
 
   useEffect(() => {
     let cancelled = false;
@@ -54,13 +56,14 @@ export function InboxDetail(props: InboxDetailProps) {
         if (!cancelled) setState({ status: 'ready', item });
       },
       (error: unknown) => {
-        if (!cancelled) setState({ status: error instanceof AppError && error.status === 404 ? 'missing' : 'error' });
+        if (cancelled || redirectIfSessionLost(error, (to) => void navigate({ to }))) return;
+        setState({ status: error instanceof AppError && error.status === 404 ? 'missing' : 'error' });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [inboxItemId, attempt]);
+  }, [inboxItemId, attempt, navigate]);
 
   const retry = useCallback(() => {
     setState({ status: 'loading' });
