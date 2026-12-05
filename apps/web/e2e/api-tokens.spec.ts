@@ -1,29 +1,19 @@
 import { expect, test } from '@playwright/test';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
+import { createApiToken } from './helpers/capture';
 import { inboxItems, insertApiTokens, resetAccount } from './helpers/db';
-import { completeSetup, confirmIdentityIfAsked, gotoSettled } from './helpers/flows';
+import { completeSetup, gotoSettled } from './helpers/flows';
 
 test.beforeEach(async () => {
   await resetAccount();
 });
-
-const createDialog = (page: Page) => page.getByRole('dialog', { name: 'Buat token' });
-
-async function createToken(page: Page, name: string): Promise<string> {
-  await gotoSettled(page, '/settings/api-tokens');
-  await page.getByRole('button', { name: 'Buat token' }).click();
-  await createDialog(page).getByLabel('Nama token').fill(name);
-  await createDialog(page).getByRole('button', { name: 'Buat token' }).click();
-  await confirmIdentityIfAsked(page);
-  return (await page.getByTestId('created-token').innerText()).trim();
-}
 
 const capture = (request: APIRequestContext, token: string) =>
   request.post('/api/capture', { headers: { authorization: `Bearer ${token}` }, data: { text: 'Halo dari Shortcut' } });
 
 test('creating a token shows it once, and the token can capture', async ({ page, request }) => {
   await completeSetup(page);
-  const token = await createToken(page, 'Shortcut iPhone');
+  const token = await createApiToken(page, 'Shortcut iPhone');
   expect(token.length).toBeGreaterThan(20);
   expect((await capture(request, token)).status()).toBe(201);
   expect(await inboxItems()).toEqual([expect.objectContaining({ sourceAdapter: 'api', rawText: 'Halo dari Shortcut' })]);
@@ -40,7 +30,7 @@ test('creating a token shows it once, and the token can capture', async ({ page,
 
 test('a revoked token gets 401', async ({ page, request }) => {
   await completeSetup(page);
-  const token = await createToken(page, 'Skrip backup');
+  const token = await createApiToken(page, 'Skrip backup');
   await page.getByRole('button', { name: 'Selesai' }).click();
   await page.getByRole('button', { name: 'Cabut' }).click();
   const confirm = page.getByRole('dialog', { name: 'Cabut “Skrip backup”?' });
@@ -52,7 +42,7 @@ test('a revoked token gets 401', async ({ page, request }) => {
 
 test('security events list the token creation and revocation', async ({ page }) => {
   await completeSetup(page);
-  await createToken(page, 'Skrip monitor');
+  await createApiToken(page, 'Skrip monitor');
   await page.getByRole('button', { name: 'Selesai' }).click();
   await page.getByRole('button', { name: 'Cabut' }).click();
   await page.getByRole('dialog', { name: 'Cabut “Skrip monitor”?' }).getByRole('button', { name: 'Cabut' }).click();

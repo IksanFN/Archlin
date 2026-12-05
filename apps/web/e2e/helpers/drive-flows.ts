@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { completeSetup, confirmIdentityIfAsked, signIn, signOut, reloadSettled } from './flows';
+import { driveCaptureFlows } from './drive-capture';
 import { driveKnowledgeFlows } from './drive-knowledge';
 import { driveSearchFlows } from './drive-search';
 import { driveStatusFlows } from './drive-status';
@@ -20,6 +21,7 @@ export async function driveAuthedFlows(
   await driveKnowledgeFlows(page);
   await driveSearchFlows(page);
   await driveStatusFlows(page);
+  await driveCaptureFlows(page);
   await page.getByRole('link', { name: 'Pengaturan' }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'Profil & keamanan' })).toBeVisible();
 

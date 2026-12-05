@@ -1,10 +1,36 @@
+import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
+import { confirmIdentityIfAsked, gotoSettled } from './flows';
 
 export interface ShareFormInput {
   title?: string;
   text?: string;
   url?: string;
   files?: { name: string; mimeType: string; buffer: Buffer }[];
+}
+
+// Posts what the service worker posts, for specs that keep the worker blocked.
+export async function postShare(
+  page: Page,
+  input: { text: string; file?: { name: string; mimeType: string; buffer: Buffer } },
+): Promise<{ id: string }> {
+  const response = await page.context().request.post('/capture/share', {
+    headers: { origin: new URL(page.url()).origin },
+    multipart: { text: input.text, clientCaptureId: randomUUID(), ...(input.file === undefined ? {} : { files: input.file }) },
+  });
+  if (response.status() !== 201) throw new Error(`/capture/share answered ${response.status()}`);
+  return (await response.json()) as { id: string };
+}
+
+// Returns with the one-time token panel still open.
+export async function createApiToken(page: Page, name: string): Promise<string> {
+  await gotoSettled(page, '/settings/api-tokens');
+  await page.getByRole('button', { name: 'Buat token' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Buat token' });
+  await dialog.getByLabel('Nama token').fill(name);
+  await dialog.getByRole('button', { name: 'Buat token' }).click();
+  await confirmIdentityIfAsked(page);
+  return (await page.getByTestId('created-token').innerText()).trim();
 }
 
 export async function waitForServiceWorker(page: Page): Promise<void> {

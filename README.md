@@ -103,6 +103,56 @@ Pencarian makna memakai model `multilingual-e5-small` yang dijalankan lokal. Jal
 
 Halaman Status sistem menampilkan kondisi worker (detak jantung), model embedding di web dan worker, antrean job dan indeks pencarian, serta waktu backup terakhir. Backup mencatat hasilnya ke tabel `backup_runs`, jadi "Backup terakhir" terisi setelah backup pertama selesai. Halaman ini hanya memuat hitungan dan status; judul catatan hanya muncul untuk job yang gagal, isi catatan tidak pernah.
 
+## Capture dari Android
+
+Share dari aplikasi lain (WhatsApp, browser) masuk ke Inbox lewat Web Share Target, yang di Android hanya ada di Chrome dan Edge (spec N8).
+
+1. Jalankan web hasil build: `pnpm --filter @archlin/web build` lalu `pnpm --filter @archlin/web start` (port 3000), dengan worker di terminal lain. Stack lokal (`pnpm stack:up`, port 8080) juga bisa dipakai.
+2. Buka lewat HTTPS tailnet di mesin yang sama: `tailscale serve --bg 3000` (atau `8080` untuk stack). Service worker butuh HTTPS, jadi alamat `http://<ip-lan>` tidak cukup. Untuk build dev, isi juga `ARCHLIN_PUBLIC_ORIGIN` di `.env` dengan `https://<mesin>.<tailnet>.ts.net` lalu jalankan ulang web.
+3. Di HP yang ada di tailnet yang sama, buka alamat itu di Chrome, masuk, lalu pilih "Instal aplikasi" atau "Tambahkan ke layar utama" dari menu Chrome.
+4. Di WhatsApp tahan pesan, pilih Bagikan, lalu Archlin. Konfirmasinya menulis "Tersimpan di Inbox" dan lama simpan; isi Sumber bila perlu.
+
+## Antrean di perangkat
+
+- Share selalu disimpan dulu di IndexedDB perangkat dan baru dihapus setelah server menjawab. Yang belum terkirim tampil sebagai "Disimpan di perangkat" dan dikirim saat jaringan kembali, saat aplikasi dibuka, atau lewat "Coba kirim sekarang". Pengiriman ulang tidak membuat item ganda.
+- Perangkat termasuk batas kepercayaan. Mencabut sesi tidak menghapus antrean di HP yang hilang. Keluar dari aplikasi memberi tahu jumlah tangkapan yang belum terkirim dan menghapusnya hanya setelah dikonfirmasi.
+- Item di tab Dibuang dihapus permanen setelah 30 hari, bersama kunci idempotensinya: kiriman ulang sesudah itu membuat item baru.
+
+## Capture API
+
+Skrip atau Shortcut menambah tangkapan lewat `POST /api/capture`. Buat token di Pengaturan, Token API (minta konfirmasi password); token tampil sekali, hanya bisa menambah tangkapan, dan bisa dicabut. Maksimal 20 token aktif.
+
+```bash
+curl -X POST https://<host>/api/capture \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{"text":"Backup selesai","sourceLabel":"Skrip server"}'
+
+curl -X POST https://<host>/api/capture \
+  -H "Authorization: Bearer <token>" \
+  -F "text=Struk belanja" -F "files=@foto.jpg"
+```
+
+Field: `text`, `url` (hanya http atau https), `sourceLabel` (maksimal 120 karakter), `clientCaptureId` (UUID, opsional), dan `files` pada multipart. Batas: 20 MB per permintaan, 5 file (gambar, PDF, teks, atau DOCX), 100.000 karakter teks, 60 permintaan per menit per token.
+
+| Kode | Arti |
+|---|---|
+| `201` | Item dibuat, `{"id": "..."}` |
+| `200` | `clientCaptureId` yang sama dengan isi yang sama sudah tersimpan |
+| `401` | Token salah atau sudah dicabut |
+| `403` | Token tanpa izin `capture:write`, atau permintaan tanpa header `Authorization: Bearer` (ditolak pemeriksaan CSRF; tulis `Bearer` persis seperti itu) |
+| `409` | `clientCaptureId` yang sama dipakai untuk isi yang berbeda |
+| `413` | Permintaan lebih dari 20 MB |
+| `415` | Jenis konten atau jenis file tidak diterima |
+| `422` | Isi kosong, lebih dari 5 file, teks terlalu panjang, atau input tidak valid |
+| `429` | Terlalu banyak permintaan; tunggu sesuai header `Retry-After` |
+
+Di iPhone, Shortcut dengan aksi "Get Contents of URL" ke `/api/capture` menggantikan share target yang belum ada di iOS.
+
+## Pintasan
+
+Catat cepat dibuka dengan `Ctrl+Alt+N` (Windows dan Linux) atau `⌘⌥N` (macOS), juga lewat field di sidebar dan tombol mengambang di HP. `Ctrl+Shift+N` tidak ditampilkan karena Chrome memakainya untuk jendela Incognito.
+
 ## Keamanan dan privasi
 
 - Isi catatan, kueri pencarian, dan embedding tidak keluar dari server; tidak ada telemetri dan tidak ada CDN. Log tidak mencatat isi catatan.
@@ -115,4 +165,4 @@ Halaman Status sistem menampilkan kondisi worker (detak jantung), model embeddin
 
 Selesai: workspace dan batas modul, skema identitas dengan RLS, autentikasi (password, TOTP, kode cadangan, sesi), UI inti (setup, login, Hari ini, Profil & keamanan), outbox dan worker pg-boss, image container dan stack lokal, backup terenkripsi dengan restore terverifikasi.
 
-Ditunda ke tahap deploy: akses lewat Tailscale, Caddy dan HTTPS, firewall egress untuk host. Inbox, pencarian, dan modul Knowledge Base datang di milestone berikutnya.
+Ditunda ke tahap deploy: akses lewat Tailscale, Caddy dan HTTPS, firewall egress untuk host.
