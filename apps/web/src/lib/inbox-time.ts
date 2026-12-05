@@ -46,8 +46,8 @@ export function snoozedUntilLabel(snoozedUntil: string, now: Date, timeZone: str
 }
 
 function dayName(at: Date, ahead: number, otherYear: boolean, timeZone: string): string {
-  if (ahead === 0) return messages.inbox.today;
-  if (ahead === 1) return messages.inbox.tomorrow;
+  if (ahead === 0) return messages.inbox.wakeDay.today;
+  if (ahead === 1) return messages.inbox.wakeDay.tomorrow;
   if (ahead > 1 && ahead < 7) return new Intl.DateTimeFormat('id-ID', { weekday: 'long', timeZone }).format(at);
   return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: otherYear ? 'numeric' : undefined, timeZone }).format(at);
 }

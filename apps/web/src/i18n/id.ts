@@ -171,8 +171,8 @@ export const messages = {
     fileCount: (count: number) => `${count} file`,
     wakesAt: (label: string) => `Muncul lagi ${label}`,
     purgeIn: (days: number) => (days === 0 ? 'Dihapus permanen hari ini' : `Dihapus permanen dalam ${days} hari`),
-    today: 'Hari ini',
-    tomorrow: 'Besok',
+    // Only ever placed inside wakesAt, mid-sentence.
+    wakeDay: { today: 'hari ini', tomorrow: 'besok' },
     age: {
       now: 'baru saja',
       minutes: (count: number) => `${count} menit`,

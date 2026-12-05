@@ -66,13 +66,14 @@ describe('inbox times', () => {
     expect(purgeCountdownDays('2026-10-01T00:00:00Z', now)).toBe(0);
   });
 
+  // The label always follows "Muncul lagi", so a relative day is written in lower case and a weekday keeps its capital.
   it('names the snooze time relative to today in the owner zone', () => {
-    expect(snoozedUntilLabel('2026-12-05T01:00:00Z', now, 'Asia/Jakarta')).toBe('Besok, 08.00');
+    expect(snoozedUntilLabel('2026-12-05T01:00:00Z', now, 'Asia/Jakarta')).toBe('besok, 08.00');
     expect(snoozedUntilLabel('2026-12-07T01:00:00Z', now, 'Asia/Jakarta')).toBe('Senin, 08.00');
     expect(snoozedUntilLabel('2026-12-12T01:00:00Z', now, 'Asia/Jakarta')).toBe('12 Des, 08.00');
     expect(snoozedUntilLabel('2027-01-11T01:00:00Z', now, 'Asia/Jakarta')).toBe('11 Jan 2027, 08.00');
     // 17:30 UTC on Friday is already Saturday in Jakarta.
-    expect(snoozedUntilLabel('2026-12-05T01:00:00Z', new Date('2026-12-04T17:30:00Z'), 'Asia/Jakarta')).toBe('Hari ini, 08.00');
+    expect(snoozedUntilLabel('2026-12-05T01:00:00Z', new Date('2026-12-04T17:30:00Z'), 'Asia/Jakarta')).toBe('hari ini, 08.00');
   });
 
   it('offers the day after today in the owner zone as the earliest snooze date', () => {
