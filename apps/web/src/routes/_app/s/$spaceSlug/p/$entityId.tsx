@@ -28,6 +28,7 @@ import { Button } from '@archlin/ui/components/button';
 import { toast } from '@archlin/ui/components/sonner';
 import { createFileRoute, notFound, redirect, useBlocker, useRouter } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { z } from 'zod';
 import { MoveDialog } from '~/components/move-dialog';
 import { PageMenu } from '~/components/page-menu';
 import { PageTopBar } from '~/components/page-top-bar';
@@ -46,7 +47,10 @@ import { setStarredFn, trashEntityFn } from '~/server/functions/tree';
 
 const UNSAVED = new Set(['dirty', 'saving', 'error', 'offline', 'conflict', 'invalid', 'signedOut', 'tooLarge']);
 
+const searchSchema = z.object({ focus: z.enum(['title', 'whenToUse']).optional().catch(undefined) });
+
 export const Route = createFileRoute('/_app/s/$spaceSlug/p/$entityId')({
+  validateSearch: searchSchema,
   loader: async ({ params, cause }) => {
     try {
       const { page, breadcrumbs, linkTargets, backlinks, attachments } = await pageFn({ data: { entityId: params.entityId, recordView: cause === 'enter' } });
@@ -91,7 +95,15 @@ export const Route = createFileRoute('/_app/s/$spaceSlug/p/$entityId')({
 
 function PageScreen() {
   const data = Route.useLoaderData();
-  return <PageBody key={data.page.entityId} {...data} />;
+  const { focus } = Route.useSearch();
+  const navigate = Route.useNavigate();
+
+  // Dropped from the URL once the card has taken it, so a reload does not steal focus again.
+  useEffect(() => {
+    if (focus === 'whenToUse') void navigate({ search: {}, replace: true });
+  }, [focus, navigate]);
+
+  return <PageBody key={data.page.entityId} {...data} cardFocus={focus === 'whenToUse' ? 'whenToUse' : null} />;
 }
 
 function PageBody({
@@ -103,6 +115,7 @@ function PageBody({
   spaces,
   spaceName,
   nowIso,
+  cardFocus,
 }: {
   page: PageView;
   breadcrumbs: readonly Breadcrumb[];
@@ -112,6 +125,7 @@ function PageBody({
   spaces: readonly SpaceSummary[];
   spaceName: string;
   nowIso: string;
+  cardFocus: 'whenToUse' | null;
 }) {
   const router = useRouter();
   const client = useKnowledgeClient();
@@ -346,7 +360,9 @@ function PageBody({
     insertAtEnd.current?.(files);
   }
 
-  const shouldBlockFn = useCallback(async () => {
+  const shouldBlockFn = useCallback(async ({ current, next }: { current: { pathname: string }; next: { pathname: string } }) => {
+    // A change to the search params alone leaves nothing behind.
+    if (current.pathname === next.pathname) return false;
     const settled = await flushRef.current();
     // A failed snapshot never holds the navigation back; the idle policy covers what a leave misses.
     if (leaveSnapshotAllowed(settled.status, trashedRef.current)) {
@@ -514,6 +530,7 @@ function PageBody({
                     issues={autosave.state.issues}
                     readOnly={readOnly}
                     labels={messages.contextCard}
+                    initialFocus={cardFocus}
                   />
                 </div>
                 <div className="mt-8">

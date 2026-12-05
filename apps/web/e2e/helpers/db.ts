@@ -261,3 +261,10 @@ export async function markInboxItemTriaged(inboxItemId: string): Promise<void> {
     if (result.rowCount !== 1) throw new Error(`no inbox item ${inboxItemId}`);
   });
 }
+
+export async function pageCount(): Promise<number> {
+  return withClient(async (client) => {
+    const result = await client.query<{ count: number }>(`select count(*)::int as count from public.entities where kind = 'kb.page'`);
+    return result.rows[0]?.count ?? 0;
+  });
+}

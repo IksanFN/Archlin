@@ -36,6 +36,8 @@ export interface InboxDetailProps {
   onDiscard(item: InboxItemView): void;
   onRestore(item: InboxItemView): void;
   onAppend(item: InboxItemView, hit: SearchHit): void;
+  onCreate(item: InboxItemView): void;
+  onPickPage(item: InboxItemView): void;
 }
 
 type DetailState = { status: 'loading' } | { status: 'missing' } | { status: 'error' } | { status: 'ready'; item: InboxItemView };
@@ -115,6 +117,8 @@ function ItemDetail({
   onDiscard,
   onRestore,
   onAppend,
+  onCreate,
+  onPickPage,
 }: InboxDetailProps & { item: InboxItemView; back: ReactNode; onItem(item: InboxItemView): void }) {
   const open = item.status === 'new' || item.status === 'snoozed';
   const actions = (
@@ -126,6 +130,8 @@ function ItemDetail({
       onSnooze={(choice) => onSnooze(item, choice)}
       onDiscard={() => onDiscard(item)}
       onRestore={() => onRestore(item)}
+      onCreate={() => onCreate(item)}
+      onPickPage={() => onPickPage(item)}
     />
   );
 

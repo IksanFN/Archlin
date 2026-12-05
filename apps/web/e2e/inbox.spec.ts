@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { inboxItems, insertInboxItems, resetAccount } from './helpers/db';
+import { inboxItems, insertInboxItems, pageCount, resetAccount } from './helpers/db';
 import { completeSetup, gotoSettled, reloadSettled } from './helpers/flows';
 import { createSpace } from './helpers/knowledge';
 import { createPageWithBody, embedPending, waitForModelReady } from './helpers/search';
@@ -239,6 +239,96 @@ test('suggestions offer a similar note, flag a likely duplicate and append to it
   expect(await inboxItems()).toEqual([expect.objectContaining({ status: 'triaged' })]);
   await page.getByRole('button', { name: 'Buka catatan' }).click();
   await expect(page.getByRole('textbox', { name: 'Isi halaman' })).toContainText('📥');
+});
+
+const newNoteDialog = (page: Page) => page.getByRole('dialog', { name: 'Jadikan catatan baru' });
+const itemActions = (page: Page) => page.getByRole('group', { name: 'Aksi item' });
+
+test('Jadikan catatan baru creates the page from its template with the quote and opens it in Kapan dipakai', async ({ page }) => {
+  await completeSetup(page);
+  const { slug } = await createSpace(page, 'Kerja');
+  await openQuickNote(page);
+  await quickNote(page).getByLabel('Catatan').fill('[04/12/26 14.05] Rudi: Pindah VPN ke WireGuard');
+  await quickNote(page).getByLabel('Sumber').fill('Grup WA Tim Infra');
+  await page.keyboard.press('Control+Enter');
+  await expect(quickNote(page)).toBeHidden();
+
+  await gotoSettled(page, '/inbox');
+  await itemActions(page).getByRole('button', { name: 'Jadikan catatan baru' }).click();
+  const dialog = newNoteDialog(page);
+  await expect(dialog.getByLabel('Judul')).toHaveValue('Pindah VPN ke WireGuard');
+  await dialog.getByLabel('Tipe catatan').selectOption({ label: 'Runbook' });
+  await dialog.getByLabel('Judul').fill('  ');
+  await dialog.getByRole('button', { name: 'Buat catatan' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Judul wajib diisi.');
+  await dialog.getByLabel('Judul').fill('Pindah VPN ke WireGuard');
+  await dialog.getByRole('button', { name: 'Buat catatan' }).click();
+
+  await expect(page.getByRole('textbox', { name: 'Kapan dipakai' })).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(`/s/${slug}/p/[0-9a-f-]{36}$`));
+  const editor = page.getByRole('textbox', { name: 'Isi halaman' });
+  await expect(editor.locator('blockquote')).toContainText('Pindah VPN ke WireGuard');
+  await expect(editor.getByRole('heading', { name: 'Tujuan' })).toBeVisible();
+  await expect(page.getByLabel('Sumber', { exact: true })).toHaveValue('Grup WA Tim Infra');
+  expect(await inboxItems()).toEqual([expect.objectContaining({ status: 'triaged' })]);
+});
+
+test('a collapsed Kartu Konteks opens for a note made from a capture', async ({ page }) => {
+  await completeSetup(page);
+  await createSpace(page, 'Kerja');
+  await page.evaluate(() => window.localStorage.setItem('archlin.contextCard.collapsed', '1'));
+  await captureQuickly(page, 'Catatan dari tangkapan');
+  await gotoSettled(page, '/inbox');
+  await itemActions(page).getByRole('button', { name: 'Jadikan catatan baru' }).click();
+  await newNoteDialog(page).getByRole('button', { name: 'Buat catatan' }).click();
+  await expect(page.getByRole('textbox', { name: 'Kapan dipakai' })).toBeFocused();
+});
+
+test('Tambahkan ke catatan appends a callout to the chosen page and keeps the Inbox open', async ({ page }) => {
+  await completeSetup(page);
+  const { slug } = await createSpace(page, 'Kerja');
+  const note = await createPageWithBody(page, { space: slug, title: 'Jadwal backup', body: 'Isi awal' });
+  await captureQuickly(page, 'Backup dipindah ke jam dua');
+  await gotoSettled(page, '/inbox');
+  await itemActions(page).getByRole('button', { name: 'Tambahkan ke catatan' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Tambahkan ke catatan' });
+  const confirm = dialog.getByRole('button', { name: 'Tambahkan', exact: true });
+  await expect(dialog.getByRole('option', { name: /Jadwal backup/ })).toBeVisible();
+  await expect(confirm).toBeDisabled();
+  await dialog.getByRole('combobox', { name: 'Cari catatan tujuan' }).fill('qqqzzz');
+  await expect(dialog.getByText('Belum ada catatan yang cocok.')).toBeVisible();
+  await dialog.getByRole('combobox', { name: 'Cari catatan tujuan' }).fill('Jadwal');
+  await expect(dialog.getByRole('option', { name: /Jadwal backup/ })).toHaveAttribute('aria-selected', 'true');
+  await confirm.click();
+  await expect(page.getByText('Ditambahkan ke “Jadwal backup”.')).toBeVisible();
+  await expect(page).toHaveURL(/\/inbox/);
+  await expect(page.getByRole('heading', { name: 'Inbox bersih.' })).toBeVisible();
+  await gotoSettled(page, new URL(note.url, 'http://localhost:3100').pathname);
+  const editor = page.getByRole('textbox', { name: 'Isi halaman' });
+  await expect(editor).toContainText('Isi awal');
+  await expect(editor).toContainText('Backup dipindah ke jam dua');
+  await expect(editor).toContainText('📥');
+});
+
+test('triaging an item another tab already triaged shows a clear message and no second page', async ({ page, context }) => {
+  await completeSetup(page);
+  await createSpace(page, 'Kerja');
+  await captureQuickly(page, 'Satu kali saja');
+  await gotoSettled(page, '/inbox');
+  const second = await context.newPage();
+  await second.goto('/inbox');
+  await itemActions(second).getByRole('button', { name: 'Jadikan catatan baru' }).click();
+  await expect(newNoteDialog(second).getByLabel('Judul')).toHaveValue('Satu kali saja');
+
+  await itemActions(page).getByRole('button', { name: 'Jadikan catatan baru' }).click();
+  await newNoteDialog(page).getByRole('button', { name: 'Buat catatan' }).click();
+  await expect(page.getByRole('textbox', { name: 'Kapan dipakai' })).toBeFocused();
+
+  await newNoteDialog(second).getByRole('button', { name: 'Buat catatan' }).click();
+  await expect(second.getByText('Item ini sudah dirapikan di tab atau perangkat lain.')).toBeVisible();
+  await expect(newNoteDialog(second)).toBeHidden();
+  await expect(second.getByRole('heading', { name: 'Inbox bersih.' })).toBeVisible();
+  expect(await pageCount()).toBe(1);
 });
 
 // Last in the file: it moves the server clock, which stays moved for the rest of the run.

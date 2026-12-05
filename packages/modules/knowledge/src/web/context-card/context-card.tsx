@@ -108,6 +108,7 @@ export function ContextCard({
   issues,
   readOnly,
   labels,
+  initialFocus = null,
 }: {
   page: PageView;
   draft: PageDraftState;
@@ -117,6 +118,8 @@ export function ContextCard({
   issues: Issues;
   readOnly: boolean;
   labels: ContextCardLabels;
+  // Set when a note was just made from a capture, whose next step is writing when it applies.
+  initialFocus?: 'whenToUse' | null;
 }) {
   const client = useKnowledgeClient();
   // The server render and first client render are expanded; the stored preference applies right after hydration.
@@ -141,6 +144,15 @@ export function ContextCard({
   }
 
   useEffect(() => () => globalThis.clearTimeout(suggestTimer.current), []);
+
+  const focusedInitially = useRef(false);
+  useEffect(() => {
+    if (initialFocus !== 'whenToUse' || focusedInitially.current) return;
+    focusedInitially.current = true;
+    if (getCollapsed()) setCollapsed(false);
+    // Not cancelled on re-render: the caller drops the request as soon as it is made.
+    globalThis.requestAnimationFrame(() => whenToUseRef.current?.focus());
+  }, [initialFocus]);
 
   // A field the nudge opens the card for only exists once the card has expanded.
   useEffect(() => {

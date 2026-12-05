@@ -1,5 +1,5 @@
 import { KB_APPEND_TARGET } from '@archlin/modules-knowledge/shared';
-import type { InboxItemView, InboxTab, SearchHit } from '@archlin/platform/contracts';
+import type { InboxItemView, InboxTab, SearchHit, TriageResult } from '@archlin/platform/contracts';
 import { Button } from '@archlin/ui/components/button';
 import { InlineStatus } from '@archlin/ui/components/inline-status';
 import { Skeleton } from '@archlin/ui/components/skeleton';
@@ -15,11 +15,14 @@ import { useQuickNote } from '~/components/capture/quick-note-provider';
 import { messages } from '~/i18n/id';
 import { messageForError } from '~/lib/client-errors';
 import { notifyInboxChanged } from '~/lib/inbox-sync';
+import { notifyTreeMutation } from '~/lib/tree-sync';
 import { AppError } from '~/server/errors';
 import { discardInboxItemFn, restoreInboxItemFn, snoozeInboxItemFn, triageInboxItemFn } from '~/server/functions/capture';
+import { AppendPickerDialog } from './append-picker-dialog';
 import { InboxDetail } from './inbox-detail';
 import { InboxRow } from './inbox-row';
 import type { SnoozeChoice } from './snooze-menu';
+import { TriageNewPageDialog } from './triage-new-page-dialog';
 import { useInboxList } from './use-inbox-list';
 
 const copy = messages.inbox;
@@ -57,6 +60,8 @@ export function InboxPage({ tab, itemId, timeZone }: InboxPageProps) {
   const busyRef = useRef(false);
   // Bumped when the open item changed on the server, so the detail reads it again.
   const [revision, setRevision] = useState(0);
+  const [creating, setCreating] = useState<InboxItemView | null>(null);
+  const [appending, setAppending] = useState<InboxItemView | null>(null);
 
   const items = list.state.status === 'ready' ? list.state.items : [];
   const selectedId = itemId ?? (wide ? items[0]?.id : undefined);
@@ -146,6 +151,32 @@ export function InboxPage({ tab, itemId, timeZone }: InboxPageProps) {
     );
   }
 
+  function openCreatedNote(result: TriageResult): void {
+    setCreating(null);
+    notifyTreeMutation();
+    notifyInboxChanged();
+    void navigate({
+      to: '/s/$spaceSlug/p/$entityId',
+      params: { spaceSlug: result.spaceSlug, entityId: result.entityId },
+      search: { focus: 'whenToUse' },
+    });
+  }
+
+  const dialogs = (
+    <>
+      <TriageNewPageDialog
+        item={creating}
+        onClose={() => setCreating(null)}
+        onDone={openCreatedNote}
+        onFailure={(error) => {
+          setCreating(null);
+          void showFailure(error);
+        }}
+      />
+      <AppendPickerDialog item={appending} onClose={() => setAppending(null)} onPick={(item, hit) => void append(item, hit)} />
+    </>
+  );
+
   const emptyState = empty ? <TabEmpty tab={tab} onQuickNote={quickNote.open} /> : null;
   const now = new Date();
 
@@ -225,6 +256,8 @@ export function InboxPage({ tab, itemId, timeZone }: InboxPageProps) {
         onDiscard={(item) => void discard(item)}
         onRestore={(item) => restore(item.id)}
         onAppend={(item, hit) => void append(item, hit)}
+        onCreate={setCreating}
+        onPickPage={setAppending}
       />
     );
 
@@ -240,6 +273,7 @@ export function InboxPage({ tab, itemId, timeZone }: InboxPageProps) {
             {detail}
           </div>
         )}
+        {dialogs}
       </div>
     );
   }
@@ -250,6 +284,7 @@ export function InboxPage({ tab, itemId, timeZone }: InboxPageProps) {
       <div className={cn('flex min-h-0 min-w-0 flex-col overflow-y-auto', detail === null && 'justify-center p-10')}>
         {detail ?? (emptyState === null ? <p className="text-center text-small text-fg-muted">{list.state.status === 'ready' ? copy.pick : null}</p> : emptyState)}
       </div>
+      {dialogs}
     </div>
   );
 }

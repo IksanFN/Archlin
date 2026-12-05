@@ -9,6 +9,7 @@ import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { messages } from '~/i18n/id';
 import { dayAfter } from '~/lib/inbox-time';
+import { useReturnFocus } from '~/lib/use-return-focus';
 
 const copy = messages.inbox.snooze;
 export const MENU_TOUCH = '[@media(pointer:coarse)]:h-11';
@@ -56,9 +57,10 @@ export function SnoozeDateDialog({
   onClose(): void;
   onSnooze(choice: SnoozeChoice): void;
 }) {
+  const focus = useReturnFocus();
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
-      <DialogContent>
+      <DialogContent {...focus}>
         {open ? <SnoozeDateForm timeZone={timeZone} onClose={onClose} onSnooze={onSnooze} /> : null}
       </DialogContent>
     </Dialog>
