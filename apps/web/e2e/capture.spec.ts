@@ -9,7 +9,7 @@ import {
   waitForShellCache,
 } from './helpers/capture';
 import { inboxItems, markInboxItemTriaged, resetAccount } from './helpers/db';
-import { ACCOUNT, completeSetup, gotoSettled, openAccountMenu, signIn } from './helpers/flows';
+import { ACCOUNT, completeSetup, gotoSettled, openAccountMenu, signIn, signOut } from './helpers/flows';
 
 test.use({ serviceWorkers: 'allow' });
 
@@ -129,6 +129,43 @@ test('sign-out counts unsent captures and clears them only on confirm', async ({
   await expect(page).toHaveURL(/\/login/);
   await expect.poll(() => queuedCaptureCount(page)).toBe(0);
   expect(await stored('Tertahan di perangkat')).toHaveLength(0);
+});
+
+test('sign-out with nothing queued still forgets the source label, Catat cepat draft and last space', async ({ page }) => {
+  await completeSetup(page);
+  await waitForServiceWorker(page);
+  await waitForShellCache(page);
+  await page.evaluate(async () => {
+    window.localStorage.setItem('archlin.capture.lastSpace', 'space-id');
+    window.sessionStorage.setItem('archlin.quickNote.draft', '{}');
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('archlin-capture');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('meta', 'readwrite');
+        tx.objectStore('meta').put('Grup WA Tim Infra', 'lastSourceLabel');
+        tx.oncomplete = () => resolve();
+      };
+    });
+  });
+
+  await signOut(page);
+  // Forgotten once the sign-in screen is up, so the last write of the page left behind cannot bring them back.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => ({
+        lastSpace: window.localStorage.getItem('archlin.capture.lastSpace'),
+        draft: window.sessionStorage.getItem('archlin.quickNote.draft'),
+        label: await new Promise<unknown>((resolve) => {
+          const open = indexedDB.open('archlin-capture');
+          open.onsuccess = () => {
+            const read = open.result.transaction('meta').objectStore('meta').get('lastSourceLabel');
+            read.onsuccess = () => resolve(read.result ?? null);
+          };
+        }),
+      })),
+    )
+    .toEqual({ lastSpace: null, draft: null, label: null });
 });
 
 test('the confirmation shows the share and its save time, and the saved source fills the next share', async ({ page }) => {

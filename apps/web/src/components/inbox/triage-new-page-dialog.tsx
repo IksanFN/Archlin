@@ -14,6 +14,7 @@ import type { FormEvent } from 'react';
 import { readLastNoteType, writeLastNoteType } from '~/components/new-page-menu';
 import { PageTreePicker } from '~/components/page-tree-picker';
 import { messages } from '~/i18n/id';
+import { readLastSpace, rememberLastSpace } from '~/lib/capture-device';
 import { suggestTitle } from '~/lib/capture-title';
 import { messageForError } from '~/lib/client-errors';
 import { useAsyncData } from '~/lib/use-async-data';
@@ -26,24 +27,8 @@ import { triageFieldError } from './triage-field-error';
 import type { TriageField, TriageFieldError } from './triage-field-error';
 
 const copy = messages.inbox.triage;
-const LAST_SPACE_KEY = 'archlin.capture.lastSpace';
 const FIELD_TOUCH = '[@media(pointer:coarse)]:h-11';
 
-function readLastSpace(): string | null {
-  try {
-    return window.localStorage.getItem(LAST_SPACE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writeLastSpace(id: string): void {
-  try {
-    window.localStorage.setItem(LAST_SPACE_KEY, id);
-  } catch {
-    // Only the next default is lost when storage refuses writes.
-  }
-}
 
 export interface TriageDialogProps {
   item: InboxItemView | null;
@@ -165,7 +150,7 @@ function NewPageForm({ item, spaces, types, onDone, onFailure }: FormProps & { s
       const result = await triageInboxItemFn({
         data: { inboxItemId: item.id, targetId: KB_NEW_PAGE_TARGET, input: { spaceId, parentId, noteTypeId, title } },
       });
-      writeLastSpace(spaceId);
+      rememberLastSpace(spaceId);
       writeLastNoteType(noteTypeId);
       onDone(result);
     } catch (error) {

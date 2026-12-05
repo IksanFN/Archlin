@@ -15,7 +15,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { messages } from '~/i18n/id';
 import { logoutFn } from '~/server/functions/auth';
-import { clearCaptureQueue, countUnsentCaptures } from './capture-device';
+import { clearCaptureQueue, countUnsentCaptures, forgetCaptureTraces } from './capture-device';
 import { messageForError } from './client-errors';
 
 function draftCount(): number {
@@ -39,6 +39,7 @@ export function useSignOut(): { signOut: () => void; signingOut: boolean; dialog
       if (storage !== null) removeAllDrafts(storage);
       // Queued captures go only after the dialog named them and the owner confirmed.
       if (unsaved !== null && unsaved.captures > 0) await clearCaptureQueue();
+      await forgetCaptureTraces();
     } catch (error) {
       const presentation = messageForError(error);
       if (presentation.kind === 'redirect_login') await navigate({ to: '/login' });
