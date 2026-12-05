@@ -460,6 +460,21 @@ test('editor blocks line up on the reading column and an empty paragraph keeps i
   expect(await blank.evaluate((p) => p.clientHeight)).toBeGreaterThan(0);
 });
 
+test('an empty code block from the slash menu shows no typing hint over its header', async ({ page }) => {
+  await openEditor(page);
+  await page.keyboard.type('Baris di atas blok kode');
+  await page.keyboard.press('Enter');
+  await slash(page, 'kode', 'Blok kode');
+  // The hint lands on the node view's container, which holds the language select and copy button.
+  const codeBlock = editorOf(page).locator('.node-codeBlock');
+  await expect(codeBlock.locator('.kb-code-block')).toBeVisible();
+  await expect(codeBlock).not.toHaveClass(/\bis-empty\b/);
+  await expect(editorOf(page).locator('.is-empty')).toHaveCount(0);
+  // An empty paragraph still offers the hint.
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(editorOf(page).locator('p.is-empty')).toHaveAttribute('data-placeholder', 'Ketik / untuk menyisipkan blok');
+});
+
 // A captured run like "hahaha…" with kerning on took 2.2 s per keystroke at 40,000 characters.
 test('a long run without spaces in a quote stays editable', async ({ page }) => {
   await openEditor(page);
