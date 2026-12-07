@@ -60,6 +60,8 @@ node scripts/generate-env.mjs
 pnpm stack:up                       # http://localhost:8080
 ```
 
+`stack:up` membangun ulang image hanya dari langkah yang berubah: model dan paket npm diunduh lagi hanya ketika manifest model atau `pnpm-lock.yaml` berubah, bukan ketika kode berubah. Stage build diberi tag `localhost/archlin-build:cache` (lewat service `build-cache`, yang tidak pernah dijalankan) supaya cache itu tetap ada, lalu image `<none>` sisa build lama yang berlabel `io.archlin.stack=cortex` dihapus otomatis. Image proyek lain tidak tersentuh.
+
 Stack berisi Postgres (tanpa port yang dibuka ke host), `migrate` (sekali jalan), `web` (hanya di `127.0.0.1`), `worker` (tanpa jalur keluar), dan `backup`. Layanan `backup` menolak start sebelum `BACKUP_AGE_RECIPIENT` terisi; langkahnya ada di bagian berikut. Cek kesehatan: `curl http://localhost:8080/health` menjawab `{"db":"ok","migrations":"ok"}`.
 
 Di server Linux, Podman tidak punya daemon yang menyalakan ulang container setelah reboot. Aktifkan `sudo systemctl enable podman-restart.service` agar kebijakan `restart: unless-stopped` berlaku sejak boot (untuk Podman rootful; rootless belum diuji).
