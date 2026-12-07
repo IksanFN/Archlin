@@ -37,6 +37,16 @@ services:
     networks: [internal]
     restart: "no"
 
+  # Never started: `pnpm stack:up` builds it to keep a tag on the shared build stage, so pruning dangling images
+  # keeps the model and package layers. It must go through compose, whose builder does not share cache with `podman build`.
+  build-cache:
+    profiles: ["build-cache"]
+    image: localhost/archlin-build:cache
+    build:
+      context: ..
+      dockerfile: docker/app.Dockerfile
+      target: build
+
   web:
     build:
       context: ..

@@ -20,7 +20,7 @@
     "test:e2e": "pnpm --filter @archlin/web test:e2e",
     "verify": "pnpm lint:full && pnpm typecheck && pnpm test:unit && pnpm audit --prod --audit-level high",
     "hooks:install": "git config core.hooksPath .githooks",
-    "stack:up": "podman compose -f docker/compose.yml --env-file .env up -d --build --wait",
+    "stack:up": "podman compose -f docker/compose.yml --env-file .env --profile build-cache build build-cache && podman compose -f docker/compose.yml --env-file .env up -d --build --wait && podman image prune -f --filter label=io.archlin.stack=cortex",
     "stack:down": "podman compose -f docker/compose.yml --env-file .env down",
     "stack:logs": "podman compose -f docker/compose.yml --env-file .env logs -f web worker"
   },

@@ -8,5 +8,10 @@
 **/playwright-report
 **/.tanstack
 **/golden.local.json
+**/coverage
+.superpowers
+.worktrees
+.data
+*.log
 # The model is always downloaded and verified at build time, never copied from the host.
 models/cache
