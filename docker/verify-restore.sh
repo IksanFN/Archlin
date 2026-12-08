@@ -12,7 +12,11 @@ if [ $# -ne 2 ] || [ "$2" != "--confirm-destroy" ]; then
 fi
 identity=$1
 
-compose=(podman compose -f docker/compose.yml --env-file .env)
+source "$(dirname "$0")/compose-args.sh"
+if [ -n "$archlin_domain" ]; then
+  echo "verify-restore.sh menghapus volume stack, jadi tidak boleh dijalankan di server production (ARCHLIN_DOMAIN terisi di .env)." >&2
+  exit 64
+fi
 snapshot_sql="select (select count(*) from users) || ':' || (select count(*) from security_events) || ':' || (select string_agg(name, ',' order by name) from kysely_migration) || ':' || (select count(*) from blobs) || ':' || (select count(*) from kb_attachments) || ':' || coalesce((select string_agg(sha256, ',' order by sha256) from blobs), '')"
 snapshot() {
   "${compose[@]}" exec -T postgres psql -U postgres -d cortex -At -c "$snapshot_sql"
