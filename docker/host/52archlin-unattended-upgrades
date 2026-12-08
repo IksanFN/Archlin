@@ -1,0 +1,4 @@
+// Reboots only when a package asks for it, after the 02:00 backup, and never while someone is logged in.
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:00";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "false";

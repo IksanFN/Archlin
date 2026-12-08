@@ -155,6 +155,247 @@ Di iPhone, Shortcut dengan aksi "Get Contents of URL" ke `/api/capture` menggant
 
 Catat cepat dibuka dengan `Ctrl+Alt+N` (Windows dan Linux) atau `⌘⌥N` (macOS), juga lewat field di sidebar dan tombol mengambang di HP. `Ctrl+Shift+N` tidak ditampilkan karena Chrome memakainya untuk jendela Incognito.
 
+## Deploy ke VPS
+
+Runbook untuk VPS Ubuntu 24.04 yang masih baru, dengan login `root`. Nilai yang hanya Anda ketahui ditulis sekali sebagai variabel shell, lalu semua perintah bisa disalin apa adanya.
+
+```bash
+# Di laptop (Git Bash)
+VPS_IP=<ip-vps>
+ARCHLIN_DOMAIN=<domain>
+
+# Di server, setelah login sebagai ops
+ARCHLIN_DOMAIN=<domain>
+AGE_PUBLIC_KEY=<age1...>
+```
+
+User admin di server bernama `ops`, dan repo ada di `/opt/archlin`.
+
+### 1. Gambaran singkat
+
+- Caddy satu-satunya service yang membuka port (80 dan 443) dan mengambil sertifikat HTTPS sendiri. `web`, `worker`, dan Postgres tidak punya port di host.
+- `web` dan `worker` tidak punya jalur ke internet.
+- `web` membaca IP klien dari header yang ditulis Caddy (`ARCHLIN_TRUST_PROXY=1`, hanya di `docker/compose.prod.yml`).
+- Override production dipakai otomatis oleh semua skrip di `docker/` begitu `ARCHLIN_DOMAIN` terisi di `.env` (`docker/compose-args.sh`).
+- Jangan pasang proxy pihak ketiga yang mengakhiri TLS (misalnya CDN) di depan Caddy; itu bertentangan dengan keputusan D20.
+
+### 2. Persiapan di laptop
+
+1. SSH key khusus server:
+   ```bash
+   ssh-keygen -t ed25519 -C archlin-vps -f "$HOME/.ssh/archlin_vps"
+   ```
+2. Kunci backup production, dari folder repo, dengan cara yang sama seperti bagian Backup dan restore langkah 1. `[ -e ... ] ||` mencegah kunci yang sudah ada tertimpa:
+   ```bash
+   podman compose -f docker/compose.yml --env-file .env build backup
+   [ -e "$USERPROFILE/archlin-prod-backup.agekey" ] || podman compose -f docker/compose.yml --env-file .env run --rm --no-deps --entrypoint age-keygen backup > "$USERPROFILE/archlin-prod-backup.agekey"
+   grep '^# public key' "$USERPROFILE/archlin-prod-backup.agekey"
+   ```
+   Simpan file kunci itu di password manager. Nilai `age1...` dari baris terakhir menjadi `AGE_PUBLIC_KEY` di server.
+3. Buat A record `ARCHLIN_DOMAIN` ke `VPS_IP`, lalu tunggu sampai `nslookup "$ARCHLIN_DOMAIN"` menjawab `VPS_IP`. Caddy gagal mengambil sertifikat bila DNS belum benar, dan Let's Encrypt membatasi percobaan yang gagal.
+
+### 3. Hardening host
+
+1. Sebagai `root` di server:
+   ```bash
+   adduser --gecos "" ops
+   usermod -aG sudo ops
+   install -d -m 700 -o ops -g ops /home/ops/.ssh
+   ```
+2. Dari laptop, pasang public key:
+   ```bash
+   ssh root@"$VPS_IP" "cat >> /home/ops/.ssh/authorized_keys && chown ops:ops /home/ops/.ssh/authorized_keys && chmod 600 /home/ops/.ssh/authorized_keys" < "$HOME/.ssh/archlin_vps.pub"
+   ```
+3. Buka sesi kedua: `ssh -i "$HOME/.ssh/archlin_vps" ops@"$VPS_IP"`, lalu `sudo -v`. **Jangan tutup sesi root** sampai langkah sshd selesai diuji.
+4. Sebagai `ops`, ambil repo:
+   ```bash
+   sudo apt update && sudo apt install -y git
+   sudo git clone https://github.com/IksanFN/Archlin.git /opt/archlin
+   cd /opt/archlin
+   ```
+5. sshd. Perintah `sshd -T` harus mencetak tiga baris bernilai `no`:
+   ```bash
+   sudo install -m 644 docker/host/sshd-00-archlin.conf /etc/ssh/sshd_config.d/00-archlin.conf
+   sudo install -d -m 755 /run/sshd
+   sudo sshd -t
+   sudo sshd -T | grep -E '^(permitrootlogin|passwordauthentication|kbdinteractiveauthentication) '
+   sudo systemctl restart ssh
+   ```
+   Uji dari laptop. Keduanya harus ditolak dengan `Permission denied (publickey)`:
+   ```bash
+   ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password ops@"$VPS_IP"
+   ssh -o PubkeyAuthentication=no root@"$VPS_IP"
+   ```
+6. Firewall. Bila panel VPS punya cloud firewall, pasang aturan yang sama di sana.
+   ```bash
+   sudo ufw default deny incoming
+   sudo ufw default allow outgoing
+   sudo ufw limit 22/tcp
+   sudo ufw allow 80/tcp
+   sudo ufw allow 443/tcp
+   sudo ufw enable
+   sudo ufw status verbose
+   ```
+7. Update otomatis. `apt-config dump` harus menampilkan `"1"`, `"true"`, `"04:00"`, dan `"false"`:
+   ```bash
+   sudo apt install -y unattended-upgrades
+   sudo install -m 644 docker/host/52archlin-unattended-upgrades /etc/apt/apt.conf.d/52archlin-unattended-upgrades
+   apt-config dump | grep -E 'APT::Periodic::Unattended-Upgrade|Unattended-Upgrade::Automatic-Reboot'
+   ```
+   Bila baris `APT::Periodic::Unattended-Upgrade` tidak ada: `sudo dpkg-reconfigure -f noninteractive unattended-upgrades`.
+8. Jam. TOTP bergantung pada jam server, jadi `timedatectl` harus menunjukkan `System clock synchronized: yes`:
+   ```bash
+   sudo timedatectl set-timezone Asia/Jakarta
+   timedatectl
+   ```
+9. Batas log journald:
+   ```bash
+   sudo install -d /etc/systemd/journald.conf.d
+   sudo install -m 644 docker/host/journald-archlin.conf /etc/systemd/journald.conf.d/archlin.conf
+   sudo systemctl restart systemd-journald
+   ```
+10. Swap, hanya bila `swapon --show` kosong:
+    ```bash
+    sudo fallocate -l 2G /swapfile
+    sudo chmod 600 /swapfile
+    sudo mkswap /swapfile
+    sudo swapon /swapfile
+    echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+    ```
+
+### 4. Podman dan gerbang verifikasi
+
+1. Pasang dan catat versinya (yang diuji: Podman 4.9.3 dengan backend `netavark`):
+   ```bash
+   sudo apt install -y podman netavark aardvark-dns docker-compose-v2 jq
+   sudo systemctl enable --now podman.socket
+   podman --version
+   sudo podman info --format '{{.Host.NetworkBackend}}'
+   sudo podman compose version
+   ```
+2. Gerbang. Log harus `{"nameResolves":true,"internetReachable":false}`, dan perintah terakhir harus mencetak `reachable`:
+   ```bash
+   sudo podman compose -f docker/host/gate.compose.yml up -d --wait
+   sudo podman logs archlin-gate-probe-once-1
+   sudo podman compose -f docker/host/gate.compose.yml down
+   sudo podman run --rm docker.io/library/caddy:2.11.9 wget -q -T 5 -O /dev/null https://example.com && echo reachable
+   ```
+   **Bila ada yang tidak sesuai, berhenti.** Versi Podman atau compose diputuskan ulang, tidak ditambal.
+
+### 5. Repo, `.env`, dan folder backup
+
+Semua dari `/opt/archlin`.
+
+1. Clone membawa `master`. Untuk menguji branch lain sebelum merge, checkout dulu: `sudo git checkout --detach origin/<branch>`.
+2. Buat `.env` dengan secret baru. Skrip hanya mencetak nama kunci:
+   ```bash
+   sudo podman run --rm -v /opt/archlin:/w -w /w docker.io/library/node:24-slim node scripts/generate-env.mjs /w
+   sudo rm .env.migrate
+   sudo chown root:root .env
+   sudo chmod 600 .env
+   ```
+3. Isi domain dan kunci backup. **Jangan edit `.env` di Windows lalu menyalinnya ke server.**
+   ```bash
+   echo "ARCHLIN_DOMAIN=$ARCHLIN_DOMAIN" | sudo tee -a .env > /dev/null
+   sudo sed -i "s|^BACKUP_AGE_RECIPIENT=.*|BACKUP_AGE_RECIPIENT=$AGE_PUBLIC_KEY|" .env
+   ```
+4. Folder backup. Service `backup` menulis sebagai user `postgres` di image-nya; perintah pertama harus mencetak `uid=999(postgres)`. Bila angkanya lain, pakai angka itu sebagai pengganti `999`:
+   ```bash
+   sudo podman run --rm --entrypoint id docker.io/pgvector/pgvector:pg17 postgres
+   sudo groupadd --system archlin-backup
+   sudo usermod -aG archlin-backup ops
+   sudo install -d -m 2750 -o 999 -g archlin-backup /srv/archlin/backups
+   ```
+   Logout lalu login lagi supaya grup baru berlaku.
+5. Cek merge compose. Harus mencetak `true`:
+   ```bash
+   sudo bash docker/stack.sh config --format json | jq -e '.services.web.ports == null and (.services.web.networks | keys) == ["internal","proxy"]'
+   ```
+
+### 6. Deploy pertama dan akun
+
+1. Deploy. Tanpa argumen, `deploy.sh` memakai `origin/master`; untuk branch lain, tambahkan `origin/<branch>`:
+   ```bash
+   sudo bash docker/deploy.sh
+   ```
+   Berhasil bila baris terakhir `Deploy selesai: <sha> sehat di https://<domain>`.
+2. Nyalakan unit boot. `--now` menandai unit aktif; tanpa itu `ExecStop` tidak jalan saat shutdown, dan Postgres tidak dimatikan dengan bersih:
+   ```bash
+   sudo install -m 644 docker/systemd/archlin.service /etc/systemd/system/archlin.service
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now archlin.service
+   ```
+3. Baca token setup di terminal Anda sendiri, lalu buka `https://<domain>/setup`, buat akun, dan aktifkan TOTP:
+   ```bash
+   sudo grep '^ARCHLIN_SETUP_TOKEN=' .env
+   ```
+4. Hapus token dan nyalakan ulang `web`. **Jangan jalankan `generate-env.mjs` lagi**: skrip itu menambahkan token baru.
+   ```bash
+   sudo sed -i '/^ARCHLIN_SETUP_TOKEN=/d' .env
+   sudo bash docker/stack.sh up -d
+   ```
+5. Backup pertama, lalu pastikan `ops` bisa membacanya tanpa `sudo`:
+   ```bash
+   sudo bash docker/stack.sh exec -T backup backup.sh
+   ls -l /srv/archlin/backups
+   ```
+
+### 7. Update
+
+```bash
+sudo bash /opt/archlin/docker/deploy.sh
+```
+
+Tambahkan commit atau `origin/<branch>` sebagai argumen untuk versi lain. Skrip membuat backup dulu, build selagi stack lama melayani, lalu mengganti stack (beberapa puluh detik tidak bisa diakses) dan memeriksa `/health` dari luar. Bila gagal sebelum stack diganti, checkout dikembalikan dan stack lama tetap berjalan.
+
+### 8. Rollback
+
+Rollback tidak otomatis. Periksa dulu apakah ada migrasi baru:
+
+```bash
+git -C /opt/archlin diff --name-only <sha-lama> HEAD -- '**/migrations/**'
+```
+
+- Tanpa hasil: `sudo bash docker/deploy.sh <sha-lama>`.
+- Ada hasil: migrasi hanya maju, jadi restore dulu backup sebelum deploy (subbagian 9), lalu `sudo bash docker/deploy.sh <sha-lama>`.
+
+### 9. Restore di server
+
+`/dev/shm` ada di RAM, jadi kunci privat tidak pernah menyentuh disk server.
+
+```bash
+# Di laptop
+scp "$USERPROFILE/archlin-prod-backup.agekey" ops@"$VPS_IP":/dev/shm/archlin.agekey
+
+# Di server, dari /opt/archlin
+sudo bash docker/restore.sh /srv/archlin/backups/<file> /dev/shm/archlin.agekey
+shred -u /dev/shm/archlin.agekey
+```
+
+### 10. Tarik backup ke laptop dan latihan pemulihan
+
+- Seminggu sekali, dari folder repo di laptop:
+  ```bash
+  bash scripts/pull-backups.sh ops@"$VPS_IP" "$USERPROFILE/archlin-backups"
+  ```
+- Latihan pemulihan, sekali setelah seminggu ada data sungguhan, lalu bulanan. **Latihan ini mengganti data stack lokal.**
+  ```bash
+  bash docker/restore.sh "$USERPROFILE/archlin-backups/<file>" "$USERPROFILE/archlin-prod-backup.agekey"
+  curl -fsS http://localhost:8080/health
+  ```
+  Login dengan TOTP hanya berhasil bila `TOTP_ENC_KEY` di `.env` laptop sama dengan di server.
+
+### 11. Operasional
+
+```bash
+sudo bash docker/stack.sh ps
+sudo bash docker/stack.sh logs -f web worker
+sudo podman stats --no-stream
+sudo journalctl CONTAINER_NAME=archlin-web-1 --since today | grep -E 'search strategy degraded|related strategy degraded'
+```
+
+Setelah `ufw reload` atau `ufw enable`, bila situs tidak terjangkau: `sudo podman network reload --all`.
+
 ## Keamanan dan privasi
 
 - Isi catatan, kueri pencarian, dan embedding tidak keluar dari server; tidak ada telemetri dan tidak ada CDN. Log tidak mencatat isi catatan.
@@ -168,4 +409,4 @@ Catat cepat dibuka dengan `Ctrl+Alt+N` (Windows dan Linux) atau `⌘⌥N` (macOS
 
 Selesai: workspace dan batas modul, skema identitas dengan RLS, autentikasi (password, TOTP, kode cadangan, sesi), UI inti (setup, login, Hari ini, Profil & keamanan), outbox dan worker pg-boss, image container dan stack lokal, backup terenkripsi dengan restore terverifikasi.
 
-Ditunda ke tahap deploy: akses lewat Tailscale, Caddy dan HTTPS, firewall egress untuk host.
+Deploy ke VPS dengan Caddy dan HTTPS: lihat bagian Deploy ke VPS. Tailscale tidak dipakai; web dan worker tidak punya jalur ke internet, jadi firewall egress di host tidak diperlukan.

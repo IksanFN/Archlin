@@ -1,0 +1,42 @@
+# Deploy gate for a new host: names resolve on an internal network, that network has no route out,
+# and healthchecks plus depends_on conditions work as docker/compose.yml needs them.
+name: archlin-gate
+
+services:
+  probe-db:
+    image: docker.io/library/node:24-slim
+    command: ["node", "-e", "require('http').createServer((q, s) => s.end('ok')).listen(8000)"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000').then(() => process.exit(0), () => process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    networks: [gate]
+
+  probe-once:
+    image: docker.io/library/node:24-slim
+    command:
+      - node
+      - -e
+      - |
+        const ok = await fetch('http://probe-db:8000').then((r) => r.ok, () => false);
+        const out = await fetch('https://example.com', { signal: AbortSignal.timeout(5000) }).then(() => true, () => false);
+        console.log(JSON.stringify({ nameResolves: ok, internetReachable: out }));
+        process.exit(ok && !out ? 0 : 1);
+      - --input-type=module
+    depends_on:
+      probe-db:
+        condition: service_healthy
+    networks: [gate]
+
+  probe-app:
+    image: docker.io/library/node:24-slim
+    command: ["node", "-e", "setInterval(() => {}, 1 << 30)"]
+    depends_on:
+      probe-once:
+        condition: service_completed_successfully
+    networks: [gate]
+
+networks:
+  gate:
+    internal: true
