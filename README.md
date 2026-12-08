@@ -234,10 +234,15 @@ User admin di server bernama `ops`, dan repo ada di `/opt/archlin`.
    sudo ufw allow 80/tcp
    sudo ufw allow 443/tcp
    sudo ufw allow from 10.89.0.0/16 to 10.89.0.0/16 port 53 comment 'Podman container DNS (aardvark-dns)'
+   sudo ufw route allow proto tcp from any to 10.89.0.0/16 port 80,443 comment 'Caddy published ports (netavark DNAT)'
    sudo ufw enable
    sudo ufw status verbose
    ```
-   Aturan port 53 membuat container bisa saling menemukan lewat nama: aardvark-dns mendengarkan di gateway setiap network Podman (`10.89.x.1`), dan `deny incoming` membuang query-nya karena netavark 1.4 tidak menambah aturan untuk itu. Port publik tidak berubah.
+   Dua aturan terakhir dibutuhkan Podman 4.9 (netavark 1.4), yang tidak menambah aturan izin untuk keduanya:
+   - Port 53: container saling menemukan lewat nama. aardvark-dns mendengarkan di gateway setiap network Podman (`10.89.x.1`), dan `deny incoming` membuang query-nya.
+   - `route allow`: koneksi dari internet ke port 80 dan 443 diteruskan (DNAT) ke container Caddy lewat chain `FORWARD`, yang policy ufw-nya `DROP`. Tanpa aturan ini Let's Encrypt gagal memvalidasi domain (`Timeout during connect`).
+
+   Port publik tetap 22, 80, dan 443.
 7. Update otomatis. `apt-config dump` harus menampilkan `"1"`, `"true"`, `"04:00"`, dan `"false"`:
    ```bash
    sudo apt install -y unattended-upgrades
