@@ -233,9 +233,11 @@ User admin di server bernama `ops`, dan repo ada di `/opt/archlin`.
    sudo ufw limit 22/tcp
    sudo ufw allow 80/tcp
    sudo ufw allow 443/tcp
+   sudo ufw allow from 10.89.0.0/16 to 10.89.0.0/16 port 53 comment 'Podman container DNS (aardvark-dns)'
    sudo ufw enable
    sudo ufw status verbose
    ```
+   Aturan port 53 membuat container bisa saling menemukan lewat nama: aardvark-dns mendengarkan di gateway setiap network Podman (`10.89.x.1`), dan `deny incoming` membuang query-nya karena netavark 1.4 tidak menambah aturan untuk itu. Port publik tidak berubah.
 7. Update otomatis. `apt-config dump` harus menampilkan `"1"`, `"true"`, `"04:00"`, dan `"false"`:
    ```bash
    sudo apt install -y unattended-upgrades
@@ -280,7 +282,9 @@ User admin di server bernama `ops`, dan repo ada di `/opt/archlin`.
    sudo podman compose -f docker/host/gate.compose.yml down
    sudo podman run --rm docker.io/library/caddy:2.11.9 wget -q -T 5 -O /dev/null https://example.com && echo reachable
    ```
-   **Bila ada yang tidak sesuai, berhenti.** Versi Podman atau compose diputuskan ulang, tidak ditambal.
+   **Bila ada yang tidak sesuai, berhenti.** Versi Podman atau compose diputuskan ulang, tidak ditambal. `nameResolves:false` biasanya berarti aturan ufw port 53 di subbagian 3 belum ada.
+
+   Podman 4.9 memecah setiap argumen healthcheck bentuk `CMD` di spasi. Healthcheck baru di file compose memakai `CMD-SHELL` atau `CMD` tanpa spasi di dalam argumennya.
 
 ### 5. Repo, `.env`, dan folder backup
 
