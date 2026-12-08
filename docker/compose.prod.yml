@@ -1,0 +1,56 @@
+# Production override, added by docker/compose-args.sh when ARCHLIN_DOMAIN is set: Caddy is the only service with a published port or a route out.
+# Containers created through Podman's compat API do not default to journald, so every service names it.
+x-journald: &journald
+  driver: journald
+
+services:
+  caddy:
+    image: docker.io/library/caddy:2.11.9
+    environment:
+      ARCHLIN_DOMAIN: ${ARCHLIN_DOMAIN:?ARCHLIN_DOMAIN is required}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_started
+    networks: [edge, proxy]
+    logging: *journald
+    restart: unless-stopped
+
+  web:
+    ports: !reset []
+    networks: !override [internal, proxy]
+    environment:
+      ARCHLIN_PUBLIC_ORIGIN: https://${ARCHLIN_DOMAIN:?ARCHLIN_DOMAIN is required}
+      ARCHLIN_TRUST_PROXY: "1"
+    logging: *journald
+
+  postgres:
+    # SIGTERM is a smart shutdown that waits for web's pool to close; SIGINT ends sessions and shuts down cleanly.
+    stop_signal: SIGINT
+    stop_grace_period: 60s
+    logging: *journald
+
+  migrate:
+    logging: *journald
+
+  worker:
+    logging: *journald
+
+  backup:
+    volumes:
+      - /srv/archlin/backups:/backups
+    logging: *journald
+
+networks:
+  proxy:
+    internal: true
+
+volumes:
+  caddy_data:
+  caddy_config:

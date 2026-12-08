@@ -1,0 +1,6 @@
+{$ARCHLIN_DOMAIN} {
+	reverse_proxy web:3000 {
+		# web trusts this header (ARCHLIN_TRUST_PROXY), so it must always be the connecting address, never the client's copy.
+		header_up X-Forwarded-For {remote_host}
+	}
+}
