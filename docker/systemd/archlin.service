@@ -1,0 +1,17 @@
+# Starts the production stack at boot and stops it before shutdown so Postgres closes cleanly; it never builds.
+[Unit]
+Description=Archlin Cortex stack
+Requires=podman.socket
+After=podman.socket network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash /opt/archlin/docker/stack.sh up -d
+ExecStop=/bin/bash /opt/archlin/docker/stack.sh stop
+TimeoutStartSec=600
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target
