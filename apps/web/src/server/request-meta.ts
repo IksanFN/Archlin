@@ -1,7 +1,12 @@
 import type { RequestMeta } from '@archlin/platform/server';
 import { getRequestHeader, getRequestIP } from '@tanstack/react-start/server';
+import { resolveClientIp } from './client-ip';
+import { getContainer } from './container';
 
-// No X-Forwarded-For: M0 has no trusted proxy, so that header would be attacker-controlled input to the rate limiter.
+// X-Forwarded-For is read only when env says a trusted proxy sits in front; otherwise it is client-controlled.
 export function getRequestMeta(): RequestMeta {
-  return { ip: getRequestIP() ?? null, userAgent: getRequestHeader('user-agent') ?? null };
+  return {
+    ip: resolveClientIp(getRequestIP() ?? null, getRequestHeader('x-forwarded-for') ?? null, getContainer().env.trustProxy),
+    userAgent: getRequestHeader('user-agent') ?? null,
+  };
 }

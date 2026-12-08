@@ -35,6 +35,7 @@ describe('loadWebEnv', () => {
       ARCHLIN_SETUP_TOKEN: 's'.repeat(32),
       ARCHLIN_TEST_MODE: '1',
       LOG_LEVEL: 'debug',
+      ARCHLIN_TRUST_PROXY: '1',
     });
     expect(env).toEqual({
       nodeEnv: 'development',
@@ -47,7 +48,16 @@ describe('loadWebEnv', () => {
       logLevel: 'debug',
       embedding: 'off',
       modelsDir: null,
+      trustProxy: true,
     });
+  });
+
+  it('trusts a proxy only when ARCHLIN_TRUST_PROXY is 1', () => {
+    expect(loadWebEnv(base).trustProxy).toBe(false);
+    expect(loadWebEnv({ ...base, ARCHLIN_TRUST_PROXY: '' }).trustProxy).toBe(false);
+    expect(loadWebEnv({ ...base, ARCHLIN_TRUST_PROXY: '1' }).trustProxy).toBe(true);
+    expect(failureCode({ ...base, ARCHLIN_TRUST_PROXY: 'true' })).toBe('invalid_env');
+    expect(failureCode({ ...base, ARCHLIN_TRUST_PROXY: '0' })).toBe('invalid_env');
   });
 
   it('defaults to production, no setup token, test mode off and info logs', () => {
