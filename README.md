@@ -353,7 +353,7 @@ Tambahkan commit atau `origin/<branch>` sebagai argumen untuk versi lain. Skrip 
 Rollback tidak otomatis. Periksa dulu apakah ada migrasi baru:
 
 ```bash
-git -C /opt/archlin diff --name-only <sha-lama> HEAD -- '**/migrations/**'
+sudo git -C /opt/archlin diff --name-only <sha-lama> HEAD -- '**/migrations/**'
 ```
 
 - Tanpa hasil: `sudo bash docker/deploy.sh <sha-lama>`.
