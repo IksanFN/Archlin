@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { defineContextSource } from './context';
 import { defineEvent } from './events';
 import { buildRegistry, defineHandler, defineModule, RegistryError } from './module';
+import { defineResurfacingStrategy } from './resurfacing';
 import type { SearchProvider } from './search';
 import type { OwnerId, WriteTx } from './uow';
 
@@ -241,6 +243,99 @@ describe('module registry', () => {
     const registry = buildRegistry([defineModule({ id: 'kb' })]);
     expect(Object.isFrozen(registry)).toBe(true);
     expect(Object.isFrozen(registry.moduleIds)).toBe(true);
+  });
+});
+
+describe('resurfacing and context contributions', () => {
+  const due = defineResurfacingStrategy({ id: 'fixture.due', sections: ['fixture.due'], collect: async () => [] });
+  const dueSection = { id: 'fixture.due', label: 'Jatuh tempo', icon: 'cube', order: 15 };
+  const near = defineContextSource({ id: 'fixture.near', related: async () => [] });
+  const refused = (code: string) => expect.objectContaining({ code });
+
+  it('lists strategies, sections and context sources of every module in registration order', () => {
+    const registry = buildRegistry([
+      defineModule({ id: 'fixture', resurfacingStrategies: [due], briefingSections: [dueSection], contextSources: [near] }),
+      defineModule({
+        id: 'other',
+        resurfacingStrategies: [{ ...due, id: 'other.late', sections: ['other.late'] }],
+        briefingSections: [{ ...dueSection, id: 'other.late' }],
+        contextSources: [{ ...near, id: 'other.near' }],
+      }),
+      defineModule({ id: 'quiet' }),
+    ]);
+    expect(registry.resurfacingStrategies.map((s) => s.id)).toEqual(['fixture.due', 'other.late']);
+    expect(registry.briefingSections.map((s) => s.id)).toEqual(['fixture.due', 'other.late']);
+    expect(registry.contextSources.map((s) => s.id)).toEqual(['fixture.near', 'other.near']);
+    expect(Object.isFrozen(registry.resurfacingStrategies)).toBe(true);
+    expect(Object.isFrozen(registry.briefingSections)).toBe(true);
+    expect(Object.isFrozen(registry.contextSources)).toBe(true);
+  });
+
+  it('a module without contributions yields empty lists', () => {
+    const registry = buildRegistry([defineModule({ id: 'fixture' })]);
+    expect(registry.resurfacingStrategies).toEqual([]);
+    expect(registry.briefingSections).toEqual([]);
+    expect(registry.contextSources).toEqual([]);
+  });
+
+  it('rejects a strategy, section or context source id outside the module namespace', () => {
+    for (const draft of [
+      { id: 'fixture', resurfacingStrategies: [{ ...due, id: 'other.due' }], briefingSections: [dueSection] },
+      { id: 'fixture', briefingSections: [{ ...dueSection, id: 'due' }] },
+      { id: 'fixture', briefingSections: [{ ...dueSection, id: 'fixturex.due' }] },
+      { id: 'fixture', contextSources: [{ ...near, id: 'platform.near' }] },
+      { id: 'fixture', contextSources: [{ ...near, id: 'fixture.near-by' }] },
+    ]) {
+      expect(() => buildRegistry([defineModule(draft)])).toThrow(refused('invalid_contribution_id'));
+    }
+  });
+
+  it('rejects the same contribution id registered twice', () => {
+    for (const draft of [
+      { id: 'fixture', briefingSections: [dueSection, dueSection] },
+      { id: 'fixture', briefingSections: [dueSection], resurfacingStrategies: [due, due] },
+      { id: 'fixture', contextSources: [near, near] },
+    ]) {
+      expect(() => buildRegistry([defineModule(draft)])).toThrow(refused('duplicate_contribution_id'));
+    }
+  });
+
+  it('rejects a strategy that fills a section its module did not register', () => {
+    expect(() => buildRegistry([defineModule({ id: 'fixture', resurfacingStrategies: [due] })])).toThrow(
+      refused('unknown_section'),
+    );
+    expect(() =>
+      buildRegistry([
+        defineModule({ id: 'other', briefingSections: [{ ...dueSection, id: 'other.due' }] }),
+        defineModule({
+          id: 'fixture',
+          briefingSections: [dueSection],
+          resurfacingStrategies: [{ ...due, sections: ['fixture.due', 'other.due'] }],
+        }),
+      ]),
+    ).toThrow(refused('unknown_section'));
+  });
+
+  it('rejects a strategy without sections', () => {
+    expect(() =>
+      buildRegistry([
+        defineModule({ id: 'fixture', briefingSections: [dueSection], resurfacingStrategies: [{ ...due, sections: [] }] }),
+      ]),
+    ).toThrow(refused('unknown_section'));
+  });
+
+  it.each([-1, 1001, 1.5, Number.NaN])('rejects section order %s', (order) => {
+    expect(() => buildRegistry([defineModule({ id: 'fixture', briefingSections: [{ ...dueSection, order }] })])).toThrow(
+      refused('invalid_section_order'),
+    );
+  });
+
+  it('accepts section orders at the boundaries', () => {
+    const sections = [
+      { ...dueSection, id: 'fixture.first', order: 0 },
+      { ...dueSection, id: 'fixture.last', order: 1000 },
+    ];
+    expect(buildRegistry([defineModule({ id: 'fixture', briefingSections: sections })]).briefingSections).toEqual(sections);
   });
 });
 
