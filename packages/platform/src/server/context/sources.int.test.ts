@@ -270,5 +270,7 @@ describe('similar source', () => {
     });
 
     expect(plan).toContain('search_chunks_embedding_idx');
+    // A page the worker has not embedded yet runs the same index scan with a null vector.
+    expect(await run(similar(), await page('Belum di-embed'))).toEqual([]);
   });
 });
