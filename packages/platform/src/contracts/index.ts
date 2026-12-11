@@ -171,14 +171,27 @@ export {
 export type { DeliveryRefInput, EmbeddingRefInput, FailureItem, SystemStatus, WorkerEmbeddingStatus, WorkerState } from './status';
 export {
   BRIEFING_STRATEGY_TIMEOUT_MS,
+  entitySchedulesInputSchema,
+  isoDateSchema,
   REDISCOVER_IDLE_DAYS,
   REDISCOVER_LIMIT,
   REDISCOVER_MIN_BACKLINKS,
   REDISCOVER_MUTE_DAYS,
   REVIEW_LADDER_DAYS,
   REVIEW_MAX_STEP,
+  REMINDER_MAX_DAYS_AHEAD,
+  setReminderInputSchema,
+  timeOfDaySchema,
 } from './resurfacing';
-export type { QuietHours, ReviewGrade } from './resurfacing';
+export type {
+  FieldReminderPlan,
+  QuietHours,
+  ReminderChoice,
+  ReviewGrade,
+  ScheduleMode,
+  ScheduleView,
+  SetReminderInput,
+} from './resurfacing';
 export {
   addDays,
   daysBetween,
