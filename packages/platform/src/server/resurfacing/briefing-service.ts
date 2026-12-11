@@ -127,7 +127,9 @@ export function createBriefingService(deps: BriefingServiceDeps): BriefingServic
     orderOf(a.section) - orderOf(b.section) || b.priority - a.priority || (a.key < b.key ? -1 : 1);
 
   // One entry per page, led by its most pressing item; the others come back on their own once it is handled.
-  function merge(items: readonly SurfaceItem[]): { item: SurfaceItem; alsoReasons: string[] }[] {
+  function merge(
+    items: readonly SurfaceItem[],
+  ): { item: SurfaceItem; notify: SurfaceNotify; alsoReasons: string[] }[] {
     const groups = new Map<string, SurfaceItem[]>();
     for (const item of items) {
       const group = item.entity ? item.entity.id : item.key;
@@ -139,7 +141,10 @@ export function createBriefingService(deps: BriefingServiceDeps): BriefingServic
       // Spec 9.2: a page shown in another section is not also offered as forgotten.
       const pressing = members.filter((item) => item.section !== PLATFORM_SECTION_IDS.rediscover);
       const [primary, ...rest] = (pressing.length > 0 ? pressing : members).sort(compareItems);
-      return primary ? [{ item: primary, alsoReasons: rest.map((item) => item.reason) }] : [];
+      if (!primary) return [];
+      // The digest must still mention the page when a leading item stays out of it, as a timed reminder does.
+      const notify = [primary, ...rest].some((item) => item.notify === 'digest') ? 'digest' : primary.notify;
+      return [{ item: primary, notify, alsoReasons: rest.map((item) => item.reason) }];
     });
   }
 
@@ -162,8 +167,8 @@ export function createBriefingService(deps: BriefingServiceDeps): BriefingServic
     const views = await uow.read(scope, (tx) => hydrateEntityViews(tx, entityIds));
     const alive = items.filter((item) => !item.entity || views.has(item.entity.id));
 
-    const composed = merge(alive).map(({ item, alsoReasons }) => ({
-      notify: item.notify,
+    const composed = merge(alive).map(({ item, notify, alsoReasons }) => ({
+      notify,
       entry: {
         key: item.key,
         strategyId: item.strategyId,

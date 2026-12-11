@@ -490,6 +490,19 @@ describe('BriefingService counts', () => {
     });
   });
 
+  it('keeps a page in the digest when a timed reminder leads over one that has no notification of its own', async () => {
+    const page = await entity();
+    // The overdue timed reminder leads the merged entry and was already sent by itself.
+    await seed(page, { mode: 'once', dueOn: '2026-12-10' });
+    await asMigrator((client) => client.query(`UPDATE public.review_schedules SET remind_at_time = '09:00'`));
+    await seed(page, { mode: 'once', origin: 'field:valid_until' });
+
+    expect(await serviceWith().digestCounts(scopeA())).toEqual({
+      total: 1,
+      sections: [{ sectionId: 'platform.reminders', label: 'pengingat', count: 1 }],
+    });
+  });
+
   it('counts the entries left to handle in the badge, not Mungkin kamu lupa', async () => {
     await seedCounts();
     const service = serviceWith();
