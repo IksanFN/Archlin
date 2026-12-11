@@ -1,7 +1,15 @@
 import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import { NotFoundError } from '@archlin/kernel';
 import type { Clock, WriteTx } from '@archlin/kernel';
-import type { BlobService, EntitiesDatabase, LinkService, SearchIndexer, TagService, TreeService } from '@archlin/platform/server';
+import type {
+  BlobService,
+  EntitiesDatabase,
+  LinkService,
+  ReviewScheduleService,
+  SearchIndexer,
+  TagService,
+  TreeService,
+} from '@archlin/platform/server';
 import type { JSONContent } from '@tiptap/core';
 import { sql } from 'kysely';
 import { attachmentUrl } from '../shared/image';
@@ -13,6 +21,7 @@ import { pageStateHash } from './hash';
 import type { PageState } from './hash';
 import { documentLinkRefs } from './links';
 import { PAGE_KIND } from './module';
+import { syncPageSchedules } from './page-schedules';
 import { asContent, asRecord, contextOf, jsonbValue, pageInTrash } from './page-writer';
 import type { KnowledgeDatabase } from './schema';
 
@@ -66,9 +75,10 @@ export function createPageDuplicator(deps: {
   attachments: AttachmentService;
   blobs: BlobService;
   search: SearchIndexer;
+  schedules: ReviewScheduleService;
   clock: Clock;
 }) {
-  const { tree, tags, links, attachments, blobs, search, clock } = deps;
+  const { tree, tags, links, attachments, blobs, search, schedules, clock } = deps;
 
   async function requireLiveRoot(tx: WriteTx, entityId: string): Promise<{ spaceId: string }> {
     const { rows } = await sql<{ space_id: string; deleted_at: Date | null }>`
@@ -171,6 +181,14 @@ export function createPageDuplicator(deps: {
         })
         .execute();
       await search.index(tx, copyId);
+      await syncPageSchedules(tx, schedules, {
+        entityId: copyId,
+        noteTypeId: row.note_type_id,
+        before: {},
+        after: state.properties,
+        typeChanged: true,
+        applyDefault: true,
+      });
       const refs = documentLinkRefs(doc);
       if (refs.length > 0) {
         await links.sync(tx, { sourceId: copyId, spaceId: row.space_id, refs, inheritFrom: { sourceId: row.id, remap: copies } });

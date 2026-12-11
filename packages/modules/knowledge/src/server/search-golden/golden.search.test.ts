@@ -14,6 +14,7 @@ import {
   createEventPublisher,
   createLinkService,
   createSearchEmbeddingTask,
+  createReviewScheduleService,
   createSearchIndexer,
   createSearchService,
   createSpaceService,
@@ -136,8 +137,9 @@ const spaces = createSpaceService({ registry, ids: systemIds, clock });
 const tree = createTreeService({ registry, publisher, clock, ids: systemIds });
 const tags = createTagService({ tree, ids: systemIds, clock });
 const links = createLinkService({ registry, ids: systemIds, clock });
+const schedules = createReviewScheduleService({ clock, ids: systemIds });
 const blobs = createBlobService({ registry, files: createInMemoryStorage(clock), clock });
-const api = createKnowledgeApi({ tree, tags, links, blobs, search: indexer, publisher, clock, ids: systemIds });
+const api = createKnowledgeApi({ tree, tags, links, blobs, search: indexer, publisher, schedules, clock, ids: systemIds });
 
 let urls: TestDbUrls;
 let ownerA: string;

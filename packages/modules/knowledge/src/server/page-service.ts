@@ -2,7 +2,15 @@ import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import { ConflictError, NotFoundError, ValidationError } from '@archlin/kernel';
 import type { Clock, Ids, ReadTx, WriteTx } from '@archlin/kernel';
 import type { JSONContent } from '@tiptap/core';
-import type { BlobService, EntitiesDatabase, LinkService, SearchIndexer, TagService, TreeService } from '@archlin/platform/server';
+import type {
+  BlobService,
+  EntitiesDatabase,
+  LinkService,
+  ReviewScheduleService,
+  SearchIndexer,
+  TagService,
+  TreeService,
+} from '@archlin/platform/server';
 import { normalizeTitle } from '@archlin/platform/server';
 import { legacyKeys, missingRequired, parseFieldSchema, validateProperties } from '../shared/field-schema';
 import type { FieldDefinition } from '../shared/field-schema';
@@ -25,6 +33,7 @@ import { createPageDuplicator } from './duplicate';
 import { pageStateHash, type PageState } from './hash';
 import { documentLinkRefs } from './links';
 import { PAGE_KIND } from './module';
+import { syncPageSchedules } from './page-schedules';
 import {
   asContent,
   asRecord,
@@ -142,11 +151,12 @@ export function createPageService(deps: {
   attachments: AttachmentService;
   blobs: BlobService;
   search: SearchIndexer;
+  schedules: ReviewScheduleService;
   clock: Clock;
   ids: Ids;
 }): PageService {
-  const { tree, tags, links, attachments, blobs, search, clock, ids } = deps;
-  const writer = createPageWriter({ tree, links, clock, ids });
+  const { tree, tags, links, attachments, blobs, search, schedules, clock, ids } = deps;
+  const writer = createPageWriter({ tree, links, schedules, clock, ids });
 
   async function loadNoteType(tx: ReadTx, noteTypeId: string): Promise<NoteTypeRow> {
     const row = await dbOf(tx)
@@ -316,6 +326,14 @@ export function createPageService(deps: {
         .execute();
       // tree.create already published entity.created, before this row existed, so the page is indexed here.
       await search.index(tx, entity.id);
+      await syncPageSchedules(tx, schedules, {
+        entityId: entity.id,
+        noteTypeId: noteType.id,
+        before: {},
+        after: properties,
+        typeChanged: false,
+        applyDefault: true,
+      });
       const refs = documentLinkRefs(parseDocument(content));
       if (refs.length > 0) await links.sync(tx, { sourceId: entity.id, spaceId: entity.spaceId, refs });
       if (entity.title !== '') await links.resolvePending(tx, { entityId: entity.id, title: entity.title });
@@ -355,7 +373,7 @@ export function createPageService(deps: {
       });
     },
 
-    duplicatePage: createPageDuplicator({ tree, tags, links, attachments, blobs, search, clock }),
+    duplicatePage: createPageDuplicator({ tree, tags, links, attachments, blobs, search, schedules, clock }),
 
     getPage,
 

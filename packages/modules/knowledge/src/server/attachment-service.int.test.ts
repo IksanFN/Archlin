@@ -9,6 +9,7 @@ import {
   createBlobService,
   createEventPublisher,
   createLinkService,
+  createReviewScheduleService,
   createSearchIndexer,
   createSpaceService,
   createTagService,
@@ -44,8 +45,9 @@ const spaces = createSpaceService({ registry, ids: systemIds, clock });
 const tree = createTreeService({ registry, publisher, clock, ids: systemIds });
 const tags = createTagService({ tree, ids: systemIds, clock });
 const links = createLinkService({ registry, ids: systemIds, clock });
+const schedules = createReviewScheduleService({ clock, ids: systemIds });
 const blobs = createBlobService({ registry, files: storage, clock });
-const api = createKnowledgeApi({ tree, tags, links, publisher, clock, ids, blobs, search });
+const api = createKnowledgeApi({ tree, tags, links, publisher, schedules, clock, ids, blobs, search });
 const attachments = api.attachments;
 
 let urls: TestDbUrls;

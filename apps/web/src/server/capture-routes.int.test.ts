@@ -14,6 +14,7 @@ import {
   createIdentityGateway,
   createLinkService,
   createLocalDiskStorage,
+  createReviewScheduleService,
   createSearchIndexer,
   createTagService,
   createTreeService,
@@ -50,6 +51,7 @@ const publisher = createEventPublisher({ registry, ids: systemIds, clock });
 const tree = createTreeService({ registry, publisher, clock, ids: systemIds });
 const tags = createTagService({ tree, ids: systemIds, clock });
 const links = createLinkService({ registry, ids: systemIds, clock });
+const schedules = createReviewScheduleService({ clock, ids: systemIds });
 
 let urls: TestDbUrls;
 let ownerA: string;
@@ -74,7 +76,7 @@ beforeAll(async () => {
   const blobs = createBlobService({ registry, files: storage, clock });
   const targets = buildCaptureTargets(
     registry.moduleIds,
-    createKnowledgeCaptureTargets({ tree, tags, links, blobs, search: searchIndexer, publisher, clock, ids: systemIds }),
+    createKnowledgeCaptureTargets({ tree, tags, links, blobs, search: searchIndexer, publisher, schedules, clock, ids: systemIds }),
   );
   const sink: Logger = {
     debug: () => undefined,

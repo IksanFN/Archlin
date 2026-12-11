@@ -2,7 +2,13 @@ import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import { ConflictError, NotFoundError, ValidationError } from '@archlin/kernel';
 import type { Clock, EventPublisher, Ids, ReadTx, WriteTx } from '@archlin/kernel';
 import type { ReorderInput } from '@archlin/platform/contracts';
-import type { EntitiesDatabase, LinkService, SearchIndexer, TreeService } from '@archlin/platform/server';
+import type {
+  EntitiesDatabase,
+  LinkService,
+  ReviewScheduleService,
+  SearchIndexer,
+  TreeService,
+} from '@archlin/platform/server';
 import { generateKeyBetween } from 'fractional-indexing';
 import { sql, type Selectable } from 'kysely';
 import { canonicalJson } from '../shared/canonical-json';
@@ -88,11 +94,12 @@ export function createNoteTypeService(deps: {
   links: LinkService;
   publisher: EventPublisher;
   search: SearchIndexer;
+  schedules: ReviewScheduleService;
   clock: Clock;
   ids: Ids;
 }): NoteTypeService {
-  const { tree, links, publisher, search, clock, ids } = deps;
-  const writer = createPageWriter({ tree, links, clock, ids });
+  const { tree, links, publisher, search, schedules, clock, ids } = deps;
+  const writer = createPageWriter({ tree, links, schedules, clock, ids });
 
   async function pageCounts(tx: ReadTx, typeIds: readonly string[]): Promise<Map<string, PageCount>> {
     const counts = new Map<string, PageCount>(typeIds.map((id) => [id, { alive: 0, trashed: 0 }]));

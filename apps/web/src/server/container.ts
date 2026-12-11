@@ -18,6 +18,7 @@ import {
   createLocalDiskStorage,
   createLogger,
   createPasswordHasher,
+  createReviewScheduleService,
   createSearchIndexer,
   createSearchService,
   createSecretBox,
@@ -117,10 +118,12 @@ function buildContainer(): WebContainer {
   const searchIndexer = createSearchIndexer({ registry, clock });
   const search = createSearchService({ uow, registry, provider: embedding, settings: searchSettings, clock, ids: systemIds, logger });
   const systemStatus = createSystemStatusService({ uow, provider: embedding, indexer: searchIndexer, clock });
-  const knowledge = createKnowledgeApi({ tree, tags, links, blobs, search: searchIndexer, publisher, clock, ids: systemIds });
+  const schedules = createReviewScheduleService({ clock, ids: systemIds });
+  const moduleDeps = { tree, tags, links, blobs, search: searchIndexer, publisher, schedules, clock, ids: systemIds };
+  const knowledge = createKnowledgeApi(moduleDeps);
   const captureTargets = buildCaptureTargets(
     registry.moduleIds,
-    moduleCaptureTargets({ tree, tags, links, blobs, search: searchIndexer, publisher, clock, ids: systemIds }),
+    moduleCaptureTargets(moduleDeps),
   );
   const capture = createCaptureService({
     uow,
