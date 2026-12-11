@@ -169,3 +169,24 @@ export {
   WORKER_STALE_MS,
 } from './status';
 export type { DeliveryRefInput, EmbeddingRefInput, FailureItem, SystemStatus, WorkerEmbeddingStatus, WorkerState } from './status';
+export {
+  BRIEFING_STRATEGY_TIMEOUT_MS,
+  REDISCOVER_IDLE_DAYS,
+  REDISCOVER_LIMIT,
+  REDISCOVER_MIN_BACKLINKS,
+  REDISCOVER_MUTE_DAYS,
+  REVIEW_LADDER_DAYS,
+  REVIEW_MAX_STEP,
+} from './resurfacing';
+export type { QuietHours, ReviewGrade } from './resurfacing';
+export {
+  addDays,
+  daysBetween,
+  isQuiet,
+  isWeekend,
+  localDate,
+  localTime,
+  normalizeTime,
+  quietDeferral,
+  zonedInstant,
+} from './local-time';
