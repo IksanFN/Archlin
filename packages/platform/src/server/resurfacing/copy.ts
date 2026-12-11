@@ -22,6 +22,8 @@ export const ACTION_LABELS = {
 } as const;
 
 export const DAILY_REASON = 'Wajib dibaca setiap hari';
+export const BACKLINK_REASONS = { inbound: 'Menautkan ke sini', outbound: 'Ditautkan dari sini' } as const;
+export const SIMILAR_REASON = 'Mirip secara makna';
 
 export function onceReason(input: { today: string; dueOn: string; remindAt: string | null }): string {
   if (input.dueOn < input.today) return `Terlambat ${daysBetween(input.dueOn, input.today)} hari`;
