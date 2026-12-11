@@ -1,7 +1,7 @@
 // Dates are 'YYYY-MM-DD' and times 'HH:MM' in the owner's zone. Intl only, because the browser runs this too.
 import type { QuietHours } from './resurfacing';
 
-const MINUTE_MS = 60_000;
+const SECOND_MS = 1_000;
 const DAY_MS = 86_400_000;
 
 // Building a formatter costs far more than using one, and a run only ever sees a few zones.
@@ -34,7 +34,7 @@ function wallClock(instant: number, timeZone: string): number {
 }
 
 const offsetAt = (instant: number, timeZone: string): number =>
-  wallClock(instant, timeZone) - Math.floor(instant / 1000) * 1000;
+  wallClock(instant, timeZone) - Math.floor(instant / SECOND_MS) * SECOND_MS;
 
 const isoOf = (instant: number): string => new Date(instant).toISOString();
 
@@ -74,10 +74,11 @@ function instantsAt(day: string, time: string, timeZone: string): [number, ...nu
     .sort((a, b) => a - b);
   if (first !== undefined) return [first, ...rest];
 
+  // Bisect to the second: some old offsets are not whole minutes, and a coarser step could stop making progress.
   let low = wall - after;
   let high = wall - before;
-  while (high - low > MINUTE_MS) {
-    const middle = low + Math.floor((high - low) / (2 * MINUTE_MS)) * MINUTE_MS;
+  while (high - low > SECOND_MS) {
+    const middle = low + Math.floor((high - low) / (2 * SECOND_MS)) * SECOND_MS;
     if (offsetAt(middle, timeZone) === before) low = middle;
     else high = middle;
   }

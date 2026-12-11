@@ -58,6 +58,10 @@ describe('wall time to instant', () => {
     expect(zonedInstant('2026-11-01', '01:30', 'America/New_York').toISOString()).toBe('2026-11-01T05:30:00.000Z');
   });
 
+  it('finishes on a jump that is not a whole number of minutes', () => {
+    expect(zonedInstant('1972-01-07', '00:00', 'Africa/Monrovia').toISOString()).toBe('1972-01-07T00:44:30.000Z');
+  });
+
   it('handles a zone that skipped a whole day', () => {
     expect(zonedInstant('2011-12-30', '07:30', 'Pacific/Apia').toISOString()).toBe('2011-12-30T10:00:00.000Z');
   });
