@@ -6,3 +6,5 @@ export { searchProviderContract } from './search-provider';
 export type { SearchProviderHarness } from './search-provider';
 export { captureTargetContract } from './capture-target';
 export type { CaptureTargetHarness } from './capture-target';
+export { resurfacingStrategyContract } from './resurfacing-strategy';
+export type { ResurfacingStrategyHarness } from './resurfacing-strategy';

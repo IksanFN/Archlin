@@ -1,4 +1,7 @@
+import { CONTRIBUTION_ID_PATTERN, SURFACE_ACTION_ID_PATTERN, SURFACE_KEY_PATTERN } from '@archlin/kernel';
+import type { SurfaceAction } from '@archlin/kernel';
 import { z } from 'zod';
+import type { RecentEntity } from './tree';
 
 // Days until the next review after each rung of the spaced ladder.
 export const REVIEW_LADDER_DAYS = [1, 3, 7, 14, 30, 60, 120, 180] as const;
@@ -58,4 +61,70 @@ export interface FieldReminderPlan {
   readonly remove: readonly string[];
   // Non-null on a type change: the field keys still allowed to keep a schedule.
   readonly keepOnly: readonly string[] | null;
+}
+
+export const briefingActInputSchema = z.strictObject({
+  strategyId: z.string().regex(CONTRIBUTION_ID_PATTERN),
+  itemKey: z.string().max(200).regex(SURFACE_KEY_PATTERN),
+  actionId: z.string().regex(SURFACE_ACTION_ID_PATTERN),
+});
+export type BriefingActInput = z.infer<typeof briefingActInputSchema>;
+
+export interface BriefingActResult {
+  status: 'done' | 'already_done' | 'gone';
+}
+
+export interface BriefingEntityView {
+  id: string;
+  kind: string;
+  title: string;
+  icon: string | null;
+  spaceSlug: string;
+  summary: string | null;
+}
+
+export interface BriefingEntry {
+  key: string;
+  strategyId: string;
+  section: string;
+  reason: string;
+  // Reasons of the other items about the same page.
+  alsoReasons: string[];
+  priority: number;
+  actions: SurfaceAction[];
+  count: number;
+  entity: BriefingEntityView | null;
+}
+
+export interface BriefingSectionView {
+  id: string;
+  label: string;
+  // The short word the digest and the summary line use.
+  summaryLabel: string;
+  icon: string;
+  order: number;
+  failed: boolean;
+  count: number;
+}
+
+export interface Briefing {
+  today: string;
+  timezone: string;
+  entries: BriefingEntry[];
+  sections: BriefingSectionView[];
+  doneToday: number;
+  // Filled only once nothing but rediscovery is left.
+  recent: RecentEntity[];
+  digestTime: string;
+  skipWeekends: boolean;
+  nextDueOn: string | null;
+}
+
+export interface BriefingBadge {
+  remaining: number;
+}
+
+export interface DigestCounts {
+  total: number;
+  sections: { sectionId: string; label: string; count: number }[];
 }

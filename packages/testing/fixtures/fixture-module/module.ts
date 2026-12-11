@@ -3,6 +3,7 @@ import { defineEvent, defineHandler, defineModule } from '@archlin/kernel';
 import type { ReadTx, SearchDocument, SearchProvider } from '@archlin/kernel';
 import { sql } from 'kysely';
 import { z } from 'zod';
+import { fixtureDueSection, fixtureDueStrategy } from './strategy';
 
 // A module that exists only for tests: it proves that the platform finds, runs and isolates module code
 // without any change to platform code (spec 16, criterion S5).
@@ -98,6 +99,8 @@ export const fixtureModule = defineModule({
     part: { label: 'Part', icon: 'paperclip', treeable: false },
   },
   blobReferences: [{ table: 'fixture_files', column: 'blob_sha256' }],
+  briefingSections: [fixtureDueSection],
+  resurfacingStrategies: [fixtureDueStrategy],
   events: [fixturePinged],
   eventHandlers: [markSync, recordPing, recordAudit],
 });

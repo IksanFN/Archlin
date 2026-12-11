@@ -170,6 +170,7 @@ export {
 } from './status';
 export type { DeliveryRefInput, EmbeddingRefInput, FailureItem, SystemStatus, WorkerEmbeddingStatus, WorkerState } from './status';
 export {
+  briefingActInputSchema,
   BRIEFING_STRATEGY_TIMEOUT_MS,
   entitySchedulesInputSchema,
   isoDateSchema,
@@ -184,6 +185,14 @@ export {
   timeOfDaySchema,
 } from './resurfacing';
 export type {
+  Briefing,
+  BriefingActInput,
+  BriefingActResult,
+  BriefingBadge,
+  BriefingEntityView,
+  BriefingEntry,
+  BriefingSectionView,
+  DigestCounts,
   FieldReminderPlan,
   QuietHours,
   ReminderChoice,

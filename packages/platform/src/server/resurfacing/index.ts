@@ -11,3 +11,6 @@ export { createInboxAgingStrategy } from './strategies/inbox-aging';
 export { createOnceReminderStrategy } from './strategies/once-reminder';
 export { createRediscoverStrategy } from './strategies/rediscover';
 export { createSpacedReviewStrategy } from './strategies/spaced-review';
+export { createBriefingService, platformStrategies } from './briefing-service';
+export type { BriefingService, BriefingServiceDeps } from './briefing-service';
+export { hydrateEntityViews } from './entity-views';
