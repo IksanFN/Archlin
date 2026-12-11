@@ -215,9 +215,11 @@ export {
 export {
   addTriggerInputSchema,
   CONTEXT_PANEL_LIMIT,
+  contextPanelInputSchema,
   CONTEXT_SOURCE_TIMEOUT_MS,
   CONTEXT_TRIGGERS_PER_ENTITY_MAX,
   CONTEXT_WARNINGS_LIMIT,
+  inboxContextInputSchema,
   KEYWORD_MAX_CHARS,
   KEYWORD_MIN_CHARS,
   SIMILAR_LIMIT,
@@ -225,4 +227,4 @@ export {
   TRIGGER_TYPES,
   triggerIdInputSchema,
 } from './context';
-export type { AddTriggerInput, ContextTriggerView, TriggerType } from './context';
+export type { AddTriggerInput, ContextEntry, ContextPanel, ContextTriggerView, TriggerType } from './context';

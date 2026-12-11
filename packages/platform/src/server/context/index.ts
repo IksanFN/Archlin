@@ -1,3 +1,5 @@
+export { createContextPanelService } from './context-panel-service';
+export type { ContextPanelService, ContextPanelServiceDeps } from './context-panel-service';
 export { containsKeyword, foldText } from './keyword-match';
 export type { ContextDatabase, ContextTriggersTable } from './schema';
 export { ContextSettingsError, parseContextSettings } from './settings';

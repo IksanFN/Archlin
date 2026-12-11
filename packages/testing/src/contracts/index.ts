@@ -8,3 +8,5 @@ export { captureTargetContract } from './capture-target';
 export type { CaptureTargetHarness } from './capture-target';
 export { resurfacingStrategyContract } from './resurfacing-strategy';
 export type { ResurfacingStrategyHarness } from './resurfacing-strategy';
+export { contextSourceContract } from './context-source';
+export type { ContextSourceHarness } from './context-source';

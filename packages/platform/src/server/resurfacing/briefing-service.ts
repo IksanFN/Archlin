@@ -27,7 +27,7 @@ import type {
   DigestCounts,
   RecentEntity,
 } from '../../contracts';
-import { DeadlineError, withDeadline } from '../search/deadline';
+import { failureCode, withDeadline } from '../search/deadline';
 import { hydrateEntityViews } from './entity-views';
 import { ownerContext } from './owner-context';
 import { PLATFORM_SECTION_IDS, PLATFORM_SECTIONS } from './sections';
@@ -73,11 +73,6 @@ export interface BriefingService {
 interface Composed {
   entry: BriefingEntry;
   notify: SurfaceNotify;
-}
-
-function failureCode(err: unknown): 'deadline' | '57014' | 'error' {
-  if (err instanceof DeadlineError) return 'deadline';
-  return typeof err === 'object' && err !== null && 'code' in err && err.code === '57014' ? '57014' : 'error';
 }
 
 export function createBriefingService(deps: BriefingServiceDeps): BriefingService {

@@ -1,5 +1,6 @@
 import type { RelatedSeverity } from '@archlin/kernel';
 import { z } from 'zod';
+import type { BriefingEntityView } from './resurfacing';
 import { exceedsCodePoints } from './text';
 
 export const TRIGGER_TYPES = ['entity', 'tag', 'space', 'keyword'] as const;
@@ -51,4 +52,22 @@ export interface ContextTriggerView {
   severity: RelatedSeverity;
   message: string | null;
   createdAt: string;
+}
+
+export const contextPanelInputSchema = z.strictObject({ entityId: z.uuid() });
+export const inboxContextInputSchema = z.strictObject({ inboxItemId: z.uuid() });
+
+export interface ContextEntry {
+  entity: BriefingEntityView;
+  reasons: string[];
+  score: number;
+  severity: RelatedSeverity;
+  message: string | null;
+}
+
+export interface ContextPanel {
+  warnings: ContextEntry[];
+  related: ContextEntry[];
+  // Ids of the sources that failed or ran out of time.
+  degraded: string[];
 }
