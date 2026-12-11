@@ -231,6 +231,24 @@ describe('ownership', () => {
     expect(left.rows).toEqual([{ schedules: 0, triggers: 0, actions: ['inbox:2026-12-11'] }]);
   });
 
+  // A Trash purge runs one of these cascade lookups per entity and table while it holds the tree lock.
+  it.each(TABLES)('the cascade lookup on %s is served by an index on entity_id', async (table) => {
+    const plan = await run(urls.migrator, async (q) => {
+      await q('BEGIN');
+      try {
+        await q('SET LOCAL enable_seqscan = off');
+        const { rows } = await q(`EXPLAIN DELETE FROM ONLY public.${table} WHERE owner_id = $1 AND entity_id = $2`, [
+          ownerA,
+          systemIds.uuidv7(),
+        ]);
+        return rows.map((row: { 'QUERY PLAN': string }) => row['QUERY PLAN']).join('\n');
+      } finally {
+        await q('ROLLBACK');
+      }
+    });
+    expect(plan).toMatch(/Index Cond: .*entity_id/);
+  });
+
   it('no row can point at another owner entity', async () => {
     await expect(insertSchedule(ownerB, entityA)).rejects.toMatchObject({ constraint: 'review_schedules_entity_fk' });
     await expect(insertTrigger(ownerB, entityA)).rejects.toMatchObject({ constraint: 'context_triggers_entity_fk' });

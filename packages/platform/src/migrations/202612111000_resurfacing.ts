@@ -46,6 +46,7 @@ const STATEMENTS = [
     CONSTRAINT briefing_actions_entity_fk FOREIGN KEY (owner_id, entity_id)
       REFERENCES public.entities (owner_id, id) ON DELETE CASCADE
   )`,
+  `CREATE INDEX briefing_actions_entity_idx ON public.briefing_actions (owner_id, entity_id) WHERE entity_id IS NOT NULL`,
 
   ...['review_schedules', 'briefing_actions'].flatMap((table) => [
     `ALTER TABLE public.${table} ENABLE ROW LEVEL SECURITY`,
