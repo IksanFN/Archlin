@@ -212,3 +212,17 @@ export {
   quietDeferral,
   zonedInstant,
 } from './local-time';
+export {
+  addTriggerInputSchema,
+  CONTEXT_PANEL_LIMIT,
+  CONTEXT_SOURCE_TIMEOUT_MS,
+  CONTEXT_TRIGGERS_PER_ENTITY_MAX,
+  CONTEXT_WARNINGS_LIMIT,
+  KEYWORD_MAX_CHARS,
+  KEYWORD_MIN_CHARS,
+  SIMILAR_LIMIT,
+  TRIGGER_MESSAGE_MAX_CHARS,
+  TRIGGER_TYPES,
+  triggerIdInputSchema,
+} from './context';
+export type { AddTriggerInput, ContextTriggerView, TriggerType } from './context';

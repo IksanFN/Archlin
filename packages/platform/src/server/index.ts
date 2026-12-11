@@ -1,5 +1,6 @@
 export * from './auth';
 export * from './capture';
+export * from './context';
 export * from './events';
 export * from './health';
 export * from './logging';

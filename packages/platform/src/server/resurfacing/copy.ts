@@ -1,5 +1,6 @@
 // The only place the server writes resurfacing text: modules contribute strings the web's i18n file cannot reach.
 import { daysBetween, INBOX_AGING_DAYS } from '../../contracts';
+import type { TriggerType } from '../../contracts';
 
 export const SECTION_COPY = {
   reminders: { label: 'Pengingat', digestLabel: 'pengingat' },
@@ -51,4 +52,10 @@ export function rediscoverReason(input: {
       : `Ditautkan dari ${input.backlinks} halaman`;
   const seen = input.idleDays === null ? 'belum pernah dibuka' : `terakhir dilihat ${input.idleDays} hari lalu`;
   return `${why} · ${seen}`;
+}
+
+// `name` is the tag or space name, or the keyword itself.
+export function ruleReason(type: TriggerType, name: string): string {
+  if (type === 'entity') return 'Aturan: halaman ini';
+  return `Aturan: ${type === 'keyword' ? 'kata kunci' : type} ${name}`;
 }
