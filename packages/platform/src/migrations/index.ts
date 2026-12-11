@@ -14,6 +14,7 @@ import { inboxUpdateColumnsMigration } from './202612051020_inbox_update_columns
 import { inboxTriagedKeepsLabelMigration } from './202612061000_inbox_triaged_keeps_label';
 import { resurfacingMigration } from './202612111000_resurfacing';
 import { contextTriggersMigration } from './202612111010_context_triggers';
+import { notificationsMigration } from './202612111020_notifications';
 
 // Local names follow `<12-digit timestamp>_<name>`.
 export const platformMigrations: NamespacedMigrations = {
@@ -33,5 +34,6 @@ export const platformMigrations: NamespacedMigrations = {
     '202612061000_inbox_triaged_keeps_label': inboxTriagedKeepsLabelMigration,
     '202612111000_resurfacing': resurfacingMigration,
     '202612111010_context_triggers': contextTriggersMigration,
+    '202612111020_notifications': notificationsMigration,
   },
 };
