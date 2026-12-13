@@ -273,6 +273,25 @@ export const messages = {
     tidy: 'Rapikan',
     actionsFor: (title: string) => `Aksi untuk ${title}`,
   },
+  reminders: {
+    button: 'Ingatkan aku',
+    menu: 'Ingatkan aku',
+    daily: 'Setiap hari',
+    spaced: 'Review berkala',
+    once: 'Sekali pada…',
+    none: 'Tidak',
+    fromField: 'Dari field',
+    spacedNext: (when: string) => `Review berkala · berikutnya ${when}`,
+    onceOn: (when: string) => `Sekali pada ${when}`,
+    fieldLine: (label: string, when: string) => `${label} · diingatkan ${when}`,
+    dialogTitle: 'Ingatkan sekali pada',
+    date: 'Tanggal',
+    time: 'Jam (opsional)',
+    zoneHint: (zone: string) => `Zona waktu ${zone}. Tanpa jam, catatan muncul di Hari ini pada tanggal itu.`,
+    dateRequired: 'Isi tanggal.',
+    save: 'Simpan',
+    saved: 'Pengingat disimpan.',
+  },
   notifications: {
     // Shown when a push arrives that this build cannot read; it must say nothing about a note.
     fallbackTitle: 'Archlin',
@@ -1008,6 +1027,9 @@ export const messages = {
   },
   errors: {
     codes: {
+      reminder_date_past: 'Tanggal sudah lewat. Pilih hari ini atau setelahnya.',
+      reminder_date_too_far: 'Tanggal terlalu jauh. Pilih paling lama 10 tahun lagi.',
+      entity_in_trash: 'Catatan ini ada di Trash. Pulihkan dulu.',
       version_not_found: 'Versi ini sudah tidak ada. Muat ulang riwayat.',
       upload_conflict: 'Unggahan bentrok dengan file lain. Unggah ulang file ini.',
       file_too_large: 'File lebih dari 50 MB.',

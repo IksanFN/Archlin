@@ -23,7 +23,8 @@ import {
   useVersionHistory,
 } from '@archlin/modules-knowledge/web';
 import type { PageEditorAttachments, PageEditorLinks } from '@archlin/modules-knowledge/web';
-import type { Breadcrumb, SpaceSummary, TagRef } from '@archlin/platform/contracts';
+import { localDate } from '@archlin/platform/contracts';
+import type { Breadcrumb, ScheduleView, SpaceSummary, TagRef } from '@archlin/platform/contracts';
 import { Button } from '@archlin/ui/components/button';
 import { toast } from '@archlin/ui/components/sonner';
 import { createFileRoute, notFound, redirect, useBlocker, useRouter } from '@tanstack/react-router';
@@ -32,15 +33,18 @@ import { z } from 'zod';
 import { MoveDialog } from '~/components/move-dialog';
 import { PageMenu } from '~/components/page-menu';
 import { PageTopBar } from '~/components/page-top-bar';
+import { RemindMenu } from '~/components/reminders/remind-menu';
 import { TrashBanner } from '~/components/trash-banner';
 import { messages } from '~/i18n/id';
 import { messageForError } from '~/lib/client-errors';
 import { formatRelative, formatVersionTime } from '~/lib/format-time';
+import { scheduleMeta } from '~/lib/schedule-summary';
 import { readExpanded, writeExpanded } from '~/lib/tree-expanded';
 import { usePanelLayout } from '~/lib/use-docked-layout';
 import { notifyTreeMutation, subscribePageChanged } from '~/lib/tree-sync';
 import { AppError } from '~/server/errors';
 import { pageFn } from '~/server/functions/pages';
+import { pageSchedulesFn } from '~/server/functions/reminders';
 import { listSpacesFn } from '~/server/functions/spaces';
 import { restoreFn } from '~/server/functions/trash';
 import { setStarredFn, trashEntityFn } from '~/server/functions/tree';
@@ -61,7 +65,10 @@ export const Route = createFileRoute('/_app/s/$spaceSlug/p/$entityId')({
           replace: true,
         });
       }
-      const spaces = await listSpacesFn({ data: { includeArchived: true } });
+      const [spaces, schedules] = await Promise.all([
+        listSpacesFn({ data: { includeArchived: true } }),
+        pageSchedulesFn({ data: { entityId: params.entityId } }),
+      ]);
       const space = spaces.find((row) => row.id === page.spaceId);
       return {
         page,
@@ -70,6 +77,7 @@ export const Route = createFileRoute('/_app/s/$spaceSlug/p/$entityId')({
         backlinks,
         attachments,
         spaces,
+        schedules,
         spaceName: space?.name ?? page.spaceSlug,
         mobileTitle: page.title || messages.page.untitled,
         nowIso: new Date().toISOString(),
@@ -113,6 +121,7 @@ function PageBody({
   backlinks,
   attachments,
   spaces,
+  schedules,
   spaceName,
   nowIso,
   cardFocus,
@@ -123,6 +132,7 @@ function PageBody({
   backlinks: PageScreen['backlinks'];
   attachments: PageScreen['attachments'];
   spaces: readonly SpaceSummary[];
+  schedules: ScheduleView[];
   spaceName: string;
   nowIso: string;
   cardFocus: 'whenToUse' | null;
@@ -143,6 +153,7 @@ function PageBody({
   const [historyReload, setHistoryReload] = useState(0);
   const panelLayout = usePanelLayout();
   const [tagState, setTagState] = useState<{ source: TagRef[]; tags: TagRef[] }>({ source: page.tags, tags: page.tags });
+  const [scheduleState, setScheduleState] = useState({ source: schedules, schedules });
   const [linkStore] = useState(() => createLinkTargetStore(linkTargets));
   const [attachmentStore] = useState(() => createAttachmentStore(attachments));
   const [liveSince] = useState(() => new Date().toISOString());
@@ -165,6 +176,12 @@ function PageBody({
 
   // A reloaded page carries the server tags, which win over what this view last saved.
   if (tagState.source !== page.tags) setTagState({ source: page.tags, tags: page.tags });
+  if (scheduleState.source !== schedules) setScheduleState({ source: schedules, schedules });
+
+  const { timezone } = Route.useRouteContext().viewer;
+  const today = localDate(now, timezone);
+  const reminderMeta = scheduleMeta(scheduleState.schedules, today);
+  const fieldLabels = Object.fromEntries(page.noteType.fieldSchema.map((field) => [field.key, field.label]));
 
   if (inConflict) {
     if (seenConflictVersion === null && conflictVersion !== null) setSeenConflictVersion(conflictVersion);
@@ -456,6 +473,17 @@ function PageBody({
             </Button>
           ) : null
         }
+        reminder={
+          <RemindMenu
+            entityId={page.entityId}
+            schedules={scheduleState.schedules}
+            fieldLabels={fieldLabels}
+            today={today}
+            timezone={timezone}
+            disabled={trashed}
+            onChange={(next) => setScheduleState((current) => ({ source: current.source, schedules: next }))}
+          />
+        }
         isStarred={page.isStarred}
         onToggleStar={toggleStar}
         menu={
@@ -517,7 +545,9 @@ function PageBody({
                   readOnly={readOnly}
                 />
                 <p className="mt-1.5 text-small text-fg-muted">
-                  {page.noteType.name} · {messages.page.edited(formatRelative(new Date(page.updatedAt), now))}
+                  {[page.noteType.name, reminderMeta, messages.page.edited(formatRelative(new Date(page.updatedAt), now))]
+                    .filter((part) => part !== null)
+                    .join(' · ')}
                 </p>
                 <div className="mt-6">
                   <ContextCard

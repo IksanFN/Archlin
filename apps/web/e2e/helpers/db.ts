@@ -319,3 +319,17 @@ export async function ageView(entityId: string, opts: { daysAgo: number; starred
     if (result.rowCount !== 1) throw new Error(`no entity ${entityId}`);
   });
 }
+
+export async function scheduleStep(entityId: string, step?: number): Promise<number> {
+  return withClient(async (client) => {
+    const result = await client.query<{ step: number }>(
+      step === undefined
+        ? `select step from public.review_schedules where entity_id = $1 and origin = 'manual'`
+        : `update public.review_schedules set step = ${Math.trunc(step)} where entity_id = $1 and origin = 'manual' returning step`,
+      [entityId],
+    );
+    const row = result.rows[0];
+    if (row === undefined) throw new Error(`no manual schedule for ${entityId}`);
+    return row.step;
+  });
+}

@@ -19,6 +19,7 @@ export function PageTopBar({
   saveState,
   invalidReason,
   saveAction = null,
+  reminder = null,
   isStarred,
   onToggleStar,
   menu,
@@ -30,6 +31,7 @@ export function PageTopBar({
   saveState: SaveStatusState;
   invalidReason: 'content' | 'properties';
   saveAction?: ReactNode;
+  reminder?: ReactNode;
   isStarred: boolean;
   onToggleStar: () => void;
   menu: ReactNode;
@@ -55,6 +57,7 @@ export function PageTopBar({
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <SaveStatus state={saveState} labels={labels} action={saveAction} />
+        {reminder}
         <Button
           variant="icon"
           size="icon-sm"

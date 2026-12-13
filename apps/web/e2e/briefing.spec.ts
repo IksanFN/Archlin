@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { ageView, insertSchedule, resetAccount } from './helpers/db';
+import { ageView, insertSchedule, resetAccount, scheduleStep } from './helpers/db';
 import { completeSetup, gotoSettled, reloadSettled } from './helpers/flows';
+import { createPage, createSpace, waitSaved } from './helpers/knowledge';
 import { createNotes, serverDay } from './helpers/resurfacing';
 
 test.beforeEach(async () => {
@@ -101,4 +102,74 @@ test('a page that is opened from Hari ini is not counted as reviewed', async ({ 
 
   await expect(next(page).getByRole('heading', { name: 'Rollback Postgres 16' })).toBeVisible();
   await expect(progress(page)).toHaveAccessibleName('0 dari 2 selesai');
+});
+
+const bell = (page: Page) => page.getByRole('button', { name: 'Ingatkan aku' });
+
+const choose = async (page: Page, name: string) => {
+  await bell(page).click();
+  await page.getByRole('menuitemradio', { name }).click();
+};
+
+// "14 Des" for the day this many days ahead on the server clock.
+async function shortDay(request: APIRequestContext, offset: number): Promise<string> {
+  const day = await serverDay(request, offset);
+  return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
+}
+
+test('Review berkala from Ingatkan aku shows the schedule under the title', async ({ page, request }) => {
+  await completeSetup(page);
+  const [note] = await createNotes(page, ['Rotasi sertifikat']);
+  if (!note) throw new Error('a note was expected');
+
+  await choose(page, 'Review berkala');
+
+  await expect(page.getByText('Pengingat disimpan.')).toBeVisible();
+  const meta = page.getByText(`Review berkala · berikutnya ${await shortDay(request, 1)}`);
+  await expect(meta).toBeVisible();
+
+  // Picking the checked review again must not put it back on the first rung.
+  await scheduleStep(note.entityId, 3);
+  await reloadSettled(page);
+  await bell(page).click();
+  await expect(page.getByRole('menuitemradio', { name: 'Review berkala' })).toBeChecked();
+  await page.getByRole('menuitemradio', { name: 'Review berkala' }).click();
+  await expect(page.getByRole('menu')).toBeHidden();
+  expect(await scheduleStep(note.entityId)).toBe(3);
+});
+
+test('Sekali pada refuses a past date and saves a date with a time', async ({ page, request }) => {
+  await completeSetup(page);
+  await createNotes(page, ['Perpanjang domain']);
+
+  await choose(page, 'Sekali pada…');
+  const dialog = page.getByRole('dialog', { name: 'Ingatkan sekali pada' });
+  await dialog.getByLabel('Tanggal').fill(await serverDay(request, -1));
+  await dialog.getByRole('button', { name: 'Simpan' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Tanggal sudah lewat. Pilih hari ini atau setelahnya.');
+
+  await dialog.getByLabel('Tanggal').fill(await serverDay(request, 10));
+  await dialog.getByLabel('Jam (opsional)').fill('09:00');
+  await dialog.getByRole('button', { name: 'Simpan' }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(bell(page)).toBeFocused();
+  await expect(page.getByText(`Sekali pada ${await shortDay(request, 10)}, 09.00`)).toBeVisible();
+});
+
+test('Tidak removes the manual reminder and keeps field reminders listed', async ({ page, request }) => {
+  await completeSetup(page);
+  const { slug } = await createSpace(page, 'Kerja');
+  // Info Bisnis schedules a review of its own and reminds seven days before "Berlaku sampai".
+  await createPage(page, { space: slug, type: 'Info Bisnis', title: 'Kontrak vendor' });
+  await page.getByLabel('Berlaku sampai').fill(await serverDay(request, 30));
+  await waitSaved(page);
+
+  await choose(page, 'Tidak');
+
+  await expect(page.getByText('Pengingat disimpan.')).toBeVisible();
+  await expect(page.getByText(/Review berkala ·/)).toHaveCount(0);
+  await bell(page).click();
+  await expect(page.getByRole('menuitemradio', { name: 'Tidak' })).toBeChecked();
+  await expect(page.getByRole('menuitem', { name: `Berlaku sampai · diingatkan ${await shortDay(request, 23)}` })).toBeVisible();
 });
