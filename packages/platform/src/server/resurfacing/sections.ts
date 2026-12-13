@@ -1,13 +1,8 @@
 import type { BriefingSectionDefinition } from '@archlin/kernel';
+import { PLATFORM_SECTION_IDS } from '../../contracts';
 import { SECTION_COPY } from './copy';
 
-export const PLATFORM_SECTION_IDS = {
-  reminders: 'platform.reminders',
-  pinned: 'platform.pinned',
-  review: 'platform.review',
-  inbox: 'platform.inbox',
-  rediscover: 'platform.rediscover',
-} as const;
+export { PLATFORM_SECTION_IDS };
 
 // Orders are spaced out so a module can place its section between two of these.
 export const PLATFORM_SECTIONS: readonly BriefingSectionDefinition[] = [

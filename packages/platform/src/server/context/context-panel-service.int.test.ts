@@ -131,6 +131,7 @@ describe('ContextPanelService', () => {
             title: 'Checklist deploy',
             icon: null,
             spaceSlug: 'kerja',
+            spaceName: 'Kerja',
             summary: null,
           },
           reasons: ['Aturan: tag deploy', 'Menautkan ke sini'],

@@ -16,7 +16,8 @@ import { pickRediscover, REDISCOVER_CANDIDATES_MAX } from '../rediscover-pick';
 import { PLATFORM_SECTION_IDS } from '../sections';
 import { actionsFor, unknownAction } from './items';
 
-const ID = 'platform.rediscover';
+export const REDISCOVER_STRATEGY_ID = 'platform.rediscover';
+const ID = REDISCOVER_STRATEGY_ID;
 
 export function createRediscoverStrategy(deps: {
   kinds: Pick<KindLookup, 'treeableKinds'>;

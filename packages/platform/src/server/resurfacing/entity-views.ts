@@ -15,9 +15,10 @@ export async function hydrateEntityViews(
     title: string;
     icon: string | null;
     space_slug: string;
+    space_name: string;
     summary: string | null;
   }>`
-    select e.id, e.kind, e.title, e.icon, s.slug as space_slug, d.summary
+    select e.id, e.kind, e.title, e.icon, s.slug as space_slug, s.name as space_name, d.summary
     from public.entities e
     join public.spaces s on s.owner_id = e.owner_id and s.id = e.space_id
     left join public.search_documents d on d.owner_id = e.owner_id and d.entity_id = e.id
@@ -31,6 +32,7 @@ export async function hydrateEntityViews(
         title: row.title,
         icon: row.icon,
         spaceSlug: row.space_slug,
+        spaceName: row.space_name,
         summary: row.summary,
       },
     ]),

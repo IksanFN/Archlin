@@ -226,6 +226,7 @@ describe('BriefingService.get', () => {
           title: 'Rotasi kunci',
           icon: null,
           spaceSlug: 'basis',
+          spaceName: 'Basis',
           summary: 'Ganti kunci tiap kuartal',
         },
       },
@@ -332,6 +333,18 @@ describe('BriefingService.get', () => {
     ]);
 
     expect((await serviceWith([stray]).get(scopeA())).entries).toEqual([]);
+  });
+
+  it('doneToday leaves out dismissed Mungkin kamu lupa suggestions', async () => {
+    await asMigrator((client) =>
+      client.query(
+        `INSERT INTO public.briefing_actions (owner_id, day, item_key, strategy_id, action_id, acted_at)
+         VALUES ($1, '2026-12-11', 'daily:a:2026-12-11', 'platform.dailyPin', 'read', now()),
+                ($1, '2026-12-11', 'rediscover:b:2026-12-11', 'platform.rediscover', 'mute', now())`,
+        [ownerA],
+      ),
+    );
+    expect((await serviceWith().get(scopeA())).doneToday).toBe(1);
   });
 
   it('doneToday counts the actions of the owner today only', async () => {
@@ -503,11 +516,12 @@ describe('BriefingService counts', () => {
     });
   });
 
-  it('counts the entries left to handle in the badge, not Mungkin kamu lupa', async () => {
+  it('counts the entries left to handle in the badge, not the Inbox or Mungkin kamu lupa', async () => {
     await seedCounts();
     const service = serviceWith();
     expect((await service.get(scopeA())).entries).toHaveLength(5);
-    expect(await service.badge(scopeA())).toEqual({ remaining: 4 });
+    // The Inbox has its own badge, so Hari ini does not count it twice.
+    expect(await service.badge(scopeA())).toEqual({ remaining: 3 });
   });
 
   it('never logs titles or reasons', async () => {

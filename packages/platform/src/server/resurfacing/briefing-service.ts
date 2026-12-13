@@ -34,7 +34,7 @@ import { PLATFORM_SECTION_IDS, PLATFORM_SECTIONS } from './sections';
 import { createDailyPinStrategy } from './strategies/daily-pin';
 import { createInboxAgingStrategy } from './strategies/inbox-aging';
 import { createOnceReminderStrategy } from './strategies/once-reminder';
-import { createRediscoverStrategy } from './strategies/rediscover';
+import { createRediscoverStrategy, REDISCOVER_STRATEGY_ID } from './strategies/rediscover';
 import { createSpacedReviewStrategy } from './strategies/spaced-review';
 
 const RECENT_PAGES = 3;
@@ -64,7 +64,7 @@ export interface BriefingServiceDeps {
 
 export interface BriefingService {
   get(scope: OwnerScope): Promise<Briefing>;
-  // Entries left to handle; rediscovery is an offer, not a chore.
+  // Entries left to handle; rediscovery is an offer, not a chore, and the Inbox has its own badge.
   badge(scope: OwnerScope): Promise<BriefingBadge>;
   act(scope: OwnerScope, input: BriefingActInput): Promise<BriefingActResult>;
   digestCounts(scope: OwnerScope): Promise<DigestCounts>;
@@ -244,7 +244,9 @@ export function createBriefingService(deps: BriefingServiceDeps): BriefingServic
           next_due_on: string | null;
         }>`
           select s.digest_time::text as digest_time, s.skip_weekends,
-                 (select count(*)::int from public.briefing_actions a where a.day = ${ctx.today}) as done,
+                 -- A dismissed suggestion is not work done, matching the badge.
+                 (select count(*)::int from public.briefing_actions a
+                   where a.day = ${ctx.today} and a.strategy_id <> ${REDISCOVER_STRATEGY_ID}) as done,
                  (select min(r.due_on)::text
                     from public.review_schedules r
                     join public.entities e
@@ -270,7 +272,7 @@ export function createBriefingService(deps: BriefingServiceDeps): BriefingServic
 
     async badge(scope) {
       const { composed } = await compose(scope, { rediscover: false });
-      return { remaining: composed.length };
+      return { remaining: composed.filter(({ entry }) => entry.section !== PLATFORM_SECTION_IDS.inbox).length };
     },
 
     async act(scope, input) {

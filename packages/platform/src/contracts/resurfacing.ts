@@ -12,6 +12,15 @@ export const REDISCOVER_MUTE_DAYS = 90;
 export const REDISCOVER_MIN_BACKLINKS = 3;
 export const BRIEFING_STRATEGY_TIMEOUT_MS = 2_000;
 
+// The web places Inbox and rediscovery apart, so both sides read the same ids.
+export const PLATFORM_SECTION_IDS = {
+  reminders: 'platform.reminders',
+  pinned: 'platform.pinned',
+  review: 'platform.review',
+  inbox: 'platform.inbox',
+  rediscover: 'platform.rediscover',
+} as const;
+
 export type ReviewGrade = 'remember' | 'fuzzy' | 'forgot';
 
 export interface QuietHours {
@@ -80,6 +89,7 @@ export interface BriefingEntityView {
   title: string;
   icon: string | null;
   spaceSlug: string;
+  spaceName: string;
   summary: string | null;
 }
 
