@@ -329,7 +329,10 @@ describe('worker runtime', () => {
     expect(logs.some((line) => line.task === 'test.probe' && line.level === 50)).toBe(true);
   });
 
-  const heartbeatRuntime = (heartbeat: () => { embedding: EmbeddingStatus; modelKey: string | null }, logger: Logger = noopLogger) =>
+  const heartbeatRuntime = (
+    heartbeat: () => { embedding: EmbeddingStatus; modelKey: string | null; notifyChannels: readonly ('webpush' | 'email')[] },
+    logger: Logger = noopLogger,
+  ) =>
     createWorkerRuntime({
       db,
       uow,
@@ -358,7 +361,7 @@ describe('worker runtime', () => {
 
   it('writes a heartbeat at start and keeps it fresh', async () => {
     let embedding: EmbeddingStatus = 'loading';
-    runtime = heartbeatRuntime(() => ({ embedding, modelKey: 'fake@1/fp32' }));
+    runtime = heartbeatRuntime(() => ({ embedding, modelKey: 'fake@1/fp32', notifyChannels: [] }));
     await runtime.start();
     const first = await heartbeatRow();
     expect(first).toMatchObject({ model_key: 'fake@1/fp32' });
@@ -368,6 +371,18 @@ describe('worker runtime', () => {
     const later = await heartbeatRow();
     expect(later?.seen_at.getTime()).toBeGreaterThan(first?.seen_at.getTime() ?? Infinity);
     expect(later?.started_at).toEqual(first?.started_at);
+  });
+
+  it('the heartbeat records the notify channels the worker can send', async () => {
+    let notifyChannels: ('webpush' | 'email')[] = ['webpush', 'email'];
+    runtime = heartbeatRuntime(() => ({ embedding: 'off', modelKey: null, notifyChannels }));
+    const channels = async () =>
+      (await asMigrator<{ notify_channels: string[] }>('select notify_channels from public.worker_status')).rows[0]?.notify_channels;
+    await runtime.start();
+    expect(await channels()).toEqual(['webpush', 'email']);
+
+    notifyChannels = [];
+    await expect.poll(channels, { timeout: 10_000, interval: 50 }).toEqual([]);
   });
 
   it('keeps running and logs when a heartbeat cannot be written', async () => {
@@ -382,7 +397,7 @@ describe('worker runtime', () => {
     let broken = true;
     runtime = heartbeatRuntime(() => {
       if (broken) throw new Error('no status');
-      return { embedding: 'off', modelKey: null };
+      return { embedding: 'off', modelKey: null, notifyChannels: [] };
     }, capture);
     await runtime.start();
     expect(logs.some((line) => line.loop === 'heartbeat')).toBe(true);
