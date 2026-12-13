@@ -30,6 +30,8 @@ import { toast } from '@archlin/ui/components/sonner';
 import { createFileRoute, notFound, redirect, useBlocker, useRouter } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
+import { ContextWarnings, WarningsUnavailable } from '~/components/context/context-warnings';
+import { RelatedPanel, RelatedToggle } from '~/components/context/related-panel';
 import { MoveDialog } from '~/components/move-dialog';
 import { PageMenu } from '~/components/page-menu';
 import { PageTopBar } from '~/components/page-top-bar';
@@ -40,7 +42,10 @@ import { messageForError } from '~/lib/client-errors';
 import { formatRelative, formatVersionTime } from '~/lib/format-time';
 import { scheduleMeta } from '~/lib/schedule-summary';
 import { readExpanded, writeExpanded } from '~/lib/tree-expanded';
+import { rulesUnchecked } from '~/lib/related-panel-state';
+import { useContextPanel } from '~/lib/use-context-panel';
 import { usePanelLayout } from '~/lib/use-docked-layout';
+import { useRelatedPanel } from '~/lib/use-related-panel';
 import { notifyTreeMutation, subscribePageChanged } from '~/lib/tree-sync';
 import { AppError } from '~/server/errors';
 import { pageFn } from '~/server/functions/pages';
@@ -165,6 +170,8 @@ function PageBody({
   const flushRef = useRef(autosave.flush);
   const statusRef = useRef(autosave.state.status);
   const trashedRef = useRef(false);
+  const relatedButton = useRef<HTMLButtonElement>(null);
+  const relatedPanel = useRelatedPanel();
   const now = new Date(nowIso);
   const inConflict = autosave.state.status === 'conflict';
   const conflictVersion = autosave.state.conflictVersion;
@@ -182,6 +189,23 @@ function PageBody({
   const today = localDate(now, timezone);
   const reminderMeta = scheduleMeta(scheduleState.schedules, today);
   const fieldLabels = Object.fromEntries(page.noteType.fieldSchema.map((field) => [field.key, field.label]));
+
+  // Saved text and tags both change what relates to this page.
+  const context = useContextPanel(page.entityId, `${autosave.state.baseVersion}:${tagState.tags.map((tag) => tag.id).join()}`);
+  const warnings = context.state.status === 'ready' ? context.state.data.warnings : [];
+  const relatedCount = context.state.status === 'ready' ? context.state.data.related.length : 0;
+  // One side column: history and attachments take it over, and Terkait returns when they close.
+  const relatedShown = relatedPanel.open && !historyOpen && !attachmentsOpen;
+
+  function toggleRelated(): void {
+    if (relatedShown) {
+      relatedPanel.setOpen(false);
+      return;
+    }
+    setHistoryOpen(false);
+    setAttachmentsOpen(false);
+    relatedPanel.setOpen(true);
+  }
 
   if (inConflict) {
     if (seenConflictVersion === null && conflictVersion !== null) setSeenConflictVersion(conflictVersion);
@@ -486,6 +510,7 @@ function PageBody({
         }
         isStarred={page.isStarred}
         onToggleStar={toggleStar}
+        related={<RelatedToggle count={relatedCount} open={relatedShown} buttonRef={relatedButton} onToggle={toggleRelated} />}
         menu={
           <PageMenu
             entityId={page.entityId}
@@ -536,6 +561,12 @@ function PageBody({
                     }}
                   />
                 )}
+                {rulesUnchecked(context.state) || warnings.length > 0 ? (
+                  <div className="mb-8 flex flex-col gap-2">
+                    {rulesUnchecked(context.state) ? <WarningsUnavailable onRetry={context.reload} /> : null}
+                    <ContextWarnings warnings={warnings} />
+                  </div>
+                ) : null}
                 <h1 className="sr-only">{autosave.state.latest.title || messages.page.untitled}</h1>
                 <TitleInput
                   value={autosave.state.latest.title}
@@ -598,6 +629,14 @@ function PageBody({
           labels={messages.attachments}
           layout={panelLayout}
           returnFocus={menuTrigger}
+        />
+        <RelatedPanel
+          mode={relatedPanel.mode}
+          open={relatedShown}
+          onOpenChange={relatedPanel.setOpen}
+          state={context.state}
+          onRetry={context.reload}
+          returnFocus={relatedButton}
         />
         <HistoryPanel
           history={history}

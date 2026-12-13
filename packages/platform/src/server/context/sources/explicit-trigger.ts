@@ -2,6 +2,7 @@ import { sqlFor } from '@archlin/db/scoped';
 import { defineContextSource } from '@archlin/kernel';
 import type { ContextSource, RelatedItem, RelatedSeverity } from '@archlin/kernel';
 import { sql } from 'kysely';
+import { EXPLICIT_TRIGGER_SOURCE_ID } from '../../../contracts';
 import type { TriggerType } from '../../../contracts';
 import { ruleReason } from '../../resurfacing/copy';
 import { containsKeyword, foldText } from '../keyword-match';
@@ -11,7 +12,7 @@ export const EXPLICIT_TRIGGER_SCORE = 3;
 
 export function createExplicitTriggerSource(): ContextSource {
   return defineContextSource({
-    id: 'platform.explicitTrigger',
+    id: EXPLICIT_TRIGGER_SOURCE_ID,
 
     async related(subject, tx) {
       const subjectId = subject.entity?.id ?? null;

@@ -14,6 +14,8 @@ export const CONTEXT_SOURCE_TIMEOUT_MS = 500;
 export const CONTEXT_PANEL_LIMIT = 10;
 export const CONTEXT_WARNINGS_LIMIT = 5;
 export const SIMILAR_LIMIT = 5;
+// The source behind the warning banners; a screen says when it did not answer.
+export const EXPLICIT_TRIGGER_SOURCE_ID = 'platform.explicitTrigger';
 
 // A keyword is one line of text; Postgres also refuses NUL, in a keyword or a message.
 const NOT_ONE_LINE = /[\p{Cc}\p{Zl}\p{Zp}]/u;

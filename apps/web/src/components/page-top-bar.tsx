@@ -22,6 +22,7 @@ export function PageTopBar({
   reminder = null,
   isStarred,
   onToggleStar,
+  related = null,
   menu,
 }: {
   breadcrumbs: readonly Crumb[];
@@ -34,6 +35,7 @@ export function PageTopBar({
   reminder?: ReactNode;
   isStarred: boolean;
   onToggleStar: () => void;
+  related?: ReactNode;
   menu: ReactNode;
 }) {
   const current = displayTitle(title);
@@ -68,6 +70,7 @@ export function PageTopBar({
         >
           <StarIcon aria-hidden="true" size={18} weight={isStarred ? 'fill' : 'regular'} className={isStarred ? 'text-fg' : undefined} />
         </Button>
+        {related}
         {menu}
       </div>
     </div>

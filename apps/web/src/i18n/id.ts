@@ -292,6 +292,16 @@ export const messages = {
     save: 'Simpan',
     saved: 'Pengingat disimpan.',
   },
+  context: {
+    title: 'Terkait',
+    close: 'Tutup panel terkait',
+    warningsLabel: 'Peringatan dari aturan',
+    readFirst: 'Baca sebelum melanjutkan:',
+    empty: 'Belum ada catatan terkait.',
+    partial: 'Sebagian sumber tidak menjawab tepat waktu.',
+    failed: 'Terkait gagal dimuat.',
+    warningsFailed: 'Peringatan dari aturan tidak bisa diperiksa.',
+  },
   notifications: {
     // Shown when a push arrives that this build cannot read; it must say nothing about a note.
     fallbackTitle: 'Archlin',

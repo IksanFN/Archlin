@@ -333,3 +333,17 @@ export async function scheduleStep(entityId: string, step?: number): Promise<num
     return row.step;
   });
 }
+
+export async function insertTrigger(
+  entityId: string,
+  rule: { type: 'entity' | 'tag' | 'space' | 'keyword'; value: string; severity?: 'info' | 'warning'; message?: string },
+): Promise<void> {
+  await withClient(async (client) => {
+    const result = await client.query(
+      `insert into public.context_triggers (id, owner_id, entity_id, trigger_type, trigger_value, severity, message, created_at)
+       select gen_random_uuid(), e.owner_id, e.id, $2, $3, $4, $5, now() from public.entities e where e.id = $1`,
+      [entityId, rule.type, rule.value, rule.severity ?? 'info', rule.message ?? null],
+    );
+    if (result.rowCount !== 1) throw new Error(`no entity ${entityId}`);
+  });
+}
