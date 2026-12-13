@@ -1,13 +1,20 @@
 import { sqlFor } from '@archlin/db/scoped';
+import { systemIds } from '@archlin/kernel';
 import type { Clock, OwnerScope, OwnerUnitOfWork } from '@archlin/kernel';
 import { issueOwnerScope } from '@archlin/kernel/trusted';
+import { DELIVERY_CHANNELS } from '@archlin/platform/contracts';
+import type { DeliveryChannelId } from '@archlin/platform/contracts';
 import {
   createIdentityGateway,
   createSearchEmbeddingTask,
+  dispatchOnce,
   EMBED_DEBOUNCE_MS,
   EmbeddingUnavailableError,
+  runDigest,
+  runTimedReminders,
+  writeWorkerHeartbeat,
 } from '@archlin/platform/server';
-import type { EmbeddingProvider } from '@archlin/platform/server';
+import type { DeliveryChannel, EmbeddingProvider } from '@archlin/platform/server';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import type { WebContainer } from './container';
@@ -85,12 +92,12 @@ const embeddingBodySchema = z.strictObject({
   available: z.boolean(),
 });
 
-const embedBodySchema = z.strictObject({});
+const emptyBodySchema = z.strictObject({});
 
 const json = (body: unknown, status: number): Response =>
   Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
-const methodNotAllowed = (): Response => new Response(null, { status: 405, headers: { allow: 'POST' } });
+const methodNotAllowed = (allow = 'POST'): Response => new Response(null, { status: 405, headers: { allow } });
 
 const invalidJson = (): Response =>
   json({ error: { code: 'invalid_input', message: 'Body bukan JSON yang valid', details: null } }, 422);
@@ -142,11 +149,61 @@ async function countPendingEmbeddings(uow: OwnerUnitOfWork, scope: OwnerScope, k
   });
 }
 
+export interface RecordedMessage {
+  channel: DeliveryChannelId;
+  targetId: string;
+  title: string;
+  body: string;
+  url: string;
+  tag: string;
+}
+
+// Stands where a push service or a mail server would, so the E2E suite can read what would have left.
+function createRecordingChannel(id: DeliveryChannelId): DeliveryChannel & { readonly sent: RecordedMessage[] } {
+  const sent: RecordedMessage[] = [];
+  return {
+    id,
+    sent,
+    async deliver(target, { title, body, url, tag }) {
+      sent.push({ channel: id, targetId: target.id, title, body, url, tag });
+      return { status: 'sent' };
+    },
+  };
+}
+
+const recorders = DELIVERY_CHANNELS.map(createRecordingChannel);
+const recordingChannels: ReadonlyMap<DeliveryChannelId, DeliveryChannel> = new Map(
+  recorders.map((recorder) => [recorder.id, recorder]),
+);
+
+// The E2E server runs no worker: report both channels as one would, decide what is due, then send it.
+async function runNotifications(container: TestModeContainer): Promise<{ queued: number; sent: number }> {
+  const { db, uow, clock, logger, briefing, embedding } = container;
+  const now = clock.now();
+  await writeWorkerHeartbeat(db, {
+    startedAt: now,
+    now,
+    embedding: embedding.status(),
+    modelKey: embedding.modelKey,
+    notifyChannels: DELIVERY_CHANNELS,
+  });
+  const deps = { uow, clock, ids: systemIds, logger };
+  let queued = 0;
+  let sent = 0;
+  for (const ownerId of await createIdentityGateway(db).listOwnerIds()) {
+    const scope = issueOwnerScope(ownerId);
+    if ((await runDigest({ ...deps, briefing }, scope)) === 'queued') queued += 1;
+    queued += await runTimedReminders(deps, scope);
+    sent += (await dispatchOnce({ uow, clock, logger, channels: recordingChannels }, scope)).sent;
+  }
+  return { queued, sent };
+}
+
 // Serves /__test/* for the E2E suite. Everything here is inert unless ARCHLIN_TEST_MODE=1; the boot guard keeps that
 // flag out of production (spec 13.4 K8).
 export type TestModeContainer = Pick<
   WebContainer,
-  'testClock' | 'embedding' | 'embeddingSwitch' | 'db' | 'uow' | 'registry' | 'searchIndexer' | 'clock' | 'logger'
+  'testClock' | 'embedding' | 'embeddingSwitch' | 'db' | 'uow' | 'registry' | 'searchIndexer' | 'clock' | 'logger' | 'briefing'
 > & { env: Pick<WebEnv, 'testMode'> };
 
 export async function handleTestRequest(request: Request, container: TestModeContainer): Promise<Response> {
@@ -174,7 +231,7 @@ export async function handleTestRequest(request: Request, container: TestModeCon
 
   if (pathname === '/__test/search/embed') {
     if (request.method !== 'POST') return methodNotAllowed();
-    const parsed = await parseBody(request, embedBodySchema, true);
+    const parsed = await parseBody(request, emptyBodySchema, true);
     if (!parsed.ok) return parsed.response;
     testClock.advance(EMBED_DEBOUNCE_MS);
     // A failed load is already logged by the container; the status check below reports it.
@@ -204,6 +261,19 @@ export async function handleTestRequest(request: Request, container: TestModeCon
       totalPending += pending;
     }
     return json({ pending: totalPending }, 200);
+  }
+
+  if (pathname === '/__test/notifications/run') {
+    if (request.method !== 'POST') return methodNotAllowed();
+    const parsed = await parseBody(request, emptyBodySchema, true);
+    if (!parsed.ok) return parsed.response;
+    return json(await runNotifications(container), 200);
+  }
+
+  if (pathname === '/__test/notifications/sent') {
+    if (request.method === 'POST') for (const recorder of recorders) recorder.sent.length = 0;
+    else if (request.method !== 'GET') return methodNotAllowed('GET, POST');
+    return json(recorders.flatMap((recorder) => recorder.sent), 200);
   }
 
   return new Response(null, { status: 404 });

@@ -23,6 +23,7 @@ import { Route as CaptureShareRouteImport } from './routes/capture.share'
 import { Route as FilesAttachmentIdRouteImport } from './routes/files.$attachmentId'
 import { Route as LoginIndexRouteImport } from './routes/login.index'
 import { Route as LoginTotpRouteImport } from './routes/login.totp'
+import { Route as AppNEntityIdRouteImport } from './routes/_app/n.$entityId'
 import { Route as AppSSpaceSlugRouteImport } from './routes/_app/s/$spaceSlug'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 import { Route as AppSettingsApiTokensRouteImport } from './routes/_app/settings/api-tokens'
@@ -105,6 +106,11 @@ const LoginTotpRoute = LoginTotpRouteImport.update({
   path: '/totp',
   getParentRoute: () => LoginRoute,
 } as any)
+const AppNEntityIdRoute = AppNEntityIdRouteImport.update({
+  id: '/n/$entityId',
+  path: '/n/$entityId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSSpaceSlugRoute = AppSSpaceSlugRouteImport.update({
   id: '/s/$spaceSlug',
   path: '/s/$spaceSlug',
@@ -182,6 +188,7 @@ export interface FileRoutesByFullPath {
   '/files/$attachmentId': typeof FilesAttachmentIdRoute
   '/login/totp': typeof LoginTotpRoute
   '/login/': typeof LoginIndexRoute
+  '/n/$entityId': typeof AppNEntityIdRoute
   '/s/$spaceSlug': typeof AppSSpaceSlugRouteWithChildren
   '/settings/api-tokens': typeof AppSettingsApiTokensRoute
   '/settings/security': typeof AppSettingsSecurityRoute
@@ -207,6 +214,7 @@ export interface FileRoutesByTo {
   '/login/totp': typeof LoginTotpRoute
   '/': typeof AppIndexRoute
   '/login': typeof LoginIndexRoute
+  '/n/$entityId': typeof AppNEntityIdRoute
   '/settings/api-tokens': typeof AppSettingsApiTokensRoute
   '/settings/security': typeof AppSettingsSecurityRoute
   '/settings/system': typeof AppSettingsSystemRoute
@@ -235,6 +243,7 @@ export interface FileRoutesById {
   '/login/totp': typeof LoginTotpRoute
   '/_app/': typeof AppIndexRoute
   '/login/': typeof LoginIndexRoute
+  '/_app/n/$entityId': typeof AppNEntityIdRoute
   '/_app/s/$spaceSlug': typeof AppSSpaceSlugRouteWithChildren
   '/_app/settings/api-tokens': typeof AppSettingsApiTokensRoute
   '/_app/settings/security': typeof AppSettingsSecurityRoute
@@ -264,6 +273,7 @@ export interface FileRouteTypes {
     | '/files/$attachmentId'
     | '/login/totp'
     | '/login/'
+    | '/n/$entityId'
     | '/s/$spaceSlug'
     | '/settings/api-tokens'
     | '/settings/security'
@@ -289,6 +299,7 @@ export interface FileRouteTypes {
     | '/login/totp'
     | '/'
     | '/login'
+    | '/n/$entityId'
     | '/settings/api-tokens'
     | '/settings/security'
     | '/settings/system'
@@ -316,6 +327,7 @@ export interface FileRouteTypes {
     | '/login/totp'
     | '/_app/'
     | '/login/'
+    | '/_app/n/$entityId'
     | '/_app/s/$spaceSlug'
     | '/_app/settings/api-tokens'
     | '/_app/settings/security'
@@ -440,6 +452,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/login/totp'
       preLoaderRoute: typeof LoginTotpRouteImport
       parentRoute: typeof LoginRoute
+    }
+    '/_app/n/$entityId': {
+      id: '/_app/n/$entityId'
+      path: '/n/$entityId'
+      fullPath: '/n/$entityId'
+      preLoaderRoute: typeof AppNEntityIdRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/s/$spaceSlug': {
       id: '/_app/s/$spaceSlug'
@@ -571,6 +590,7 @@ interface AppRouteChildren {
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
+  AppNEntityIdRoute: typeof AppNEntityIdRoute
   AppSSpaceSlugRoute: typeof AppSSpaceSlugRouteWithChildren
 }
 
@@ -579,6 +599,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
+  AppNEntityIdRoute: AppNEntityIdRoute,
   AppSSpaceSlugRoute: AppSSpaceSlugRouteWithChildren,
 }
 

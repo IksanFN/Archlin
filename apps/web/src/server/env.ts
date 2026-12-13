@@ -1,3 +1,4 @@
+import { isPushPublicKey } from '@archlin/platform/contracts';
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 
@@ -12,6 +13,8 @@ export interface WebEnv {
   logLevel: 'debug' | 'info' | 'warn' | 'error';
   embedding: 'e5' | 'off';
   modelsDir: string | null;
+  // Only the public half: the browser subscribes with it, and the worker alone signs.
+  vapidPublicKey: string | null;
 }
 
 export type StartupConfigErrorCode = 'invalid_env' | 'test_mode_in_production' | 'migrator_secret_present';
@@ -37,6 +40,7 @@ const KEYS = [
   'LOG_LEVEL',
   'ARCHLIN_EMBEDDING',
   'ARCHLIN_MODELS_DIR',
+  'VAPID_PUBLIC_KEY',
 ] as const;
 
 const isPostgresUrl = (value: string): boolean => {
@@ -75,6 +79,7 @@ const envSchema = z
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
     ARCHLIN_EMBEDDING: z.enum(['e5', 'off']).default('e5'),
     ARCHLIN_MODELS_DIR: z.string().refine(isAbsolute).optional(),
+    VAPID_PUBLIC_KEY: z.string().refine(isPushPublicKey).optional(),
   })
   .superRefine((value, ctx) => {
     if (value.ARCHLIN_EMBEDDING === 'e5' && value.ARCHLIN_MODELS_DIR === undefined) {
@@ -117,5 +122,6 @@ export function loadWebEnv(source: Readonly<Record<string, string | undefined>>)
     logLevel: env.LOG_LEVEL,
     embedding: env.ARCHLIN_EMBEDDING,
     modelsDir: env.ARCHLIN_EMBEDDING === 'off' ? null : (env.ARCHLIN_MODELS_DIR ?? null),
+    vapidPublicKey: env.VAPID_PUBLIC_KEY ?? null,
   };
 }

@@ -26,6 +26,7 @@ const unused = {
   searchIndexer: undefined as never,
   clock: undefined as never,
   logger: undefined as never,
+  briefing: undefined as never,
 };
 
 const setup = (testMode: boolean, withSwitch = true) => {
@@ -153,6 +154,33 @@ describe('handleTestRequest', () => {
 
     const noSwitch = setup(true, false);
     expect((await handleTestRequest(post({ available: false }, '/__test/embedding'), noSwitch.container)).status).toBe(404);
+  });
+
+  it('serves the notification endpoints only in test mode', async () => {
+    const { container } = setup(false);
+    for (const [path, method] of [
+      ['/__test/notifications/run', 'POST'],
+      ['/__test/notifications/sent', 'GET'],
+      ['/__test/notifications/sent', 'POST'],
+    ] as const) {
+      expect((await handleTestRequest(post({}, path, method), container)).status).toBe(404);
+    }
+  });
+
+  it('validates the method and body of the notification endpoints', async () => {
+    const { container } = setup(true);
+    expect((await handleTestRequest(post({}, '/__test/notifications/run', 'GET'), container)).status).toBe(405);
+    expect((await handleTestRequest(post({}, '/__test/notifications/sent', 'PUT'), container)).status).toBe(405);
+    expect((await handleTestRequest(post({ extra: true }, '/__test/notifications/run'), container)).status).toBe(422);
+  });
+
+  it('lists and clears recorded messages without touching the database', async () => {
+    const { container } = setup(true);
+    for (const method of ['GET', 'POST'] as const) {
+      const response = await handleTestRequest(post({}, '/__test/notifications/sent', method), container);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual([]);
+    }
   });
 
   it('validates method and body on /__test/search/embed', async () => {

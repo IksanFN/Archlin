@@ -1,6 +1,7 @@
 import { createDatabase, createOwnerUnitOfWork } from '@archlin/db/runtime';
 import { buildRegistry } from '@archlin/kernel';
-import type { Ids, Logger, OwnerScope, OwnerUnitOfWork } from '@archlin/kernel';
+import type { Ids, Logger, ModuleRegistry, OwnerScope, OwnerUnitOfWork } from '@archlin/kernel';
+import type { Kysely } from 'kysely';
 import { issueOwnerScope } from '@archlin/kernel/trusted';
 import { zonedInstant } from '@archlin/platform/contracts';
 import type { NotificationSettingsInput, SetReminderInput } from '@archlin/platform/contracts';
@@ -29,6 +30,8 @@ export const wib = (day: string, time: string): Date => zonedInstant(day, time, 
 
 export interface NotificationHarness {
   readonly clock: FakeClock;
+  readonly db: Kysely<unknown>;
+  readonly registry: ModuleRegistry;
   readonly uow: OwnerUnitOfWork;
   // What the digest and reminder runs take.
   readonly deps: { uow: OwnerUnitOfWork; clock: FakeClock; ids: Ids; logger: Logger };
@@ -96,6 +99,8 @@ export async function createNotificationHarness(): Promise<NotificationHarness> 
 
   return {
     clock,
+    db,
+    registry,
     uow,
     deps: { uow, clock, ids, logger },
     briefingDeps: { uow, clock, ids, logger },
