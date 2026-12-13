@@ -87,6 +87,7 @@ export type {
   UpdateSourceInput,
 } from './capture';
 export { emojiIconSchema, isSingleEmoji } from './icons';
+export { describeUserAgent } from './user-agent';
 export { exceedsCodePoints, firstCodePoints, visibleText } from './text';
 export {
   HISTORY_KEPT,

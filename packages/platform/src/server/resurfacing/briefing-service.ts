@@ -302,13 +302,16 @@ export function createBriefingService(deps: BriefingServiceDeps): BriefingServic
     },
 
     async digestCounts(scope) {
-      const { composed } = await compose(scope, { rediscover: false });
+      const { composed, failed } = await compose(scope, { rediscover: false });
       const entries = composed.filter(({ notify }) => notify === 'digest').map(({ entry }) => entry);
       const counted = definitions.flatMap((section) => {
         const count = countIn(entries, section.id);
         return count > 0 ? [{ sectionId: section.id, label: labelOf(section), count }] : [];
       });
-      return { total: counted.reduce((sum, section) => sum + section.count, 0), sections: counted };
+      const total = counted.reduce((sum, section) => sum + section.count, 0);
+      // A failed strategy may have held the only items, so this is not an empty day.
+      if (total === 0 && failed.size > 0) throw new Error('The briefing is incomplete: a strategy failed');
+      return { total, sections: counted };
     },
   };
 }

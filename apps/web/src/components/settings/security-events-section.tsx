@@ -1,4 +1,5 @@
 import type { Viewer } from '@archlin/platform/contracts';
+import { describeUserAgent } from '@archlin/platform/contracts';
 import { Button } from '@archlin/ui/components/button';
 import { InlineStatus } from '@archlin/ui/components/inline-status';
 import { Skeleton } from '@archlin/ui/components/skeleton';
@@ -6,7 +7,6 @@ import { messages } from '~/i18n/id';
 import { formatDateTime } from '~/lib/format-time';
 import { securityEventLabel } from '~/lib/security-event-labels';
 import { useAsyncData } from '~/lib/use-async-data';
-import { describeUserAgent } from '~/lib/user-agent';
 import { securityEventsFn } from '~/server/functions/account';
 import { SettingsGroup, SettingsRow } from './settings-row';
 

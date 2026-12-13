@@ -538,3 +538,16 @@ describe('BriefingService counts', () => {
     expect(destination.text()).not.toContain(SENTINEL);
   });
 });
+
+describe('BriefingService.digestCounts with a failing strategy', () => {
+  const broken = () =>
+    failing('broken', async () => {
+      throw new Error('down');
+    });
+
+  it('refuses to call the day empty, and still counts what it could read', async () => {
+    await expect(serviceWith([broken()]).digestCounts(scopeA())).rejects.toThrow('briefing is incomplete');
+    await seed(await entity(), { mode: 'daily' });
+    expect((await serviceWith([broken()]).digestCounts(scopeA())).total).toBe(1);
+  });
+});

@@ -1,4 +1,5 @@
 import type { SessionSummary, Viewer } from '@archlin/platform/contracts';
+import { describeUserAgent } from '@archlin/platform/contracts';
 import { Badge } from '@archlin/ui/components/badge';
 import { Button } from '@archlin/ui/components/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@archlin/ui/components/dialog';
@@ -10,7 +11,6 @@ import { messages } from '~/i18n/id';
 import { messageForError } from '~/lib/client-errors';
 import { formatDateTime, formatRelative } from '~/lib/format-time';
 import { useAsyncData } from '~/lib/use-async-data';
-import { describeUserAgent } from '~/lib/user-agent';
 import { revokeOtherSessionsFn, revokeSessionFn, sessionsFn } from '~/server/functions/account';
 import { useReauth } from './reauth-dialog';
 import { SettingsGroup, SettingsRow } from './settings-row';

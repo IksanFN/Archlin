@@ -36,3 +36,7 @@ export {
   NOTIFICATION_MAINTENANCE_INTERVAL_MS,
   NOTIFICATION_RETENTION_DAYS,
 } from './maintenance-task';
+export { createDigestTask, DIGEST_INTERVAL_MS, DIGEST_REPEAT_GUARD_MS, runDigest } from './digest-task';
+export type { DigestDeps, DigestRun } from './digest-task';
+export { queueLoginAlert } from './login-alert';
+export { createTimedReminderTask, runTimedReminders, TIMED_REMINDER_INTERVAL_MS } from './timed-reminder-task';

@@ -6,6 +6,8 @@ export const NOTIFICATION_COPY = {
   digestTitle: 'Hari ini',
   reminderTitle: 'Pengingat',
   reminderBody: '1 catatan menunggu',
+  // Kept on the record of a day with nothing to report; never sent.
+  emptyDigestBody: 'Tidak ada yang perlu dilihat',
   testTitle: 'Tes notifikasi',
   testBody: 'Notifikasi dari Archlin berfungsi.',
   loginTitle: 'Login baru',

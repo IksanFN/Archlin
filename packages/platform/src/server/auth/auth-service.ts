@@ -6,6 +6,7 @@ import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { AuthState, LoginInput, SetupInput, TotpLoginInput } from '../../contracts';
+import { queueLoginAlert } from '../notifications/login-alert';
 import { accountCreated } from '../platform-events';
 import { createIdentityGateway } from './identity-gateway';
 import { createLoginAttempts } from './login-attempts';
@@ -75,6 +76,7 @@ export function createAuthService(deps: AuthDeps): AuthService {
     return uow.write(issueOwnerScope(userId), async (tx) => {
       const session = await insertSession(tx, deps, meta);
       await recordSecurityEvent(tx, { event: 'login.success', meta, now, sessionPublicId: session.publicId });
+      await queueLoginAlert(tx, deps, { sessionPublicId: session.publicId, userAgent: meta.userAgent, now });
       await inTransaction?.(tx);
       return { token: session.token, expiresAt: session.expiresAt };
     });
