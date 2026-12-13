@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { resyncPush } from './push-client';
 
 export const SERVICE_WORKER_URL = '/sw.js';
 
@@ -36,6 +37,8 @@ export function useServiceWorker(): void {
         if (!active) return;
         offerShellStylesheet();
         requestCaptureFlush();
+        // Offline or signed out: the next app start tries again.
+        void resyncPush().catch(() => undefined);
       })
       .catch(() => undefined);
 

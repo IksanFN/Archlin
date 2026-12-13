@@ -259,6 +259,11 @@ export const messages = {
     privacyFooter: 'Semua diproses di server ini.',
     greeting: (greeting: string, name: string) => `${greeting}, ${name}.`,
   },
+  notifications: {
+    // Shown when a push arrives that this build cannot read; it must say nothing about a note.
+    fallbackTitle: 'Archlin',
+    fallbackBody: 'Ada notifikasi baru.',
+  },
   page: {
     untitled: 'Tanpa judul',
     breadcrumb: 'Jalur halaman',
