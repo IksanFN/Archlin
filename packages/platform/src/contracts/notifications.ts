@@ -1,3 +1,6 @@
+import { z } from 'zod';
+import { timeOfDaySchema } from './resurfacing';
+
 export const DELIVERY_CHANNELS = ['webpush', 'email'] as const;
 export type DeliveryChannelId = (typeof DELIVERY_CHANNELS)[number];
 
@@ -35,4 +38,77 @@ export function isPushPublicKey(value: string): boolean {
 
 export function isPushAuthSecret(value: string): boolean {
   return PUSH_AUTH_SECRET.test(value);
+}
+
+const endpoint = z.string().max(2048);
+
+export const pushSubscribeInputSchema = z.strictObject({
+  endpoint: endpoint.refine(isAllowedPushEndpoint, 'push_endpoint_not_allowed'),
+  p256dh: z.string().refine(isPushPublicKey, 'invalid_push_key'),
+  auth: z.string().refine(isPushAuthSecret, 'invalid_push_key'),
+});
+export type PushSubscribeInput = z.infer<typeof pushSubscribeInputSchema>;
+
+// Removing needs no allowlist: an endpoint that is not stored matches nothing.
+export const pushEndpointInputSchema = z.strictObject({ endpoint });
+export const pushDeviceIdInputSchema = z.strictObject({ deviceId: z.uuid() });
+
+export const notificationSettingsInputSchema = z
+  .strictObject({
+    digestTime: timeOfDaySchema,
+    quietStart: timeOfDaySchema,
+    quietEnd: timeOfDaySchema,
+    skipWeekends: z.boolean(),
+    channels: z
+      .array(z.enum(DELIVERY_CHANNELS))
+      .max(DELIVERY_CHANNELS.length)
+      .refine((list) => new Set(list).size === list.length, 'duplicate_channel'),
+    emailTo: z.email().max(320).nullable(),
+  })
+  .superRefine(({ channels, emailTo }, ctx) => {
+    if (channels.includes('email') && emailTo === null) {
+      ctx.addIssue({ code: 'custom', path: ['emailTo'], message: 'email_required' });
+    }
+  });
+export type NotificationSettingsInput = z.infer<typeof notificationSettingsInputSchema>;
+
+export const testStatusInputSchema = z.strictObject({ itemKey: z.string().regex(/^test:[0-9a-f-]{36}$/) });
+
+export type DeliveryStatus = 'pending' | 'sending' | 'sent' | 'failed' | 'gone' | 'unknown';
+
+export interface NotificationSettings {
+  timezone: string;
+  digestTime: string;
+  quietStart: string;
+  quietEnd: string;
+  skipWeekends: boolean;
+  channels: DeliveryChannelId[];
+  emailTo: string | null;
+}
+
+export interface PushDeviceView {
+  id: string;
+  userAgent: string | null;
+  createdAt: string;
+  lastSuccessAt: string | null;
+}
+
+export interface ServerChannels {
+  webpush: boolean;
+  email: boolean;
+  workerSeenAt: string | null;
+}
+
+export interface NotificationScreen {
+  settings: NotificationSettings;
+  devices: PushDeviceView[];
+  server: ServerChannels;
+  vapidPublicKey: string | null;
+}
+
+export interface DeliveryStatusView {
+  channel: DeliveryChannelId;
+  targetId: string;
+  status: DeliveryStatus;
+  error: string | null;
 }
