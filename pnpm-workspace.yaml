@@ -20,6 +20,9 @@ catalog:
   pg: 8.23.1
   "@types/pg": 8.23.1
   pg-boss: 12.38.2
+  web-push: 3.6.7
+  "@types/web-push": 3.6.4
+  nodemailer: 10.6.1
   pino: 10.4.0
   "@node-rs/argon2": 2.2.2
   otplib: 13.6.0

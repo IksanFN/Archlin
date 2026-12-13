@@ -1,5 +1,5 @@
 export { createDeliveryConsumer } from './consumer';
-export type { DeliveryConsumer, DeliveryConsumerDeps, DeliveryResult } from './consumer';
+export type { DeliveryConsumer, DeliveryConsumerDeps, OutboxDeliveryResult } from './consumer';
 export {
   deliveryPointerSchema,
   ENQUEUED_TIMEOUT_MS,

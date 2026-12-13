@@ -4,6 +4,7 @@ export * from './context';
 export * from './events';
 export * from './health';
 export * from './logging';
+export * from './notifications';
 export * from './entities';
 export * from './files';
 export * from './links';

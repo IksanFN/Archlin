@@ -18,16 +18,19 @@
     "file-type": "catalog:",
     "fractional-indexing": "catalog:",
     "kysely": "catalog:",
+    "nodemailer": "catalog:",
     "otplib": "catalog:",
     "pg": "catalog:",
     "pg-boss": "catalog:",
     "pino": "catalog:",
+    "web-push": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@archlin/testing": "workspace:*",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
+    "@types/web-push": "catalog:",
     "pg": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

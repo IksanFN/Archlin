@@ -10,3 +10,5 @@ export { resurfacingStrategyContract } from './resurfacing-strategy';
 export type { ResurfacingStrategyHarness } from './resurfacing-strategy';
 export { contextSourceContract } from './context-source';
 export type { ContextSourceHarness } from './context-source';
+export { deliveryChannelContract } from './delivery-channel';
+export type { DeliveryChannelHarness } from './delivery-channel';
