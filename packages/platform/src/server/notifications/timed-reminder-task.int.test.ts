@@ -91,6 +91,27 @@ describe('runTimedReminders', () => {
     expect(h.webpush.sent).toEqual([]);
   });
 
+  it('does not send a queued reminder that was finished, moved or trashed while quiet hours held it', async () => {
+    const finished = await h.remind('Selesai', '2026-12-11', '23:00');
+    const moved = await h.remind('Tunda', '2026-12-11', '23:00');
+    const trashed = await h.remind('Sampah', '2026-12-11', '23:00');
+    const kept = await h.remind('Tetap', '2026-12-11', '23:00');
+    at('2026-12-11', '23:00');
+    expect(await tick()).toBe(4);
+
+    await h.asMigrator(`update public.review_schedules set status = 'done' where entity_id = $1`, [finished]);
+    await h.asMigrator(`update public.review_schedules set due_on = '2026-12-20' where entity_id = $1`, [moved]);
+    await h.asMigrator('update public.entities set deleted_at = now(), deleted_root_id = id where id = $1', [trashed]);
+    at('2026-12-12', '07:00');
+    await h.dispatch();
+    expect(h.webpush.sent.map(({ message }) => message.url)).toEqual([`/n/${kept}`]);
+
+    // Back from the Trash, its reminder is still waiting to be delivered.
+    await h.asMigrator('update public.entities set deleted_at = null, deleted_root_id = null where id = $1', [trashed]);
+    await h.dispatch();
+    expect(h.webpush.sent.map(({ message }) => message.url)).toEqual([`/n/${kept}`, `/n/${trashed}`]);
+  });
+
   it('runs as the worker task every minute', async () => {
     await h.remind('Tugas', '2026-12-11', '09:00');
     at('2026-12-11', '09:00');

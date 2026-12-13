@@ -361,6 +361,37 @@ describe('dispatchOnce', () => {
     expect((await rows())[0]).toMatchObject({ status: 'failed', error: 'timeout' });
   });
 
+  it('holds back a digest the worker could not send before quiet hours, but not a login alert', async () => {
+    await subscribe('a');
+    await queue();
+    // The worker comes back at 22:30 where the owner is.
+    clock.set(new Date('2026-12-11T15:30:00.000Z'));
+    await queue({ itemKey: 'login:x', kind: 'login', deliverAfter: clock.now() });
+
+    expect(await run()).toEqual({ ...NOTHING, sent: 1 });
+    expect(webpush.sent.map(({ message }) => message.itemKey)).toEqual(['login:x']);
+    const held = (await asMigrator<Row>(`select * from public.delivery_log where item_key = 'digest:2026-12-11'`))[0];
+    expect(held).toMatchObject({ status: 'pending', attempts: 0, next_attempt_at: new Date('2026-12-12T00:00:00.000Z') });
+
+    clock.set(new Date('2026-12-12T00:00:00.000Z'));
+    expect(await run()).toEqual({ ...NOTHING, sent: 1 });
+  });
+
+  it('holds back a retry that would ring during quiet hours', async () => {
+    await subscribe('a');
+    // 21:59 where the owner is, one minute before quiet hours.
+    clock.set(new Date('2026-12-11T14:59:00.000Z'));
+    await queue({ deliverAfter: clock.now() });
+    webpush.script({ status: 'failed', error: 'server_error' });
+    expect(await run()).toEqual({ ...NOTHING, retried: 1 });
+
+    clock.advance(MINUTE);
+    expect(await run()).toEqual(NOTHING);
+    expect((await rows())[0]).toMatchObject({ status: 'failed', attempts: 1, next_attempt_at: new Date('2026-12-12T00:00:00.000Z') });
+    clock.set(new Date('2026-12-12T00:00:00.000Z'));
+    expect(await run()).toEqual({ ...NOTHING, sent: 1 });
+  });
+
   it('claims no more than a batch at a time', async () => {
     await subscribe('a');
     await subscribe('b');

@@ -1,10 +1,12 @@
 import { sqlFor } from '@archlin/db/scoped';
 import type { Clock, Logger, OwnerScope, OwnerUnitOfWork } from '@archlin/kernel';
 import { sql } from 'kysely';
+import { quietDeferral } from '../../contracts';
 import type { DeliveryChannelId } from '../../contracts';
 import { DeadlineError, withDeadline } from '../search/deadline';
 import type { PeriodicTask } from '../tasks';
 import type { DeliveryChannel, DeliveryErrorCode, DeliveryMessage, DeliveryResult, DeliveryTarget } from './channel';
+import type { IntentKind } from './intents';
 
 export const DISPATCH_INTERVAL_MS = 5_000;
 export const DISPATCH_BATCH = 20;
@@ -13,6 +15,9 @@ export const DELIVERY_MAX_ATTEMPTS = 4;
 export const DELIVERY_BACKOFF_MS = [60_000, 300_000, 900_000] as const;
 // Web push may repeat after an unknown outcome (the device folds it by topic and tag); email may not (R28).
 export const RESEND_AFTER_UNKNOWN: Readonly<Record<DeliveryChannelId, boolean>> = { webpush: true, email: false };
+
+// A test answers a button press and a login alert is about security; the rest can wait out quiet hours.
+const WAITS_OUT_QUIET_HOURS: ReadonlySet<IntentKind> = new Set(['digest', 'reminder']);
 
 // An attempt is given up before its lease can be taken over.
 const ATTEMPT_SHARE_OF_LEASE = 0.75;
@@ -55,6 +60,10 @@ interface DueRow {
   target_id: string;
   item_key: string;
   attempts: number;
+  kind: IntentKind;
+  timezone: string;
+  quiet_start: string;
+  quiet_end: string;
   title: string;
   body: string;
   url: string;
@@ -105,7 +114,8 @@ export async function claimDeliveries(deps: DispatchDeps, scope: OwnerScope): Pr
   return deps.uow.write(scope, async (tx): Promise<ClaimResult> => {
     const db = sqlFor(tx);
     const { rows } = await sql<DueRow>`
-      select d.id, d.channel, d.target_id, d.item_key, d.attempts, i.title, i.body, i.url, i.ttl_seconds,
+      select d.id, d.channel, d.target_id, d.item_key, d.attempts, i.kind, i.title, i.body, i.url, i.ttl_seconds,
+             s.timezone, to_char(s.quiet_start, 'HH24:MI') as quiet_start, to_char(s.quiet_end, 'HH24:MI') as quiet_end,
              p.endpoint, p.p256dh, p.auth, s.email_to, d.channel = any(s.channels_enabled) as enabled
       from public.delivery_log d
       join public.notification_intents i on i.owner_id = d.owner_id and i.item_key = d.item_key
@@ -114,6 +124,12 @@ export async function claimDeliveries(deps: DispatchDeps, scope: OwnerScope): Pr
         on d.channel = 'webpush' and p.owner_id = d.owner_id and p.id::text = d.target_id
       where d.status in ('pending', 'failed') and d.next_attempt_at <= ${now} and i.deliver_after <= ${now}
         and d.attempts < ${DELIVERY_MAX_ATTEMPTS}
+        -- A reminder finished, moved or trashed since it was queued stays unsent.
+        and (i.kind <> 'reminder' or exists (
+          select 1 from public.review_schedules r
+          join public.entities e on e.owner_id = r.owner_id and e.id = r.entity_id and e.deleted_at is null
+          where r.owner_id = i.owner_id and r.status = 'active' and r.notify
+            and i.item_key = 'once:' || r.id::text || ':' || to_char(r.due_on, 'YYYY-MM-DD')))
       order by d.next_attempt_at, d.id
       limit ${deps.batchSize ?? DISPATCH_BATCH}
       for update of d skip locked`.execute(db);
@@ -121,12 +137,21 @@ export async function claimDeliveries(deps: DispatchDeps, scope: OwnerScope): Pr
     const claimed: ClaimedDelivery[] = [];
     const disabled: string[] = [];
     const gone: string[] = [];
+    const held: { id: string; until: Date }[] = [];
     for (const row of rows) {
       const target = targetOf(row);
       // An email address taken out of the settings turns that channel off just as the switch does.
       if (!row.enabled || (target === null && row.channel === 'email')) disabled.push(row.id);
       else if (target === null) gone.push(row.id);
       else {
+        // Checked at send time too: a retry or a backlog can come due after the quiet hours began.
+        const until = WAITS_OUT_QUIET_HOURS.has(row.kind)
+          ? quietDeferral(now, row.timezone, { start: row.quiet_start, end: row.quiet_end })
+          : now;
+        if (until > now) {
+          held.push({ id: row.id, until });
+          continue;
+        }
         claimed.push({
           id: row.id,
           channel: row.channel,
@@ -154,6 +179,12 @@ export async function claimDeliveries(deps: DispatchDeps, scope: OwnerScope): Pr
       await sql`
         update public.delivery_log set status = 'gone', error = null, next_attempt_at = null, updated_at = ${now}
         where id = any(${gone}::uuid[])`.execute(db);
+    }
+    if (held.length > 0) {
+      await sql`
+        update public.delivery_log d set next_attempt_at = h.until, updated_at = ${now}
+        from unnest(${held.map((row) => row.id)}::uuid[], ${held.map((row) => row.until)}::timestamptz[]) as h(id, until)
+        where d.id = h.id`.execute(db);
     }
     if (claimed.length > 0) {
       await sql`
