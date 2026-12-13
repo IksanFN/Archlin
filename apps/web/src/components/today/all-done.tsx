@@ -109,7 +109,7 @@ function Recent({ pages }: { pages: readonly RecentEntity[] }) {
   return (
     <section aria-label={copy.recent} className="mt-12">
       <h2 className="font-mono text-micro tracking-[0.04em] text-fg-muted uppercase">{copy.recent}</h2>
-      <ul className="mt-3 grid gap-2 sm:grid-cols-3">
+      <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
         {pages.map((page) => (
           <li key={page.id} className="min-w-0">
             <Link

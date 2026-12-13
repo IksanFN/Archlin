@@ -26,7 +26,8 @@ export function MentionedIn({
       {backlinks.length === 0 ? (
         <p className="mt-3 text-small text-fg-muted">{labels.empty}</p>
       ) : (
-        <ul className="mt-4 grid gap-4">
+        // Without a zero minimum, the longest truncated title sets the column width and the page scrolls sideways.
+        <ul className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-4">
           {backlinks.map((link) => {
             const href = `/s/${link.spaceSlug}/p/${link.sourceId}`;
             return (
