@@ -32,6 +32,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { ContextWarnings, WarningsUnavailable } from '~/components/context/context-warnings';
 import { RelatedPanel, RelatedToggle } from '~/components/context/related-panel';
+import { TriggerDialog } from '~/components/context/trigger-dialog';
 import { MoveDialog } from '~/components/move-dialog';
 import { PageMenu } from '~/components/page-menu';
 import { PageTopBar } from '~/components/page-top-bar';
@@ -155,6 +156,7 @@ function PageBody({
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
   const [versionListOpen, setVersionListOpen] = useState(true);
   const [saveVersionOpen, setSaveVersionOpen] = useState(false);
+  const [triggersOpen, setTriggersOpen] = useState(false);
   const [historyReload, setHistoryReload] = useState(0);
   const panelLayout = usePanelLayout();
   const [tagState, setTagState] = useState<{ source: TagRef[]; tags: TagRef[] }>({ source: page.tags, tags: page.tags });
@@ -520,6 +522,7 @@ function PageBody({
             triggerRef={menuTrigger}
             onOpenAttachments={openAttachments}
             onOpenHistory={openHistory}
+            onOpenTriggers={() => setTriggersOpen(true)}
             onSaveVersion={() => setSaveVersionOpen(true)}
             onDuplicate={() => void duplicate()}
             onMove={() => setMoving(true)}
@@ -656,6 +659,14 @@ function PageBody({
         />
       </div>
       <SaveVersionDialog open={saveVersionOpen} onOpenChange={setSaveVersionOpen} onSave={saveVersion} labels={messages.history} />
+      <TriggerDialog
+        entityId={page.entityId}
+        spaceId={page.spaceId}
+        spaces={spaces}
+        open={triggersOpen}
+        onOpenChange={setTriggersOpen}
+        returnFocus={menuTrigger}
+      />
       <MoveDialog
         entity={moving ? { id: page.entityId, title: autosave.state.latest.title, spaceId: page.spaceId, parentId } : null}
         spaces={moveSpaces}

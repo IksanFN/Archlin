@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { postShare } from './helpers/capture';
 import { insertTrigger, resetAccount } from './helpers/db';
 import { completeSetup, gotoSettled } from './helpers/flows';
-import { insertWikiLink, waitSaved } from './helpers/knowledge';
+import { insertWikiLink, menu, typeInEditor, waitSaved } from './helpers/knowledge';
 import { createNotes } from './helpers/resurfacing';
 
 test.beforeEach(async () => {
@@ -80,4 +80,59 @@ test('a long backlink title does not widen the page', async ({ page }) => {
 
   await expect(page.getByRole('region', { name: 'Disebut di' }).getByRole('link')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+const openRules = async (page: Page) => {
+  await menu(page, 'Tampilkan catatan ini saat…');
+  return page.getByRole('dialog', { name: 'Tampilkan catatan ini saat…' });
+};
+
+test('a rule written in the dialog shows its page on pages that match', async ({ page }) => {
+  await completeSetup(page);
+  const [guide, incident] = await createNotes(page, ['Cara rollback', 'Insiden malam']);
+  if (!guide || !incident) throw new Error('two notes were expected');
+  await typeInEditor(page, 'Kemungkinan perlu rollback database.');
+  await waitSaved(page);
+  await gotoSettled(page, guide.url);
+
+  const dialog = await openRules(page);
+  await expect(dialog.getByText('Belum ada aturan untuk catatan ini.')).toBeVisible();
+  await dialog.getByRole('radio', { name: 'Kata kunci' }).click();
+  await dialog.getByRole('textbox', { name: 'Kata kunci' }).fill('rollback');
+  await dialog.getByRole('button', { name: 'Tambah aturan' }).click();
+  await expect(dialog.getByRole('listitem')).toContainText('Saat teks halaman atau Inbox memuat “rollback”');
+
+  await dialog.getByRole('radio', { name: 'Halaman' }).click();
+  await dialog.getByRole('combobox', { name: 'Halaman' }).fill('Insiden');
+  await dialog.getByRole('option', { name: /Insiden malam/ }).click();
+  await dialog.getByRole('button', { name: 'Tambah aturan' }).click();
+  await expect(dialog.getByRole('listitem').filter({ hasText: 'Saat membuka halaman Insiden malam' })).toBeVisible();
+
+  await gotoSettled(page, incident.url);
+  const match = related(page).getByRole('listitem').filter({ hasText: 'Cara rollback' });
+  await expect(match).toContainText('Aturan: kata kunci rollback');
+  await expect(match).toContainText('Aturan: halaman ini');
+});
+
+test('the dialog refuses a duplicate rule and stops at twenty', async ({ page }) => {
+  await completeSetup(page);
+  const [note] = await createNotes(page, ['Daftar aturan']);
+  if (!note) throw new Error('a note was expected');
+  for (let index = 1; index <= 19; index += 1) await insertTrigger(note.entityId, { type: 'keyword', value: `kata-${index}` });
+  await gotoSettled(page, note.url);
+
+  const dialog = await openRules(page);
+  await dialog.getByRole('radio', { name: 'Kata kunci' }).click();
+  const keyword = dialog.getByRole('textbox', { name: 'Kata kunci' });
+  await keyword.fill('kata-1');
+  await dialog.getByRole('button', { name: 'Tambah aturan' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Aturan yang sama sudah ada.');
+
+  await keyword.fill('kata-baru');
+  await dialog.getByRole('button', { name: 'Tambah aturan' }).click();
+  await expect(dialog.getByText('Batas 20 aturan per catatan. Hapus satu untuk menambah.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Tambah aturan' })).toBeDisabled();
+
+  await dialog.getByRole('button', { name: 'Hapus aturan: Saat teks halaman atau Inbox memuat “kata-1”' }).click();
+  await expect(dialog.getByRole('button', { name: 'Tambah aturan' })).toBeEnabled();
 });
