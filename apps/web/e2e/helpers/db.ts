@@ -283,3 +283,39 @@ export async function insertApiTokens(count: number): Promise<void> {
     );
   });
 }
+
+// Schedules go straight in, for due dates and ladder rungs a spec cannot reach through the screen in one sitting.
+export async function insertSchedule(opts: {
+  entityId: string;
+  mode: 'daily' | 'spaced' | 'once';
+  dueOn: string;
+  origin?: string;
+  remindAt?: string;
+}): Promise<void> {
+  const { entityId, mode, dueOn, origin = 'manual', remindAt = null } = opts;
+  await withClient(async (client) => {
+    const result = await client.query(
+      `insert into public.review_schedules (id, owner_id, entity_id, origin, mode, due_on, remind_at_time, created_at, updated_at)
+       select gen_random_uuid(), e.owner_id, e.id, $2, $3, $4, $5, now(), now() from public.entities e where e.id = $1
+       on conflict (owner_id, entity_id, origin) do update
+         set mode = excluded.mode, step = 0, due_on = excluded.due_on, remind_at_time = excluded.remind_at_time,
+             last_reviewed_at = null, acknowledged_on = null, status = 'active'`,
+      [entityId, origin, mode, dueOn, remindAt],
+    );
+    if (result.rowCount !== 1) throw new Error(`no entity ${entityId}`);
+  });
+}
+
+// Makes a page look long unread, which is what Mungkin kamu lupa picks from.
+export async function ageView(entityId: string, opts: { daysAgo: number; starred?: boolean }): Promise<void> {
+  await withClient(async (client) => {
+    const result = await client.query(
+      `update public.entities
+          set last_viewed_at = now() - make_interval(days => $2::int), created_at = now() - make_interval(days => $2::int),
+              is_starred = $3
+        where id = $1`,
+      [entityId, opts.daysAgo, opts.starred ?? false],
+    );
+    if (result.rowCount !== 1) throw new Error(`no entity ${entityId}`);
+  });
+}

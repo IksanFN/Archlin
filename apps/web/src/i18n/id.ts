@@ -71,6 +71,7 @@ export const messages = {
     showSidebar: 'Tampilkan sidebar',
     inbox: 'Inbox',
     inboxUnsorted: (count: number) => `${ID_COUNT.format(count)} item belum dirapikan`,
+    todayRemaining: (count: number) => `${ID_COUNT.format(count)} perlu dilihat hari ini`,
   },
   account: {
     theme: 'Tema',
@@ -254,10 +255,23 @@ export const messages = {
     },
   },
   today: {
-    emptyTitle: 'Belum ada yang perlu dilihat hari ini',
-    emptyBody: 'Saat ini belum ada catatan yang perlu dilihat lagi.',
     privacyFooter: 'Semua diproses di server ini.',
     greeting: (greeting: string, name: string) => `${greeting}, ${name}.`,
+    progress: (done: number, total: number) => `${done} dari ${total} selesai`,
+    progressShort: (done: number, total: number) => `${done} / ${total}`,
+    next: 'Berikutnya',
+    after: 'Setelah itu',
+    rediscover: 'Mungkin kamu lupa',
+    recent: 'Terakhir dilihat',
+    allDone: 'Semua beres hari ini.',
+    whenToday: 'hari ini',
+    whenTomorrow: 'besok',
+    nextDigest: (when: string, time: string) => `Digest berikutnya ${when} pukul ${time}`,
+    nearestReview: (date: string) => `Review terdekat: ${date}`,
+    sectionFailed: (label: string) => `${label} gagal dimuat.`,
+    loadFailed: 'Hari ini gagal dimuat.',
+    tidy: 'Rapikan',
+    actionsFor: (title: string) => `Aksi untuk ${title}`,
   },
   notifications: {
     // Shown when a push arrives that this build cannot read; it must say nothing about a note.

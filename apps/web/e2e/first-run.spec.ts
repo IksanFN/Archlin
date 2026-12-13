@@ -48,7 +48,8 @@ test('lands on today after setup', async ({ page }) => {
   const today = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Jakarta' }).format(new Date());
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(today);
   await expect(page.getByText(new RegExp(`^Selamat (pagi|siang|sore|malam), ${ACCOUNT.name}\\.$`))).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Belum ada yang perlu dilihat hari ini' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Semua beres hari ini.' })).toBeVisible();
   const sidebar = page.getByRole('complementary', { name: 'Navigasi utama' });
-  await expect(sidebar).not.toContainText('Inbox');
+  // The Inbox link carries no count yet; a count would join its accessible name.
+  await expect(sidebar.getByRole('link', { name: 'Inbox', exact: true })).toBeVisible();
 });
