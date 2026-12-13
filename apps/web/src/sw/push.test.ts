@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { messages } from '../i18n/id';
-import { parsePushPayload, safeTargetUrl } from './push';
+import { openTarget, parsePushPayload, safeTargetUrl } from './push';
+import type { WindowClients } from './push';
 
 const fallback = {
   title: messages.notifications.fallbackTitle,
@@ -61,5 +62,61 @@ describe('safeTargetUrl', () => {
     ]) {
       expect(safeTargetUrl(bad, origin)).toBe('/');
     }
+  });
+});
+
+// The browser allows one focus or one new window per tap, and only a controlled window can be navigated.
+function browserWindows(windows: { controlled: boolean }[]) {
+  let tapSpent = false;
+  const spendTap = () => {
+    if (tapSpent) throw new Error('not allowed to open or focus a window');
+    tapSpent = true;
+  };
+  const navigated: string[] = [];
+  const opened: string[] = [];
+  const clients: WindowClients = {
+    async matchAll(options) {
+      return windows
+        .filter((window) => window.controlled || options.includeUncontrolled === true)
+        .map((window) => ({
+          async focus() {
+            spendTap();
+            return {
+              async navigate(url: string) {
+                if (!window.controlled) throw new TypeError('this window is not controlled');
+                navigated.push(url);
+              },
+            };
+          },
+        }));
+    },
+    async openWindow(url) {
+      spendTap();
+      opened.push(url);
+    },
+  };
+  return { clients, navigated, opened };
+}
+
+describe('openTarget', () => {
+  const url = 'https://archlin.example/n/0193b6a0-0000-7000-8000-000000000000';
+
+  it('moves an open app window to the target', async () => {
+    const { clients, navigated, opened } = browserWindows([{ controlled: true }]);
+    await openTarget(clients, url);
+    expect(navigated).toEqual([url]);
+    expect(opened).toEqual([]);
+  });
+
+  it('opens a window when the app is closed', async () => {
+    const { clients, opened } = browserWindows([]);
+    await openTarget(clients, url);
+    expect(opened).toEqual([url]);
+  });
+
+  it('still opens the target when the only window cannot be navigated', async () => {
+    const { clients, opened } = browserWindows([{ controlled: false }]);
+    await openTarget(clients, url);
+    expect(opened).toEqual([url]);
   });
 });

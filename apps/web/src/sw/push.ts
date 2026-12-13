@@ -45,3 +45,19 @@ export function safeTargetUrl(url: string, origin: string): string {
   const target = new URL(url, origin);
   return target.origin === origin ? `${target.pathname}${target.search}${target.hash}` : '/';
 }
+
+// The part of `self.clients` a tap needs, so it can be exercised without a service worker.
+export interface WindowClients {
+  matchAll(options: { type: 'window'; includeUncontrolled?: boolean }): Promise<
+    readonly { focus(): Promise<{ navigate(url: string): Promise<unknown> }> }[]
+  >;
+  openWindow(url: string): Promise<unknown>;
+}
+
+// A tap allows one focus or one new window, so no step may be tried that could fail: only controlled windows, the
+// ones that can be navigated, are asked for.
+export async function openTarget(clients: WindowClients, url: string): Promise<void> {
+  const [client] = await clients.matchAll({ type: 'window' });
+  if (client) await (await client.focus()).navigate(url);
+  else await clients.openWindow(url);
+}

@@ -19,7 +19,7 @@ import {
   readQueuedNotice,
   renderQueuedPage,
 } from './queued-page';
-import { NOTIFICATION_ICON, parsePushPayload, safeTargetUrl } from './push';
+import { NOTIFICATION_ICON, openTarget, parsePushPayload, safeTargetUrl } from './push';
 import { acceptsShareFrom, readShareForm } from './share-form';
 import { SHELL_CACHE, cacheShell, isShellAsset, isShellStylesheet } from './shell-cache';
 
@@ -128,20 +128,6 @@ async function rememberShell(stylesheet: unknown, theme: unknown): Promise<void>
   await store.setMeta('stylesheet', stylesheet);
 }
 
-async function openTarget(path: string): Promise<void> {
-  const url = new URL(path, sw.location.origin).href;
-  const [client] = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  if (client) {
-    try {
-      await (await client.focus()).navigate(url);
-      return;
-    } catch {
-      // A window this worker does not control cannot be navigated, so a new one is opened.
-    }
-  }
-  await sw.clients.openWindow(url);
-}
-
 sw.addEventListener('install', (event) => {
   event.waitUntil(sw.skipWaiting());
 });
@@ -188,5 +174,6 @@ sw.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data as { url?: unknown } | null;
   const url = typeof data?.url === 'string' ? data.url : '/';
-  event.waitUntil(openTarget(safeTargetUrl(url, sw.location.origin)));
+  const target = new URL(safeTargetUrl(url, sw.location.origin), sw.location.origin).href;
+  event.waitUntil(openTarget(sw.clients, target));
 });
