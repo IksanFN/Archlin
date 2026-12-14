@@ -44,6 +44,7 @@ import { formatRelative, formatVersionTime } from '~/lib/format-time';
 import { scheduleMeta } from '~/lib/schedule-summary';
 import { readExpanded, writeExpanded } from '~/lib/tree-expanded';
 import { rulesUnchecked } from '~/lib/related-panel-state';
+import { useColumnFree } from '~/lib/use-column-free';
 import { useContextPanel } from '~/lib/use-context-panel';
 import { usePanelLayout } from '~/lib/use-docked-layout';
 import { useRelatedPanel } from '~/lib/use-related-panel';
@@ -196,8 +197,9 @@ function PageBody({
   const context = useContextPanel(page.entityId, `${autosave.state.baseVersion}:${tagState.tags.map((tag) => tag.id).join()}`);
   const warnings = context.state.status === 'ready' ? context.state.data.warnings : [];
   const relatedCount = context.state.status === 'ready' ? context.state.data.related.length : 0;
-  // One side column: history and attachments take it over, and Terkait returns when they close.
-  const relatedShown = relatedPanel.open && !historyOpen && !attachmentsOpen;
+  // One side column: history and attachments take it over, and Terkait returns when they are gone.
+  const columnFree = useColumnFree(historyOpen || attachmentsOpen);
+  const relatedShown = relatedPanel.open && columnFree;
 
   function toggleRelated(): void {
     if (relatedShown) {
@@ -633,14 +635,17 @@ function PageBody({
           layout={panelLayout}
           returnFocus={menuTrigger}
         />
-        <RelatedPanel
-          mode={relatedPanel.mode}
-          open={relatedShown}
-          onOpenChange={relatedPanel.setOpen}
-          state={context.state}
-          onRetry={context.reload}
-          returnFocus={relatedButton}
-        />
+        {/* Removed rather than closed when another panel takes the column, so no exit runs beside it. */}
+        {columnFree ? (
+          <RelatedPanel
+            mode={relatedPanel.mode}
+            open={relatedShown}
+            onOpenChange={relatedPanel.setOpen}
+            state={context.state}
+            onRetry={context.reload}
+            returnFocus={relatedButton}
+          />
+        ) : null}
         <HistoryPanel
           history={history}
           labels={messages.history}

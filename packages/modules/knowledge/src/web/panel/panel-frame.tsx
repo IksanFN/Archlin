@@ -6,7 +6,8 @@ import type { ReactNode, RefObject } from 'react';
 
 export type PanelLayout = 'docked' | 'sheet';
 
-const EXIT_MS = 240;
+// How long a closing docked column stays on screen for its exit transition.
+export const DOCK_EXIT_MS = 240;
 
 // Keeps the docked column mounted for its exit transition and hands focus back to whatever opened it.
 function useDockPresence(open: boolean): { mounted: boolean; leaving: boolean } {
@@ -14,7 +15,7 @@ function useDockPresence(open: boolean): { mounted: boolean; leaving: boolean } 
   if (open && !mounted) setMounted(true);
   useEffect(() => {
     if (open) return undefined;
-    const timer = window.setTimeout(() => setMounted(false), EXIT_MS);
+    const timer = window.setTimeout(() => setMounted(false), DOCK_EXIT_MS);
     return () => window.clearTimeout(timer);
   }, [open]);
   return { mounted: open || mounted, leaving: !open && mounted };
