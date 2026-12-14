@@ -1,7 +1,7 @@
 import { ownerOf, sqlFor } from '@archlin/db/scoped';
 import type { Clock, ReadTx, WriteTx } from '@archlin/kernel';
 import { sql } from 'kysely';
-import { normalizeTime } from '../../contracts';
+import { normalizeTime, WORKER_STALE_MS } from '../../contracts';
 import type { DeliveryChannelId, NotificationSettings, NotificationSettingsInput, ServerChannels } from '../../contracts';
 
 export interface NotificationSettingsService {
@@ -60,6 +60,7 @@ export function createNotificationSettingsService(deps: { clock: Clock }): Notif
         webpush: row?.notify_channels.includes('webpush') ?? false,
         email: row?.notify_channels.includes('email') ?? false,
         workerSeenAt: row?.seen_at.toISOString() ?? null,
+        workerStale: row !== undefined && deps.clock.now().getTime() - row.seen_at.getTime() > WORKER_STALE_MS,
       };
     },
   };

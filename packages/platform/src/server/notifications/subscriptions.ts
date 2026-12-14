@@ -17,6 +17,7 @@ interface DeviceRow {
   user_agent: string | null;
   created_at: Date;
   last_success_at: Date | null;
+  endpoint_hash: string;
 }
 
 const view = (row: DeviceRow): PushDeviceView => ({
@@ -24,13 +25,18 @@ const view = (row: DeviceRow): PushDeviceView => ({
   userAgent: row.user_agent,
   createdAt: row.created_at.toISOString(),
   lastSuccessAt: row.last_success_at?.toISOString() ?? null,
+  endpointHash: row.endpoint_hash,
 });
+
+// Hashed in SQL so no endpoint goes back to a screen.
+const DEVICE_COLUMNS = sql`id, user_agent, created_at, last_success_at,
+  encode(sha256(convert_to(endpoint, 'UTF8')), 'hex') as endpoint_hash`;
 
 export function createPushSubscriptionService(deps: { clock: Clock; ids: Ids }): PushSubscriptionService {
   return {
     async list(tx) {
       const { rows } = await sql<DeviceRow>`
-        select id, user_agent, created_at, last_success_at from public.push_subscriptions
+        select ${DEVICE_COLUMNS} from public.push_subscriptions
         order by created_at, id`.execute(sqlFor(tx));
       return rows.map(view);
     },
@@ -43,7 +49,7 @@ export function createPushSubscriptionService(deps: { clock: Clock; ids: Ids }):
                 ${truncateUserAgent(userAgent)}, ${deps.clock.now()})
         on conflict (owner_id, endpoint) do update
         set p256dh = excluded.p256dh, auth = excluded.auth, user_agent = excluded.user_agent
-        returning id, user_agent, created_at, last_success_at`.execute(sqlFor(tx));
+        returning ${DEVICE_COLUMNS}`.execute(sqlFor(tx));
       const row = rows[0];
       if (!row) throw new Error('The push subscription was not stored');
       return view(row);

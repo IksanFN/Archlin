@@ -91,12 +91,16 @@ export interface PushDeviceView {
   userAgent: string | null;
   createdAt: string;
   lastSuccessAt: string | null;
+  // SHA-256 of the endpoint in hex: the browser compares its own to find its row.
+  endpointHash: string;
 }
 
 export interface ServerChannels {
   webpush: boolean;
   email: boolean;
   workerSeenAt: string | null;
+  // No heartbeat for longer than the worker would ever miss, by the server clock.
+  workerStale: boolean;
 }
 
 export interface NotificationScreen {

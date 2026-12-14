@@ -6,7 +6,7 @@ import type { TestDbUrls } from '@archlin/testing/db';
 import { FakeClock, SequenceIds } from '@archlin/testing/fakes';
 import { sql } from 'kysely';
 import pg from 'pg';
-import { createECDH, randomBytes } from 'node:crypto';
+import { createECDH, createHash, randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { NotificationSettingsInput, PushSubscribeInput } from '../../contracts';
 import { createIntent, deliveryStatus } from './intents';
@@ -130,7 +130,14 @@ describe('push devices', () => {
     const renewed = { ...subscription('a'), endpoint: first.endpoint };
     const again = await uow.write(scopeA(), (tx) => devices.subscribe(tx, renewed, 'Firefox'));
 
-    expect(added).toEqual({ id: added.id, userAgent: 'x'.repeat(512), createdAt: NOW.toISOString(), lastSuccessAt: null });
+    // The browser finds its own row by this hash, so no endpoint goes back over the wire.
+    expect(added).toEqual({
+      id: added.id,
+      userAgent: 'x'.repeat(512),
+      createdAt: NOW.toISOString(),
+      lastSuccessAt: null,
+      endpointHash: createHash('sha256').update(first.endpoint).digest('hex'),
+    });
     expect(again).toEqual({ ...added, userAgent: 'Firefox' });
     expect(await uow.read(scopeA(), (tx) => devices.list(tx))).toEqual([again]);
     const stored = await asMigrator('select p256dh, auth from public.push_subscriptions');
@@ -168,9 +175,12 @@ describe('notification settings', () => {
 
   it('serverChannels reports what the worker said it can send', async () => {
     const read = () => uow.read(scopeA(), (tx) => settings.serverChannels(tx));
-    expect(await read()).toEqual({ webpush: false, email: false, workerSeenAt: null });
+    expect(await read()).toEqual({ webpush: false, email: false, workerSeenAt: null, workerStale: false });
     await workerSends(['email']);
-    expect(await read()).toEqual({ webpush: false, email: true, workerSeenAt: NOW.toISOString() });
+    expect(await read()).toEqual({ webpush: false, email: true, workerSeenAt: NOW.toISOString(), workerStale: false });
+    // Judged by the server clock that wrote the heartbeat, not the reader's.
+    clock.advance(90_001);
+    expect(await read()).toMatchObject({ workerStale: true });
   });
 });
 
