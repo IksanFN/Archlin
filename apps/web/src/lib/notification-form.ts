@@ -63,6 +63,12 @@ export function quietSummary({ quietStart, quietEnd }: Pick<NotificationFormStat
   return quietStart > quietEnd ? copy.overnight(span) : span;
 }
 
+export function quietHint(form: Pick<NotificationFormState, 'quietStart' | 'quietEnd'>): string {
+  const summary = quietSummary(form);
+  if (summary === '') return '';
+  return summary === copy.noQuietHours ? `${summary}.` : copy.quietEffect(summary);
+}
+
 export type WebPushState = 'active' | 'inactive' | 'unsupported' | 'denied' | 'unconfigured';
 
 export function webPushState(screen: NotificationScreen, support: PushSupport, ownHash: string | null): WebPushState {

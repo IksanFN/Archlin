@@ -6,6 +6,7 @@ import {
   formChanged,
   formFromSettings,
   inputFromForm,
+  quietHint,
   lastSentLabel,
   quietSummary,
   testBlockedBy,
@@ -74,6 +75,12 @@ describe('form', () => {
     expect(quietSummary({ quietStart: '07:00', quietEnd: '07:00' })).toBe('Tidak ada jam tenang');
     expect(quietSummary({ quietStart: '13:00', quietEnd: '15:00' })).toBe('13.00 sampai 15.00');
     expect(quietSummary({ quietStart: '', quietEnd: '15:00' })).toBe('');
+
+    // Saying nothing is deferred when there are no quiet hours to defer to.
+    expect(quietHint({ quietStart: '07:00', quietEnd: '07:00' })).toBe('Tidak ada jam tenang.');
+    expect(quietHint({ quietStart: '22:00', quietEnd: '07:00' })).toBe(
+      '22.00 sampai 07.00 besoknya. Digest dan pengingat ditunda sampai jam tenang selesai.',
+    );
   });
 });
 

@@ -12,7 +12,7 @@ import { useCallback, useState } from 'react';
 import type { FormEvent } from 'react';
 import { messages } from '~/i18n/id';
 import { messageForError } from '~/lib/client-errors';
-import { formChanged, formFromSettings, inputFromForm, quietSummary } from '~/lib/notification-form';
+import { formChanged, formFromSettings, inputFromForm, quietHint } from '~/lib/notification-form';
 import type { NotificationFormState } from '~/lib/notification-form';
 import { timeZoneLabel } from '~/lib/schedule-summary';
 import { useAsyncData } from '~/lib/use-async-data';
@@ -66,7 +66,7 @@ function Screen({ screen, onChanged }: { screen: NotificationScreen; onChanged()
   const [saving, setSaving] = useState(false);
   const changed = formChanged(form, screen.settings);
   const zone = timeZoneLabel(screen.settings.timezone, new Date());
-  const quiet = quietSummary(form);
+  const quiet = quietHint(form);
 
   function update(next: Partial<NotificationFormState>): void {
     setForm((current) => ({ ...current, ...next }));
@@ -115,7 +115,7 @@ function Screen({ screen, onChanged }: { screen: NotificationScreen; onChanged()
         <SettingsRow inline title={copy.quietEnd}>
           <TimeField label={copy.quietEnd} value={form.quietEnd} error={errors.quietEnd} onChange={(quietEnd) => update({ quietEnd })} />
         </SettingsRow>
-        {quiet === '' ? null : <p className="pt-3 text-small text-fg-muted">{copy.quietEffect(quiet)}</p>}
+        {quiet === '' ? null : <p className="pt-3 text-small text-fg-muted">{quiet}</p>}
       </SettingsGroup>
 
       <DeviceSections

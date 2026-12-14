@@ -202,24 +202,24 @@ function AddRuleForm({
     setAttempt((current) => current + 1);
   }
 
-  // The value the server takes for the chosen kind, or null after saying what is missing.
-  function value(): string | null {
-    if (type === 'tag') return tag?.id ?? (refuse(copy.pickTag), null);
-    if (type === 'entity') return page?.id ?? (refuse(copy.pickPage), null);
-    if (type === 'space') return openSpaces.some((row) => row.id === space) ? space : (refuse(copy.noSpace), null);
+  // The value the server takes for the chosen kind, or the message that says what is missing.
+  function chosenValue(): { value: string } | { missing: string } {
+    if (type === 'tag') return tag === null ? { missing: copy.pickTag } : { value: tag.id };
+    if (type === 'entity') return page === null ? { missing: copy.pickPage } : { value: page.id };
+    if (type === 'space') return openSpaces.some((row) => row.id === space) ? { value: space } : { missing: copy.noSpace };
     const text = keyword.trim();
-    return exceedsCodePoints(text, KEYWORD_MIN_CHARS - 1) ? text : (refuse(copy.keywordTooShort(KEYWORD_MIN_CHARS)), null);
+    return exceedsCodePoints(text, KEYWORD_MIN_CHARS - 1) ? { value: text } : { missing: copy.keywordTooShort(KEYWORD_MIN_CHARS) };
   }
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (saving || disabled) return;
-    const chosen = value();
-    if (chosen === null) return;
+    const chosen = chosenValue();
+    if ('missing' in chosen) return refuse(chosen.missing);
     setSaving(true);
     try {
       await addTriggerFn({
-        data: { entityId, type, value: chosen, severity: warning ? 'warning' : 'info', message: message.trim() === '' ? null : message.trim() },
+        data: { entityId, type, value: chosen.value, severity: warning ? 'warning' : 'info', message: message.trim() === '' ? null : message.trim() },
       });
       setTag(null);
       setPage(null);

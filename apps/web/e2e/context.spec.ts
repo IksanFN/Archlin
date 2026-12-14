@@ -136,3 +136,41 @@ test('the dialog refuses a duplicate rule and stops at twenty', async ({ page })
   await dialog.getByRole('button', { name: 'Hapus aturan: Saat teks halaman atau Inbox memuat “kata-1”' }).click();
   await expect(dialog.getByRole('button', { name: 'Tambah aturan' })).toBeEnabled();
 });
+
+test('Enter after more typing does not pick the option that was highlighted before', async ({ page }) => {
+  await completeSetup(page);
+  const [note] = await createNotes(page, ['Aturan', 'Insiden malam']);
+  if (!note) throw new Error('a note was expected');
+  await gotoSettled(page, note.url);
+  const dialog = await openRules(page);
+  await dialog.getByRole('radio', { name: 'Halaman' }).click();
+  const field = dialog.getByRole('combobox', { name: 'Halaman' });
+  await field.fill('Insi');
+  await expect(dialog.getByRole('option', { name: /Insiden malam/ })).toBeVisible();
+  await field.press('ArrowDown');
+
+  await page.keyboard.type('zzz');
+  await page.keyboard.press('Enter');
+  await dialog.getByRole('button', { name: 'Tambah aturan' }).click();
+
+  await expect(dialog.getByRole('alert')).toHaveText('Pilih halaman dari daftar.');
+});
+
+test('a note tapped in the phone sheet opens with the page usable', async ({ page }) => {
+  await completeSetup(page);
+  const [target, linking] = await createNotes(page, ['Deploy ke production', 'Checklist migrasi']);
+  if (!target || !linking) throw new Error('two notes were expected');
+  await insertWikiLink(page, 'Deploy', 'Deploy ke production');
+  await waitSaved(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoSettled(page, target.url);
+
+  await page.getByRole('button', { name: /Terkait/ }).click();
+  await page.getByRole('dialog', { name: 'Terkait' }).getByRole('link', { name: 'Checklist migrasi' }).click();
+
+  await expect(page).toHaveURL(new RegExp(linking.entityId));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // A sheet removed without closing would leave the page deaf to taps.
+  await page.getByRole('button', { name: 'Ingatkan aku' }).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+});

@@ -173,3 +173,34 @@ test('Tidak removes the manual reminder and keeps field reminders listed', async
   await expect(page.getByRole('menuitemradio', { name: 'Tidak' })).toBeChecked();
   await expect(page.getByRole('menuitem', { name: `Berlaku sampai · diingatkan ${await shortDay(request, 23)}` })).toBeVisible();
 });
+
+test('a slow reload of the menu does not undo the reminder just saved', async ({ page, request }) => {
+  await completeSetup(page);
+  await createNotes(page, ['Rotasi sertifikat']);
+  // The reload that opening the menu starts answers with what it read before the save, but only after it.
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let holding = false;
+  await page.route('**/_serverFn/**', async (route) => {
+    if (holding) return route.continue();
+    holding = true;
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  await bell(page).click();
+  await expect.poll(() => holding).toBe(true);
+  await page.getByRole('menuitemradio', { name: 'Review berkala' }).click();
+  const meta = page.getByText(`Review berkala · berikutnya ${await shortDay(request, 1)}`);
+  await expect(meta).toBeVisible();
+
+  const answered = page.waitForResponse((response) => response.url().includes('/_serverFn/'));
+  release();
+  await answered;
+
+  await expect(meta).toBeVisible();
+  await bell(page).click();
+  await expect(page.getByRole('menuitemradio', { name: 'Review berkala' })).toBeChecked();
+});

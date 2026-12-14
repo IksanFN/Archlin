@@ -45,13 +45,17 @@ export function RemindMenu({
 }) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  // Counts saves, so a reload that was already under way cannot put the older state back.
+  const saves = useRef(0);
   const choice = manualChoice(schedules);
   const fromFields = fieldReminderLines(schedules, fieldLabels, today);
   const once = schedules.find((schedule) => schedule.origin === 'manual' && schedule.mode === 'once' && schedule.status === 'active');
   const initial: OnceValue = { date: once?.dueOn ?? addDays(today, 1), time: once?.remindAt ?? null };
 
   async function save(input: SetReminderInput): Promise<void> {
-    onChange(await setPageReminderFn({ data: input }));
+    const stored = await setPageReminderFn({ data: input });
+    saves.current += 1;
+    onChange(stored);
     notifyBriefingChanged();
     toast(copy.saved);
   }
@@ -68,7 +72,13 @@ export function RemindMenu({
 
   // A date field saved since the page loaded may have added or moved a reminder.
   function refresh(open: boolean): void {
-    if (open) void pageSchedulesFn({ data: { entityId } }).then(onChange).catch(report);
+    if (!open) return;
+    const seen = saves.current;
+    void pageSchedulesFn({ data: { entityId } })
+      .then((stored) => {
+        if (saves.current === seen) onChange(stored);
+      })
+      .catch(report);
   }
 
   return (
