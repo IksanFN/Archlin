@@ -404,7 +404,7 @@ export const messages = {
     unknownDevice: 'Perangkat tidak dikenal',
     emailGroup: 'Email',
     emailDigest: 'Kirim digest lewat email',
-    emailHint: 'Hanya berisi jumlah dan tautan.',
+    emailHint: 'Digest dan pengingat berjam. Hanya berisi jumlah dan tautan.',
     emailAddress: 'Alamat email',
     emailUnconfigured: 'Server email belum dikonfigurasi.',
     emailUnknown: 'Worker belum berjalan, jadi status email belum diketahui.',
