@@ -48,14 +48,14 @@ export function PageTopBar({
       href: `/s/${spaceSlug}/p/${crumb.id}`,
     })),
   ];
-  // Below 640px the full path overflows; keep the immediate parent so the user still knows where they are.
+  // Below 640px the actions leave room for one name: the parent, since the app header already names the page.
   const compactItems = items.slice(-1);
 
   return (
     <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line-subtle px-4 nav:px-6">
       <div className="min-w-0 flex-1">
         <Breadcrumb className="hidden sm:block" items={items} current={current} label={messages.page.breadcrumb} />
-        <Breadcrumb className="sm:hidden" items={compactItems} current={current} label={messages.page.breadcrumb} />
+        <Breadcrumb className="sm:hidden" items={compactItems} label={messages.page.breadcrumb} />
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <SaveStatus state={saveState} labels={labels} action={saveAction} />
