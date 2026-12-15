@@ -24,7 +24,8 @@ export function QueueRow({
   const subject = entry.entity?.title || section?.label || entry.reason;
   return (
     <li data-leaving={leaving ? 'true' : undefined} className="flex items-start gap-3 border-b border-line-subtle py-5">
-      <div className="min-w-0 flex-1">
+      {/* The padding, taken back by the margin, is the tap area the title stretches over. */}
+      <div className="relative -my-2.5 min-w-0 flex-1 py-2.5">
         <p className="font-mono text-micro tracking-[0.04em] break-words text-fg-muted uppercase">
           {section === undefined ? null : <span>{section.label} · </span>}
           {/* The space is the least urgent of the three, so a phone drops it first. */}

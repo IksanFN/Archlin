@@ -159,7 +159,7 @@ function Screen({ screen, onChanged }: { screen: NotificationScreen; onChanged()
 
       <div className="flex flex-wrap items-baseline justify-between gap-3 text-small text-fg-muted">
         <span>{copy.zone(zone)}</span>
-        <Link to="/settings/security" className="rounded-sm font-medium text-fg hover:underline">
+        <Link to="/settings/security" className="relative touch-hit rounded-sm font-medium text-fg hover:underline">
           {copy.profileLink}
         </Link>
       </div>

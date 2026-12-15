@@ -125,13 +125,13 @@ function RelatedBody({ state, onRetry }: { state: ContextState; onRetry(): void 
 function RelatedRow({ entry }: { entry: ContextEntry }) {
   const { entity } = entry;
   return (
-    <li className="flex gap-3 border-b border-line-subtle py-3.5 last:border-b-0">
+    <li className="relative flex gap-3 border-b border-line-subtle py-3.5 last:border-b-0">
       <KindIcon kind={entity.kind} className="mt-0.5 shrink-0 text-fg-muted" />
       <div className="min-w-0 flex-1">
         <Link
           to="/s/$spaceSlug/p/$entityId"
           params={{ spaceSlug: entity.spaceSlug, entityId: entity.id }}
-          className="line-clamp-2 rounded-sm text-small font-medium break-words text-fg hover:underline"
+          className="line-clamp-2 touch-stretch rounded-sm text-small font-medium break-words text-fg hover:underline"
         >
           {entity.title === '' ? messages.page.untitled : entity.title}
         </Link>

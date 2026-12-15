@@ -50,7 +50,7 @@ export function FocusCard({
           </p>
         ))}
         {entry.entity === null ? null : (
-          <>
+          <div className="relative -my-1.5 py-1.5">
             <h3 className="mt-4 text-h3 text-fg nav:text-h2">
               <EntryLink entity={entry.entity} className="line-clamp-3 rounded-sm break-words hover:underline" />
             </h3>
@@ -61,7 +61,7 @@ export function FocusCard({
               <KindIcon kind={entry.entity.kind} size={14} className="shrink-0" />
               <span className="min-w-0 truncate">{entry.entity.spaceName}</span>
             </p>
-          </>
+          </div>
         )}
         <div className="mt-6 flex flex-wrap gap-2">
           {actionButtons(entry).map(({ action, variant }) => (

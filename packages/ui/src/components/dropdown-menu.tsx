@@ -37,7 +37,7 @@ function DropdownMenuLabel({ className, ...props }: ComponentProps<typeof Dropdo
 }
 
 const itemClasses =
-  'relative flex h-9 w-full items-center gap-2.5 rounded-sm px-2.5 text-small text-fg-secondary outline-none data-[highlighted]:bg-selected data-[highlighted]:text-fg data-[disabled]:text-fg-disabled [&_svg]:size-4 [&_svg]:shrink-0';
+  'relative flex h-9 w-full items-center gap-2.5 rounded-sm px-2.5 pointer-coarse:min-h-11 text-small text-fg-secondary outline-none data-[highlighted]:bg-selected data-[highlighted]:text-fg data-[disabled]:text-fg-disabled [&_svg]:size-4 [&_svg]:shrink-0';
 
 function DropdownMenuItem({ className, ...props }: ComponentProps<typeof DropdownMenuPrimitive.Item>) {
   return <DropdownMenuPrimitive.Item data-slot="dropdown-menu-item" className={cn(itemClasses, className)} {...props} />;
