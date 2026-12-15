@@ -3,6 +3,7 @@ import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { completeSetup, confirmIdentityIfAsked, signIn, signOut, reloadSettled } from './flows';
 import { driveCaptureFlows } from './drive-capture';
 import { driveKnowledgeFlows } from './drive-knowledge';
+import { driveResurfacingFlows } from './drive-resurfacing';
 import { driveSearchFlows } from './drive-search';
 import { driveStatusFlows } from './drive-status';
 import { serverNow, totpCode } from './totp';
@@ -22,6 +23,7 @@ export async function driveAuthedFlows(
   await driveSearchFlows(page);
   await driveStatusFlows(page);
   await driveCaptureFlows(page);
+  await driveResurfacingFlows(page, request);
   await page.getByRole('link', { name: 'Pengaturan' }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'Profil & keamanan' })).toBeVisible();
 

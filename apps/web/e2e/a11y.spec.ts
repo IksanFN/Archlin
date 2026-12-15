@@ -2,11 +2,12 @@ import { pdfFixture, PNG_BYTES } from '@archlin/testing/files';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { createApiToken, postShare } from './helpers/capture';
-import { insertApiTokens, insertInboxItems, resetAccount, setWorkerHeartbeat } from './helpers/db';
+import { insertApiTokens, insertInboxItems, insertSchedule, insertTrigger, resetAccount, setWorkerHeartbeat } from './helpers/db';
 import { expectNoA11yViolations, expectReadablePlaceholders } from './helpers/a11y';
 import { ACCOUNT, completeSetup, openAccountMenu, signOut, gotoSettled, reloadSettled } from './helpers/flows';
 import { filePayload } from './helpers/files';
 import { createPage, createSpace, editorOf, insertWikiLink, menu, typeInEditor, waitSaved } from './helpers/knowledge';
+import { createNotes, runNotificationWorker, serverDay, standInForBlockedWorker, standInForPush } from './helpers/resurfacing';
 import { createPageWithBody, embedPending, setEmbeddingAvailable, tagCurrentPage, waitForModelReady } from './helpers/search';
 import { serverNow } from './helpers/totp';
 
@@ -416,5 +417,60 @@ test('M5 inbox, quick note, share confirmation and API token screens pass axe in
     await expect(page.getByRole('dialog', { name: 'Salin token sekarang' })).toBeVisible();
     await expectNoA11yViolations(page);
     await page.getByRole('button', { name: 'Selesai' }).click();
+  }
+});
+
+test('M6 Hari ini, Terkait, warnings, dialogs and notification settings pass axe in light and dark', async ({ page, request }) => {
+  test.setTimeout(240_000);
+  await resetAccount();
+  await standInForPush(page, 'https://fcm.googleapis.com/fcm/send/e2e-a11y');
+  await standInForBlockedWorker(page);
+  await completeSetup(page);
+  const [rollback, rotasi, freeze, panduan] = await createNotes(page, ['Rollback Postgres', 'Rotasi sertifikat', 'Freeze rilis', 'Panduan deploy']);
+  if (!rollback || !rotasi || !freeze || !panduan) throw new Error('four notes were expected');
+  // A focus card and a queue row, and two warnings plus one plain rule that all point at one page.
+  await insertSchedule({ entityId: rollback.entityId, mode: 'spaced', dueOn: await serverDay(request, -3) });
+  await insertSchedule({ entityId: rotasi.entityId, mode: 'spaced', dueOn: await serverDay(request) });
+  await insertTrigger(freeze.entityId, { type: 'entity', value: rollback.entityId, severity: 'warning', message: 'Tunda sampai Senin.' });
+  await insertTrigger(panduan.entityId, { type: 'entity', value: rollback.entityId, severity: 'warning' });
+  await insertTrigger(rotasi.entityId, { type: 'entity', value: rollback.entityId });
+  await runNotificationWorker(request);
+  await gotoSettled(page, '/settings/notifications');
+  await page.getByRole('button', { name: 'Aktifkan notifikasi di perangkat ini' }).click();
+  await expect(page.getByText('Notifikasi aktif di perangkat ini.')).toBeVisible();
+
+  for (const theme of ['light', 'dark'] as const) {
+    await applyTheme(page, theme);
+
+    await gotoSettled(page, '/');
+    await expect(page.getByRole('region', { name: 'Berikutnya' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Setelah itu' })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    await gotoSettled(page, rollback.url);
+    await expect(page.getByRole('region', { name: 'Peringatan dari aturan' }).locator('p')).toHaveCount(2);
+    await expect(page.getByRole('complementary', { name: 'Terkait' }).getByRole('link', { name: 'Rotasi sertifikat' })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    await page.getByRole('button', { name: 'Ingatkan aku' }).click();
+    await page.getByRole('menuitemradio', { name: 'Sekali pada…' }).click();
+    const once = page.getByRole('dialog', { name: 'Ingatkan sekali pada' });
+    await expect(once).toBeVisible();
+    await expectNoA11yViolations(page);
+    await page.keyboard.press('Escape');
+    await expect(once).toBeHidden();
+
+    await gotoSettled(page, freeze.url);
+    await menu(page, 'Tampilkan catatan ini saat…');
+    const rules = page.getByRole('dialog', { name: 'Tampilkan catatan ini saat…' });
+    await expect(rules.getByRole('listitem')).toHaveCount(1);
+    await expectNoA11yViolations(page);
+    await expectReadablePlaceholders(rules);
+    await page.keyboard.press('Escape');
+    await expect(rules).toBeHidden();
+
+    await gotoSettled(page, '/settings/notifications');
+    await expect(page.getByRole('region', { name: 'Perangkat terdaftar' })).toContainText('Chrome di');
+    await expectNoA11yViolations(page);
   }
 });

@@ -347,3 +347,56 @@ export async function insertTrigger(
     if (result.rowCount !== 1) throw new Error(`no entity ${entityId}`);
   });
 }
+
+export async function scheduleRows(
+  entityId: string,
+): Promise<{ origin: string; mode: string; step: number; dueOn: string; status: string }[]> {
+  return withClient(async (client) => {
+    const result = await client.query<{ origin: string; mode: string; step: number; dueOn: string; status: string }>(
+      `select origin, mode, step, due_on::text as "dueOn", status from public.review_schedules
+        where entity_id = $1 order by origin`,
+      [entityId],
+    );
+    return result.rows;
+  });
+}
+
+export async function deliveryRows(kind: 'digest' | 'reminder'): Promise<{ itemKey: string; channel: string; status: string }[]> {
+  return withClient(async (client) => {
+    const result = await client.query<{ itemKey: string; channel: string; status: string }>(
+      `select i.item_key as "itemKey", d.channel, d.status
+         from public.notification_intents i
+         join public.delivery_log d on d.owner_id = i.owner_id and d.item_key = i.item_key
+        where i.kind = $1
+        order by i.item_key, d.channel, d.target_id`,
+      [kind],
+    );
+    return result.rows;
+  });
+}
+
+export async function setNotificationSettings(
+  input: Partial<{ quietStart: string; quietEnd: string; skipWeekends: boolean }>,
+): Promise<void> {
+  await withClient(async (client) => {
+    const result = await client.query(
+      `update public.user_settings
+          set quiet_start = coalesce($1::time, quiet_start), quiet_end = coalesce($2::time, quiet_end),
+              skip_weekends = coalesce($3::boolean, skip_weekends)`,
+      [input.quietStart ?? null, input.quietEnd ?? null, input.skipWeekends ?? null],
+    );
+    if (result.rowCount !== 1) throw new Error('expected exactly one settings row');
+  });
+}
+
+// A second device the owner does not have a browser for, to tell "once per device" from "once".
+export async function insertPushDevice(endpoint: string): Promise<void> {
+  await withClient(async (client) => {
+    const result = await client.query(
+      `insert into public.push_subscriptions (id, owner_id, endpoint, p256dh, auth, created_at)
+       select gen_random_uuid(), id, $1, repeat('A', 87), repeat('A', 22), now() from public.users`,
+      [endpoint],
+    );
+    if (result.rowCount !== 1) throw new Error('expected exactly one account');
+  });
+}

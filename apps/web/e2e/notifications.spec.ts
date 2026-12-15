@@ -1,41 +1,26 @@
-import { createECDH, randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
-import { resetAccount } from './helpers/db';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { deliveryRows, insertPushDevice, insertSchedule, resetAccount, setNotificationSettings } from './helpers/db';
 import { completeSetup, gotoSettled, reloadSettled } from './helpers/flows';
+import { menu } from './helpers/knowledge';
+import {
+  createNotes,
+  forgetSentNotifications,
+  jakartaTime,
+  runNotificationWorker,
+  sentNotifications,
+  serverDay,
+  standInForPush,
+} from './helpers/resurfacing';
+import { keepingServerClock, setServerClock } from './helpers/totp';
 
-// The push service cannot run here and headless Chromium reports notifications as denied, so both are stood in for.
 test.use({ serviceWorkers: 'allow' });
 
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/e2e-device-1';
 
 test.beforeEach(async ({ page }) => {
   await resetAccount();
-  const ecdh = createECDH('prime256v1');
-  ecdh.generateKeys();
-  await page.addInitScript(
-    ({ endpoint, p256dh, auth }) => {
-      const decode = (value: string) =>
-        Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0)).buffer;
-      let current: unknown = null;
-      Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' });
-      Notification.requestPermission = () => Promise.resolve('granted');
-      PushManager.prototype.getSubscription = () => Promise.resolve(current as PushSubscription | null);
-      PushManager.prototype.subscribe = (options) => {
-        current = {
-          endpoint,
-          options: { applicationServerKey: options?.applicationServerKey, userVisibleOnly: true },
-          getKey: (name: string) => decode(name === 'p256dh' ? p256dh : auth),
-          unsubscribe: () => {
-            current = null;
-            return Promise.resolve(true);
-          },
-        };
-        return Promise.resolve(current as PushSubscription);
-      };
-    },
-    { endpoint: ENDPOINT, p256dh: ecdh.getPublicKey().toString('base64url'), auth: randomBytes(16).toString('base64url') },
-  );
+  await standInForPush(page, ENDPOINT);
 });
 
 const group = (page: Page, name: string) => page.getByRole('region', { name });
@@ -113,4 +98,107 @@ test('email cannot be turned on while the server has no SMTP', async ({ page }) 
   await expect(page.getByText('Worker belum berjalan, jadi status email belum diketahui.')).toBeVisible();
   // Nothing could ever go out before the worker has been seen.
   await expect(group(page, 'Kirim tes').getByRole('button', { name: 'Kirim tes' })).toBeDisabled();
+});
+
+const enableHere = async (page: Page) => {
+  await openSettings(page);
+  await enable(page).click();
+  await expect(page.getByText('Notifikasi aktif di perangkat ini.')).toBeVisible();
+};
+
+const runAt = async (request: APIRequestContext, day: string, time: string) => {
+  await setServerClock(request, jakartaTime(day, time));
+  await runNotificationWorker(request);
+};
+
+test('M6: the digest arrives once at 07:30 across a day of worker runs', async ({ page, request }) => {
+  await completeSetup(page);
+  const [note] = await createNotes(page, ['Aturan harian']);
+  if (!note) throw new Error('a note was expected');
+  await enableHere(page);
+  await insertPushDevice('https://fcm.googleapis.com/fcm/send/e2e-device-2');
+  // The default rhythm, pinned so the test does not depend on which weekday the server clock is on.
+  await setNotificationSettings({ skipWeekends: false });
+
+  await keepingServerClock(request, async () => {
+    const day = await serverDay(request, 1);
+    await insertSchedule({ entityId: note.entityId, mode: 'daily', dueOn: day });
+    await forgetSentNotifications(request);
+
+    await runAt(request, day, '07:29');
+    expect(await sentNotifications(request)).toEqual([]);
+
+    for (const time of ['07:30', '08:00', '23:59']) {
+      await runAt(request, day, time);
+      const sent = await sentNotifications(request);
+      expect(sent.map(({ title, body, url }) => ({ title, body, url })), time).toEqual(
+        Array.from({ length: 2 }, () => ({ title: 'Hari ini', body: '1 wajib dibaca', url: '/' })),
+      );
+      expect(new Set(sent.map((message) => message.targetId)).size, time).toBe(2);
+    }
+    const rows = await deliveryRows('digest');
+    expect(new Set(rows.map((row) => row.itemKey))).toEqual(new Set([`digest:${day}`]));
+    expect(rows.map((row) => row.status)).toEqual(['sent', 'sent']);
+  });
+});
+
+test('M6: a timed reminder inside quiet hours arrives when they end', async ({ page, request }) => {
+  await completeSetup(page);
+  const [note] = await createNotes(page, ['Perpanjang domain']);
+  if (!note) throw new Error('a note was expected');
+  await enableHere(page);
+  await setNotificationSettings({ quietStart: '22:00', quietEnd: '07:00' });
+
+  await keepingServerClock(request, async () => {
+    const day = await serverDay(request, 1);
+    const next = await serverDay(request, 2);
+    await setServerClock(request, jakartaTime(day, '10:00'));
+    await gotoSettled(page, note.url);
+    await page.getByRole('button', { name: 'Ingatkan aku' }).click();
+    await page.getByRole('menuitemradio', { name: 'Sekali pada…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Ingatkan sekali pada' });
+    await dialog.getByLabel('Tanggal').fill(day);
+    await dialog.getByLabel('Jam (opsional)').fill('23:00');
+    await dialog.getByRole('button', { name: 'Simpan' }).click();
+    await expect(dialog).toBeHidden();
+    await forgetSentNotifications(request);
+
+    for (const [on, time] of [[day, '22:59'], [day, '23:00'], [next, '06:59']] as const) {
+      await runAt(request, on, time);
+      expect(await sentNotifications(request), `${on} ${time}`).toEqual([]);
+    }
+    await runAt(request, next, '07:00');
+
+    const sent = await sentNotifications(request);
+    expect(sent.map(({ title, body, url }) => ({ title, body, url }))).toEqual([
+      { title: 'Pengingat', body: '1 catatan menunggu', url: `/n/${note.entityId}` },
+    ]);
+    expect((await deliveryRows('reminder')).map((row) => row.status)).toEqual(['sent']);
+  });
+});
+
+test('M6: a notification link opens its page after the session check', async ({ page, browser }) => {
+  await completeSetup(page);
+  const [note] = await createNotes(page, ['Deploy ke production']);
+  if (!note) throw new Error('a note was expected');
+
+  // Without a session the link names nothing: it leads to the sign-in screen.
+  const visitor = await browser.newContext();
+  try {
+    const anonymous = await visitor.newPage();
+    await anonymous.goto(`/n/${note.entityId}`);
+    await expect(anonymous).toHaveURL(/\/login/);
+    await expect(anonymous.getByText('Deploy ke production')).toHaveCount(0);
+  } finally {
+    await visitor.close();
+  }
+
+  await gotoSettled(page, `/n/${note.entityId}`);
+  await expect(page).toHaveURL(new RegExp(`/s/kerja/p/${note.entityId}$`));
+  await expect(page.getByRole('textbox', { name: 'Judul' })).toHaveValue('Deploy ke production');
+
+  await menu(page, 'Pindahkan ke Trash');
+  await expect(page.getByText('Halaman ini ada di Trash. Isinya hanya bisa dibaca.')).toBeVisible();
+  await gotoSettled(page, `/n/${note.entityId}`);
+  await expect(page.getByRole('heading', { name: 'Halaman tidak ditemukan' })).toBeVisible();
 });

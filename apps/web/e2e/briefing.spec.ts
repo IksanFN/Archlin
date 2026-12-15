@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { ageView, insertSchedule, resetAccount, scheduleStep } from './helpers/db';
+import { ageView, insertSchedule, resetAccount, scheduleRows, scheduleStep } from './helpers/db';
 import { completeSetup, gotoSettled, reloadSettled } from './helpers/flows';
 import { createPage, createSpace, waitSaved } from './helpers/knowledge';
 import { createNotes, serverDay } from './helpers/resurfacing';
+import { advanceClock, keepingServerClock } from './helpers/totp';
 
 test.beforeEach(async () => {
   await resetAccount();
@@ -203,4 +204,27 @@ test('a slow reload of the menu does not undo the reminder just saved', async ({
   await expect(meta).toBeVisible();
   await bell(page).click();
   await expect(page.getByRole('menuitemradio', { name: 'Review berkala' })).toBeChecked();
+});
+
+test('M6: Review berkala from Ingatkan aku appears the next day and Ingat moves it three days ahead', async ({ page, request }) => {
+  await completeSetup(page);
+  const [note] = await createNotes(page, ['Rotasi sertifikat']);
+  if (!note) throw new Error('a note was expected');
+  await choose(page, 'Review berkala');
+  await expect(page.getByText('Pengingat disimpan.')).toBeVisible();
+
+  await keepingServerClock(request, async () => {
+    await advanceClock(request, 24 * 60 * 60_000);
+    await gotoSettled(page, '/');
+    await expect(next(page).getByRole('heading', { name: 'Rotasi sertifikat' })).toBeVisible();
+    await expect(next(page)).toContainText('Review pertama');
+
+    // A double-click grades once, so the schedule climbs one rung and not two.
+    await next(page).getByRole('button', { name: 'Ingat' }).dblclick();
+
+    await expect(page.getByRole('heading', { name: 'Semua beres hari ini.' })).toBeVisible();
+    expect(await scheduleRows(note.entityId)).toEqual([
+      { origin: 'manual', mode: 'spaced', step: 1, dueOn: await serverDay(request, 3), status: 'active' },
+    ]);
+  });
 });

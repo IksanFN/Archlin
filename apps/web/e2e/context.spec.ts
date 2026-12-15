@@ -174,3 +174,31 @@ test('a note tapped in the phone sheet opens with the page usable', async ({ pag
   await page.getByRole('button', { name: 'Ingatkan aku' }).click();
   await expect(page.getByRole('menu')).toBeVisible();
 });
+
+test('M6: a tag deploy rule shows the warning banner on a page tagged deploy', async ({ page }) => {
+  await completeSetup(page);
+  const [freeze, release, other] = await createNotes(page, ['Freeze rilis', 'Rilis pagi', 'Rotasi sertifikat']);
+  if (!freeze || !release || !other) throw new Error('three notes were expected');
+  await gotoSettled(page, release.url);
+  const tags = page.getByRole('combobox', { name: 'Tag', exact: true });
+  await tags.fill('deploy');
+  await tags.press('Enter');
+  await expect(page.getByRole('button', { name: 'Hapus tag deploy' })).toBeVisible();
+
+  await gotoSettled(page, freeze.url);
+  const dialog = await openRules(page);
+  await dialog.getByRole('combobox', { name: 'Tag' }).click();
+  await dialog.getByRole('option', { name: 'deploy' }).click();
+  await dialog.getByRole('switch', { name: 'Tampilkan sebagai peringatan' }).click();
+  await dialog.getByRole('textbox', { name: 'Pesan (opsional)' }).fill('Wajib baca sebelum deploy');
+  await dialog.getByRole('button', { name: 'Tambah aturan' }).click();
+  await expect(dialog.getByRole('listitem')).toContainText('Saat membuka halaman bertag deploy');
+
+  await gotoSettled(page, release.url);
+  await expect(warnings(page)).toContainText('Baca sebelum melanjutkan: Freeze rilis. Wajib baca sebelum deploy');
+
+  // The empty panel says the rules have answered, so the missing banner is a verdict and not a page still loading.
+  await gotoSettled(page, other.url);
+  await expect(related(page).getByText('Belum ada catatan terkait.')).toBeVisible();
+  await expect(warnings(page)).toHaveCount(0);
+});
