@@ -400,3 +400,18 @@ export async function insertPushDevice(endpoint: string): Promise<void> {
     if (result.rowCount !== 1) throw new Error('expected exactly one account');
   });
 }
+
+// Fails the spaced review strategy for real: on Hari ini only that strategy reads last_reviewed_at.
+export async function setReviewHistoryReadable(readable: boolean): Promise<void> {
+  await withClient(async (client) => {
+    if (readable) {
+      await client.query('grant select on public.review_schedules to cortex_app');
+      return;
+    }
+    await client.query('revoke select on public.review_schedules from cortex_app');
+    await client.query(
+      `grant select (id, owner_id, entity_id, origin, mode, step, due_on, remind_at_time, acknowledged_on, notify, status,
+                     created_at, updated_at) on public.review_schedules to cortex_app`,
+    );
+  });
+}

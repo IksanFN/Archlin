@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, RefObject } from 'react';
 import { messages } from '~/i18n/id';
 import { notifyBriefingChanged } from '~/lib/briefing-sync';
+import { notifyInboxChanged } from '~/lib/inbox-sync';
 import { formatDay, queueRows, sectionSummary, todayView } from '~/lib/briefing-view';
 import { messageForError } from '~/lib/client-errors';
 import { greetingFor } from '~/lib/greeting';
@@ -201,6 +202,9 @@ function SectionFailure({ section }: { section: BriefingSectionView }) {
     setRetrying(true);
     try {
       await router.invalidate();
+      // The sidebar counts were taken while this section could not be read.
+      notifyBriefingChanged();
+      notifyInboxChanged();
     } finally {
       setRetrying(false);
     }

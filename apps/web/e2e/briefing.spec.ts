@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { ageView, insertSchedule, resetAccount, scheduleRows, scheduleStep } from './helpers/db';
+import { ageView, insertSchedule, resetAccount, scheduleRows, scheduleStep, setReviewHistoryReadable } from './helpers/db';
 import { completeSetup, gotoSettled, reloadSettled } from './helpers/flows';
 import { createPage, createSpace, waitSaved } from './helpers/knowledge';
 import { createNotes, serverDay } from './helpers/resurfacing';
@@ -227,4 +227,28 @@ test('M6: Review berkala from Ingatkan aku appears the next day and Ingat moves 
       { origin: 'manual', mode: 'spaced', step: 1, dueOn: await serverDay(request, 3), status: 'active' },
     ]);
   });
+});
+
+test('retrying a failed section also refreshes the sidebar count', async ({ page, request }) => {
+  await completeSetup(page);
+  const [pinned, review] = await createNotes(page, ['Nomor darurat', 'Rollback Postgres 16']);
+  if (!pinned || !review) throw new Error('two notes were expected');
+  await insertSchedule({ entityId: pinned.entityId, mode: 'daily', dueOn: await serverDay(request) });
+  await insertSchedule({ entityId: review.entityId, mode: 'spaced', dueOn: await serverDay(request) });
+  const today = page.getByRole('complementary', { name: 'Navigasi utama' }).getByRole('link', { name: /^Hari ini/ });
+
+  await setReviewHistoryReadable(false);
+  try {
+    await gotoSettled(page, '/');
+    await expect(page.getByText('Waktunya diingat gagal dimuat.')).toBeVisible();
+    await expect(today).toHaveAccessibleName('Hari ini 1 perlu dilihat hari ini');
+
+    await setReviewHistoryReadable(true);
+    await page.getByRole('button', { name: 'Coba lagi' }).click();
+
+    await expect(page.getByRole('region', { name: 'Setelah itu' }).getByRole('link', { name: 'Rollback Postgres 16' })).toBeVisible();
+    await expect(today).toHaveAccessibleName('Hari ini 2 perlu dilihat hari ini');
+  } finally {
+    await setReviewHistoryReadable(true);
+  }
 });
