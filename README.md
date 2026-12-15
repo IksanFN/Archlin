@@ -62,7 +62,7 @@ pnpm stack:up                       # http://localhost:8080
 
 `stack:up` membangun ulang image hanya dari langkah yang berubah: model dan paket npm diunduh lagi hanya ketika manifest model atau `pnpm-lock.yaml` berubah, bukan ketika kode berubah. Stage build diberi tag `localhost/archlin-build:cache` (lewat service `build-cache`, yang tidak pernah dijalankan) supaya cache itu tetap ada, lalu image `<none>` sisa build lama yang berlabel `io.archlin.stack=cortex` dihapus otomatis. Image proyek lain tidak tersentuh.
 
-Stack berisi Postgres (tanpa port yang dibuka ke host), `migrate` (sekali jalan), `web` (hanya di `127.0.0.1`), `worker` (tanpa jalur keluar), dan `backup`. Layanan `backup` menolak start sebelum `BACKUP_AGE_RECIPIENT` terisi; langkahnya ada di bagian berikut. Cek kesehatan: `curl http://localhost:8080/health` menjawab `{"db":"ok","migrations":"ok"}`.
+Stack berisi Postgres (tanpa port yang dibuka ke host), `migrate` (sekali jalan), `web` (hanya di `127.0.0.1`), `worker` (tanpa jalur keluar langsung), `egress` (satu-satunya jalan notifikasi keluar, lihat [Notifikasi](#notifikasi)), dan `backup`. Layanan `backup` menolak start sebelum `BACKUP_AGE_RECIPIENT` terisi; langkahnya ada di bagian berikut. Cek kesehatan: `curl http://localhost:8080/health` menjawab `{"db":"ok","migrations":"ok"}`.
 
 Di server Linux, Podman tidak punya daemon yang menyalakan ulang container setelah reboot. Aktifkan `sudo systemctl enable podman-restart.service` agar kebijakan `restart: unless-stopped` berlaku sejak boot (untuk Podman rootful; rootless belum diuji).
 
@@ -154,6 +154,64 @@ Di iPhone, Shortcut dengan aksi "Get Contents of URL" ke `/api/capture` menggant
 ## Pintasan
 
 Catat cepat dibuka dengan `Ctrl+Alt+N` (Windows dan Linux) atau `⌘⌥N` (macOS), juga lewat field di sidebar dan tombol mengambang di HP. `Ctrl+Shift+N` tidak ditampilkan karena Chrome memakainya untuk jendela Incognito.
+
+## Notifikasi
+
+Ada tiga jenis notifikasi: digest pagi (jumlah per bagian, tautan ke Hari ini), pengingat berjam ("1 catatan menunggu", tautan `/n/<id>`), dan peringatan login dari perangkat baru (Web Push saja). Tidak ada yang memuat judul atau isi catatan. Web hanya mencatat keputusan kirim di database; `worker` yang mengirim.
+
+Jam digest, lewati akhir pekan, jam tenang, perangkat, dan email diatur di Pengaturan, Notifikasi. Digest dan pengingat yang jatuh di jam tenang ditunda sampai jam tenang selesai; tes dan peringatan login tidak ditunda.
+
+### Web Push
+
+- `node scripts/generate-env.mjs` membuat `VAPID_PUBLIC_KEY` dan `VAPID_PRIVATE_KEY` sekali dan tidak pernah menggantinya. `web` hanya mendapat kunci publik; kunci privat hanya ada di `worker`.
+- `VAPID_SUBJECT` diisi `mailto:archlin@localhost` oleh skrip. Di server ganti dengan `https://<domain>` atau `mailto:` yang nyata; Apple menolak alamat localhost.
+- Ketiga nilai itu diisi bersama. Bila hanya sebagian, `worker` menolak start; bila kosong semua, Web Push mati.
+- Mengganti pasangan kunci membuat setiap perangkat harus mematikan lalu mengaktifkan notifikasi lagi.
+- Di Android, penghemat baterai dapat menahan push. Digest tetap terlihat di Hari ini; bila push sering telat, matikan optimasi baterai untuk browser.
+
+### Email (opsional)
+
+Di env `worker`:
+
+- `SMTP_HOST`, `SMTP_FROM`, dan `ARCHLIN_PUBLIC_ORIGIN` (dipakai untuk tautan di email) diisi bersama.
+- `SMTP_SECURE=1` berarti TLS sejak awal (port bawaan 465); `0` atau kosong berarti STARTTLS (port bawaan 587), dan STARTTLS diwajibkan bila memakai login.
+- `SMTP_USER` dan `SMTP_PASS` diisi berdua atau tidak sama sekali. `SMTP_PORT` hanya bila berbeda dari bawaan.
+
+Setelah itu nyalakan "Kirim digest lewat email" dan isi alamat di Pengaturan, Notifikasi. Email berisi digest dan pengingat berjam, hanya jumlah dan tautan. "Kirim tes" hanya menguji Web Push, jadi email baru terlihat pada digest berikutnya. Di stack lokal `docker/compose.yml` mengisi `ARCHLIN_PUBLIC_ORIGIN` milik `worker` dengan `http://localhost:8080`; di server ganti dengan alamat publik, kalau tidak tautan di email menunjuk ke localhost.
+
+### Jalur keluar worker
+
+`worker` hanya ada di jaringan `internal`. Jalan keluarnya adalah service `egress` (image worker, `node dist/egress-proxy.mjs`), proxy `CONNECT` yang hanya menerima:
+
+- host `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com`, subdomain `notify.windows.com`, dan `SMTP_HOST`;
+- port 443, 465, atau 587;
+- alamat hasil DNS yang publik (privat, loopback, link-local, ULA, dan CGNAT ditolak).
+
+Karena itu server SMTP harus ada di alamat publik dan salah satu port tersebut. Di pengembangan tanpa compose `ARCHLIN_EGRESS_PROXY` kosong, jadi worker mengirim langsung.
+
+### Jaminan pengiriman
+
+- Digest diputuskan sekali per tanggal lokal, dan tidak dibuat lagi dalam 12 jam setelah digest sebelumnya (pergantian zona waktu). Hari tanpa item tidak mengirim apa pun.
+- Tiap perangkat punya status kirim sendiri. Kiriman yang gagal diulang sampai tiga kali (jeda 1, 5, dan 15 menit). Pengingat berjam yang terlewat saat worker mati dikirim begitu worker hidup lagi.
+- Bila hasil kirim tidak pasti (worker mati di tengah kirim), Web Push boleh dikirim ulang dan perangkat menggabungkannya lewat `Topic` dan `tag` yang sama. Email tidak pernah dikirim ulang; statusnya dicatat `unknown`.
+
+### Memeriksa digest 14 hari
+
+Buka psql di container database (di server rootful: tambahkan `sudo`):
+
+```bash
+podman exec -it archlin-postgres-1 psql -U postgres -d cortex
+```
+
+```sql
+select i.item_key, d.channel, d.target_id, d.status, d.sent_at
+from public.notification_intents i
+join public.delivery_log d on d.owner_id = i.owner_id and d.item_key = i.item_key
+where i.kind = 'digest' and i.created_at > now() - interval '14 days'
+order by i.item_key, d.channel, d.target_id;
+```
+
+Lulus bila ada tepat satu `item_key` per tanggal (kecuali akhir pekan yang dilewati dan hari tanpa item) dan satu baris `sent` per perangkat untuk tiap `item_key`.
 
 ## Keamanan dan privasi
 
