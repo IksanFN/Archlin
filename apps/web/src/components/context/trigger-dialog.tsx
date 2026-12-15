@@ -139,9 +139,12 @@ function RuleList({ rules, onChanged }: { rules: readonly ContextTriggerView[]; 
             <Glyph aria-hidden="true" size={16} className="mt-0.5 shrink-0 text-fg-muted" />
             <div className="min-w-0 flex-1">
               <p className="text-small break-words text-fg">{sentence}</p>
-              <Badge className={cn('mt-1.5 uppercase', rule.severity === 'warning' && 'bg-attention-soft text-attention')}>
-                {rule.severity === 'warning' ? copy.warning : copy.info}
-              </Badge>
+              {/* Amber on its soft fill is under AA over the raised dialog in light mode, so the page colour goes under it. */}
+              <span className={cn('mt-1.5 inline-flex rounded-pill', rule.severity === 'warning' && 'bg-bg')}>
+                <Badge className={cn('uppercase', rule.severity === 'warning' && 'bg-attention-soft text-attention')}>
+                  {rule.severity === 'warning' ? copy.warning : copy.info}
+                </Badge>
+              </span>
               {rule.message === null ? null : <p className="mt-1.5 text-small break-words text-fg-muted">{rule.message}</p>}
             </div>
             <Button
