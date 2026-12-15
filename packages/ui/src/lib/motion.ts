@@ -9,10 +9,11 @@ export function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-export function segmentClipPath(container: DOMRectReadOnly, segment: DOMRectReadOnly): string {
-  const right = container.right - segment.right;
-  const left = segment.left - container.left;
-  return `inset(0 ${right}px 0 ${left}px round 9999px)`;
+// Answered in layout pixels: a rect read while an ancestor is scaled, such as a dialog zooming in, would stay off.
+export function segmentClipPath(container: DOMRectReadOnly, segment: DOMRectReadOnly, layoutWidth: number): string {
+  const scale = container.width > 0 && layoutWidth > 0 ? container.width / layoutWidth : 1;
+  const layout = (drawn: number): number => Math.round((drawn / scale) * 100) / 100;
+  return `inset(0 ${layout(container.right - segment.right)}px 0 ${layout(segment.left - container.left)}px round 9999px)`;
 }
 
 // The bar spans the list and is scaled down to the tab: a GPU scaling a 1px bar up smears its edge into the next tab.

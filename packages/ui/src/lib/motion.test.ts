@@ -9,7 +9,13 @@ function rect(x: number, y: number, width: number, height: number): DOMRectReadO
 describe('motion', () => {
   it('segmentClipPath cuts the active layer down to one segment', () => {
     const container = rect(100, 0, 300, 40);
-    expect(segmentClipPath(container, rect(204, 4, 92, 32))).toBe('inset(0 104px 0 104px round 9999px)');
+    expect(segmentClipPath(container, rect(204, 4, 92, 32), 300)).toBe('inset(0 104px 0 104px round 9999px)');
+  });
+
+  // A dialog zooming in draws everything at 96%, and nothing measures again once it settles.
+  it('segmentClipPath answers in layout pixels when an ancestor is drawn scaled', () => {
+    const container = rect(100, 0, 288, 38.4);
+    expect(segmentClipPath(container, rect(199.84, 3.84, 88.32, 30.72), 300)).toBe('inset(0 104px 0 104px round 9999px)');
   });
 
   // A GPU scaling a 1px bar up smears its edge into the next tab, so the bar spans the list and is only ever scaled down.

@@ -36,7 +36,7 @@ function SegmentedControl<T extends string>({
     const container = containerRef.current;
     const segment = buttonRefs.current.get(value);
     if (container === null || segment === undefined) return;
-    setClipPath(segmentClipPath(container.getBoundingClientRect(), segment.getBoundingClientRect()));
+    setClipPath(segmentClipPath(container.getBoundingClientRect(), segment.getBoundingClientRect(), container.offsetWidth));
   }, [value]);
 
   useLayoutEffect(() => {
