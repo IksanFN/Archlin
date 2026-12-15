@@ -592,6 +592,9 @@ test('M6 screens take taps at 44px and keep the parent crumb readable', async ({
 
   await page.getByRole('button', { name: 'Ingatkan aku' }).click();
   await expectTouchHitArea(page.getByRole('menuitemradio', { name: 'Setiap hari' }), 'reminder menu item');
+  await expect
+    .poll(async () => (await page.getByRole('menu').boundingBox())?.x ?? 0, { message: 'menu against the screen edge' })
+    .toBeGreaterThanOrEqual(8);
   await page.keyboard.press('Escape');
 
   await gotoSettled(page, '/settings/notifications');
