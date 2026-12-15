@@ -87,7 +87,7 @@ export function TargetPicker({
       const target = targets[active];
       if (target !== undefined) pick(target);
     } else if (event.key === 'Escape' && open) {
-      // The dialog would close on this key too, which is not what an open list means by it.
+      // The dialog hears Escape before this field does, so it holds the key back while the list is open.
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);

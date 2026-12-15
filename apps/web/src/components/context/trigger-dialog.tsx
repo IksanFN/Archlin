@@ -60,6 +60,10 @@ export function TriggerDialog({
           event.preventDefault();
           returnFocus.current?.focus();
         }}
+        onEscapeKeyDown={(event) => {
+          // An open suggestion list takes the first Escape.
+          if (event.target instanceof Element && event.target.getAttribute('aria-expanded') === 'true') event.preventDefault();
+        }}
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
       >
         <DialogHeader className="flex-row items-start justify-between gap-3">

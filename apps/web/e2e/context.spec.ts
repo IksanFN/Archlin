@@ -137,6 +137,27 @@ test('the dialog refuses a duplicate rule and stops at twenty', async ({ page })
   await expect(dialog.getByRole('button', { name: 'Tambah aturan' })).toBeEnabled();
 });
 
+test('the first Escape closes the open list and keeps the rule dialog', async ({ page }) => {
+  await completeSetup(page);
+  const [note] = await createNotes(page, ['Aturan', 'Insiden malam']);
+  if (!note) throw new Error('a note was expected');
+  await gotoSettled(page, note.url);
+  const dialog = await openRules(page);
+  await dialog.getByRole('radio', { name: 'Halaman' }).click();
+  const field = dialog.getByRole('combobox', { name: 'Halaman' });
+  await field.fill('Insi');
+  await expect(dialog.getByRole('option', { name: /Insiden malam/ })).toBeVisible();
+
+  await field.press('Escape');
+
+  await expect(field).toHaveAttribute('aria-expanded', 'false');
+  // A dialog on its way out stays in the document while it animates, so its state is what tells it was not dismissed.
+  await expect(dialog).toHaveAttribute('data-state', 'open');
+  await expect(field).toHaveValue('Insi');
+  await field.press('Escape');
+  await expect(dialog).toBeHidden();
+});
+
 test('Enter after more typing does not pick the option that was highlighted before', async ({ page }) => {
   await completeSetup(page);
   const [note] = await createNotes(page, ['Aturan', 'Insiden malam']);
