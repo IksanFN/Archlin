@@ -33,3 +33,9 @@ export function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
     );
   });
 }
+
+// For logs: a fixed set of codes, because a driver or module message can quote note content.
+export function failureCode(err: unknown): 'deadline' | '57014' | 'error' {
+  if (err instanceof DeadlineError) return 'deadline';
+  return typeof err === 'object' && err !== null && 'code' in err && err.code === '57014' ? '57014' : 'error';
+}

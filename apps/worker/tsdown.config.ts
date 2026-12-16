@@ -2,8 +2,8 @@ import { defineConfig } from 'tsdown';
 
 // Everything is bundled so the Docker image can run the output without node_modules.
 export default defineConfig({
-  // The second entry is the extraction child process the worker starts for every file it reads.
-  entry: ['src/main.ts', 'src/extract-child.ts'],
+  // Besides the worker: the extraction child it starts for every file, and the egress proxy that runs as its own service.
+  entry: ['src/main.ts', 'src/extract-child.ts', 'src/egress-proxy.ts'],
   format: 'esm',
   platform: 'node',
   target: 'node24',

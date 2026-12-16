@@ -12,6 +12,7 @@ import {
   createEventPublisher,
   createLinkService,
   createLocalDiskStorage,
+  createReviewScheduleService,
   createSearchIndexer,
   createSpaceService,
   createTagService,
@@ -47,6 +48,7 @@ const spaces = createSpaceService({ registry, ids: systemIds, clock });
 const tree = createTreeService({ registry, publisher, clock, ids: systemIds });
 const tags = createTagService({ tree, ids: systemIds, clock });
 const links = createLinkService({ registry, ids: systemIds, clock });
+const schedules = createReviewScheduleService({ clock, ids: systemIds });
 
 let urls: TestDbUrls;
 let ownerA: string;
@@ -72,7 +74,7 @@ beforeAll(async () => {
   filesRoot = await mkdtemp(join(tmpdir(), 'archlin-routes-'));
   storage = createLocalDiskStorage(filesRoot);
   const blobs = createBlobService({ registry, files: storage, clock });
-  knowledge = createKnowledgeApi({ tree, tags, links, blobs, publisher, clock, ids: systemIds, search });
+  knowledge = createKnowledgeApi({ tree, tags, links, blobs, publisher, schedules, clock, ids: systemIds, search });
 });
 
 afterAll(async () => {

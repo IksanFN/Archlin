@@ -1,5 +1,5 @@
 import { visibleText } from '@archlin/platform/contracts';
-import type { InboxItemView, InboxTab, SearchHit } from '@archlin/platform/contracts';
+import type { ContextPanel, InboxItemView, InboxTab, SearchHit } from '@archlin/platform/contracts';
 import { Button } from '@archlin/ui/components/button';
 import { InlineStatus } from '@archlin/ui/components/inline-status';
 import { Skeleton } from '@archlin/ui/components/skeleton';
@@ -10,14 +10,18 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { SourceField } from '~/components/capture/source-field';
+import { ContextWarnings, WarningsUnavailable } from '~/components/context/context-warnings';
 import { useSourceSuggestions } from '~/components/capture/use-source-suggestions';
 import { messages } from '~/i18n/id';
 import { messageForError } from '~/lib/client-errors';
 import { ageLabel, firstMessageMeta, formatSentDateTime, isAging, messageBody, purgeCountdownDays, snoozedUntilLabel } from '~/lib/inbox-time';
 import { notifyInboxChanged } from '~/lib/inbox-sync';
+import { rulesUnchecked } from '~/lib/related-panel-state';
 import { redirectIfSessionLost } from '~/lib/session-lost';
+import { useAsyncData } from '~/lib/use-async-data';
 import { AppError } from '~/server/errors';
 import { inboxItemFn, updateCaptureSourceFn } from '~/server/functions/capture';
+import { inboxContextFn } from '~/server/functions/context';
 import { CaptureLink } from './capture-link';
 import { InboxFileList } from './inbox-file-list';
 import { ItemActions } from './item-actions';
@@ -26,6 +30,8 @@ import { SourceIcon } from './source-icon';
 import { SuggestionsPanel } from './suggestions-panel';
 
 const copy = messages.inbox;
+
+const NO_CONTEXT: ContextPanel = { warnings: [], related: [], degraded: [] };
 
 export interface InboxDetailProps {
   inboxItemId: string;
@@ -36,7 +42,7 @@ export interface InboxDetailProps {
   onSnooze(item: InboxItemView, choice: SnoozeChoice): void;
   onDiscard(item: InboxItemView): void;
   onRestore(item: InboxItemView): void;
-  onAppend(item: InboxItemView, hit: SearchHit): void;
+  onAppend(item: InboxItemView, target: Pick<SearchHit, 'entityId'>): void;
   onCreate(item: InboxItemView): void;
   onPickPage(item: InboxItemView): void;
 }
@@ -124,6 +130,13 @@ function ItemDetail({
   onPickPage,
 }: InboxDetailProps & { item: InboxItemView; back: ReactNode; onItem(item: InboxItemView): void }) {
   const open = item.status === 'new' || item.status === 'snoozed';
+  // The rules that read the captured text; a finished item is not checked.
+  const loadContext = useCallback(
+    () => (open ? inboxContextFn({ data: { inboxItemId: item.id } }) : Promise.resolve(NO_CONTEXT)),
+    [item.id, open],
+  );
+  const context = useAsyncData(loadContext);
+  const rules = context.state.status === 'ready' ? context.state.data : NO_CONTEXT;
   const actions = (
     <ItemActions
       item={item}
@@ -143,6 +156,8 @@ function ItemDetail({
       <article className="flex w-full max-w-[752px] min-w-0 flex-1 flex-col gap-5 px-4 py-4 lg:px-14 lg:py-12">
         {back}
         <ItemHeader item={item} timeZone={timeZone} />
+        {rulesUnchecked(context.state) ? <WarningsUnavailable onRetry={context.reload} /> : null}
+        <ContextWarnings warnings={rules.warnings} />
         {item.status === 'triaged' ? (
           <p className="text-small text-fg-muted">{copy.triaged}</p>
         ) : (
@@ -156,7 +171,9 @@ function ItemDetail({
           </>
         )}
         {layout === 'row' ? actions : null}
-        {open ? <SuggestionsPanel inboxItemId={item.id} busy={busy} onAppend={(hit) => onAppend(item, hit)} /> : null}
+        {open ? (
+          <SuggestionsPanel inboxItemId={item.id} busy={busy} ruleMatches={rules.related} onAppend={(target) => onAppend(item, target)} />
+        ) : null}
       </article>
       {layout === 'bar' && item.status !== 'triaged' ? actions : null}
     </div>

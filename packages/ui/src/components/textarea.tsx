@@ -8,7 +8,7 @@ function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
       data-slot="textarea"
       className={cn(
         fieldSurface,
-        'min-h-[88px] px-[14px] py-3 text-small leading-[1.5] [field-sizing:content]',
+        'min-h-[88px] px-[14px] py-3 text-small leading-[1.5] placeholder:text-fg-muted [field-sizing:content]',
         className,
       )}
       {...props}

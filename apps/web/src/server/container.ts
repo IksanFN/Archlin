@@ -10,14 +10,19 @@ import {
   createApiTokenService,
   createAuthService,
   createBlobService,
+  createBriefingService,
   createCaptureService,
+  createContextPanelService,
   createDisabledEmbeddingProvider,
   createE5LocalEmbeddingProvider,
   createEventPublisher,
   createLinkService,
   createLocalDiskStorage,
   createLogger,
+  createNotificationSettingsService,
   createPasswordHasher,
+  createPushSubscriptionService,
+  createReviewScheduleService,
   createSearchIndexer,
   createSearchService,
   createSecretBox,
@@ -26,6 +31,7 @@ import {
   createTagService,
   createTotp,
   createTreeService,
+  createTriggerService,
   platformHandlers,
   PLATFORM_EVENTS,
 } from '@archlin/platform/server';
@@ -35,18 +41,24 @@ import type {
   AuthDeps,
   AuthService,
   BlobService,
+  BriefingService,
   CaptureService,
+  ContextPanelService,
   EmbeddingProvider,
   FileStorage,
+  NotificationSettingsService,
+  PushSubscriptionService,
+  ReviewScheduleService,
   SearchIndexer,
   SearchService,
   SpaceService,
   SystemStatusService,
   TagService,
   TreeService,
+  TriggerService,
 } from '@archlin/platform/server';
 import type { Kysely } from 'kysely';
-import { captureSettings, captureTargets as moduleCaptureTargets, embeddingManifest, migrationSets, moduleDrafts, searchSettings } from '../../../../archlin.config';
+import { captureSettings, captureTargets as moduleCaptureTargets, contextSettings, embeddingManifest, migrationSets, moduleDrafts, searchSettings } from '../../../../archlin.config';
 import { loadWebEnv } from './env';
 import type { WebEnv } from './env';
 import { createControllableClock, createEmbeddingSwitch } from './test-mode';
@@ -75,6 +87,12 @@ export interface WebContainer {
   captureTargets: CaptureTargetRegistry;
   capture: CaptureService;
   apiTokens: ApiTokenService;
+  schedules: ReviewScheduleService;
+  briefing: BriefingService;
+  triggers: TriggerService;
+  contextPanel: ContextPanelService;
+  notificationSettings: NotificationSettingsService;
+  pushSubscriptions: PushSubscriptionService;
   auth: AuthService;
   account: AccountService;
   expectedMigrations: readonly string[];
@@ -117,10 +135,12 @@ function buildContainer(): WebContainer {
   const searchIndexer = createSearchIndexer({ registry, clock });
   const search = createSearchService({ uow, registry, provider: embedding, settings: searchSettings, clock, ids: systemIds, logger });
   const systemStatus = createSystemStatusService({ uow, provider: embedding, indexer: searchIndexer, clock });
-  const knowledge = createKnowledgeApi({ tree, tags, links, blobs, search: searchIndexer, publisher, clock, ids: systemIds });
+  const schedules = createReviewScheduleService({ clock, ids: systemIds });
+  const moduleDeps = { tree, tags, links, blobs, search: searchIndexer, publisher, schedules, clock, ids: systemIds };
+  const knowledge = createKnowledgeApi(moduleDeps);
   const captureTargets = buildCaptureTargets(
     registry.moduleIds,
-    moduleCaptureTargets({ tree, tags, links, blobs, search: searchIndexer, publisher, clock, ids: systemIds }),
+    moduleCaptureTargets(moduleDeps),
   );
   const capture = createCaptureService({
     uow,
@@ -134,6 +154,11 @@ function buildContainer(): WebContainer {
     logger,
   });
   const apiTokens = createApiTokenService({ uow, clock, ids: systemIds, logger });
+  const briefing = createBriefingService({ uow, registry, clock, ids: systemIds, logger });
+  const triggers = createTriggerService({ clock, ids: systemIds });
+  const contextPanel = createContextPanelService({ uow, registry, provider: embedding, settings: contextSettings, logger });
+  const notificationSettings = createNotificationSettingsService({ clock });
+  const pushSubscriptions = createPushSubscriptionService({ clock, ids: systemIds });
 
   const authDeps: AuthDeps = {
     db,
@@ -172,6 +197,12 @@ function buildContainer(): WebContainer {
     captureTargets,
     capture,
     apiTokens,
+    schedules,
+    briefing,
+    triggers,
+    contextPanel,
+    notificationSettings,
+    pushSubscriptions,
     auth: createAuthService(authDeps),
     account: createAccountService(authDeps),
     expectedMigrations: qualifiedMigrationNames(migrationSets()),

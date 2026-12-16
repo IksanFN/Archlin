@@ -283,3 +283,135 @@ export async function insertApiTokens(count: number): Promise<void> {
     );
   });
 }
+
+// Schedules go straight in, for due dates and ladder rungs a spec cannot reach through the screen in one sitting.
+export async function insertSchedule(opts: {
+  entityId: string;
+  mode: 'daily' | 'spaced' | 'once';
+  dueOn: string;
+  origin?: string;
+  remindAt?: string;
+}): Promise<void> {
+  const { entityId, mode, dueOn, origin = 'manual', remindAt = null } = opts;
+  await withClient(async (client) => {
+    const result = await client.query(
+      `insert into public.review_schedules (id, owner_id, entity_id, origin, mode, due_on, remind_at_time, created_at, updated_at)
+       select gen_random_uuid(), e.owner_id, e.id, $2, $3, $4, $5, now(), now() from public.entities e where e.id = $1
+       on conflict (owner_id, entity_id, origin) do update
+         set mode = excluded.mode, step = 0, due_on = excluded.due_on, remind_at_time = excluded.remind_at_time,
+             last_reviewed_at = null, acknowledged_on = null, status = 'active'`,
+      [entityId, origin, mode, dueOn, remindAt],
+    );
+    if (result.rowCount !== 1) throw new Error(`no entity ${entityId}`);
+  });
+}
+
+// Makes a page look long unread, which is what Mungkin kamu lupa picks from.
+export async function ageView(entityId: string, opts: { daysAgo: number; starred?: boolean }): Promise<void> {
+  await withClient(async (client) => {
+    const result = await client.query(
+      `update public.entities
+          set last_viewed_at = now() - make_interval(days => $2::int), created_at = now() - make_interval(days => $2::int),
+              is_starred = $3
+        where id = $1`,
+      [entityId, opts.daysAgo, opts.starred ?? false],
+    );
+    if (result.rowCount !== 1) throw new Error(`no entity ${entityId}`);
+  });
+}
+
+export async function scheduleStep(entityId: string, step?: number): Promise<number> {
+  return withClient(async (client) => {
+    const result = await client.query<{ step: number }>(
+      step === undefined
+        ? `select step from public.review_schedules where entity_id = $1 and origin = 'manual'`
+        : `update public.review_schedules set step = ${Math.trunc(step)} where entity_id = $1 and origin = 'manual' returning step`,
+      [entityId],
+    );
+    const row = result.rows[0];
+    if (row === undefined) throw new Error(`no manual schedule for ${entityId}`);
+    return row.step;
+  });
+}
+
+export async function insertTrigger(
+  entityId: string,
+  rule: { type: 'entity' | 'tag' | 'space' | 'keyword'; value: string; severity?: 'info' | 'warning'; message?: string },
+): Promise<void> {
+  await withClient(async (client) => {
+    const result = await client.query(
+      `insert into public.context_triggers (id, owner_id, entity_id, trigger_type, trigger_value, severity, message, created_at)
+       select gen_random_uuid(), e.owner_id, e.id, $2, $3, $4, $5, now() from public.entities e where e.id = $1`,
+      [entityId, rule.type, rule.value, rule.severity ?? 'info', rule.message ?? null],
+    );
+    if (result.rowCount !== 1) throw new Error(`no entity ${entityId}`);
+  });
+}
+
+export async function scheduleRows(
+  entityId: string,
+): Promise<{ origin: string; mode: string; step: number; dueOn: string; status: string }[]> {
+  return withClient(async (client) => {
+    const result = await client.query<{ origin: string; mode: string; step: number; dueOn: string; status: string }>(
+      `select origin, mode, step, due_on::text as "dueOn", status from public.review_schedules
+        where entity_id = $1 order by origin`,
+      [entityId],
+    );
+    return result.rows;
+  });
+}
+
+export async function deliveryRows(kind: 'digest' | 'reminder'): Promise<{ itemKey: string; channel: string; status: string }[]> {
+  return withClient(async (client) => {
+    const result = await client.query<{ itemKey: string; channel: string; status: string }>(
+      `select i.item_key as "itemKey", d.channel, d.status
+         from public.notification_intents i
+         join public.delivery_log d on d.owner_id = i.owner_id and d.item_key = i.item_key
+        where i.kind = $1
+        order by i.item_key, d.channel, d.target_id`,
+      [kind],
+    );
+    return result.rows;
+  });
+}
+
+export async function setNotificationSettings(
+  input: Partial<{ quietStart: string; quietEnd: string; skipWeekends: boolean }>,
+): Promise<void> {
+  await withClient(async (client) => {
+    const result = await client.query(
+      `update public.user_settings
+          set quiet_start = coalesce($1::time, quiet_start), quiet_end = coalesce($2::time, quiet_end),
+              skip_weekends = coalesce($3::boolean, skip_weekends)`,
+      [input.quietStart ?? null, input.quietEnd ?? null, input.skipWeekends ?? null],
+    );
+    if (result.rowCount !== 1) throw new Error('expected exactly one settings row');
+  });
+}
+
+// A second device the owner does not have a browser for, to tell "once per device" from "once".
+export async function insertPushDevice(endpoint: string): Promise<void> {
+  await withClient(async (client) => {
+    const result = await client.query(
+      `insert into public.push_subscriptions (id, owner_id, endpoint, p256dh, auth, created_at)
+       select gen_random_uuid(), id, $1, repeat('A', 87), repeat('A', 22), now() from public.users`,
+      [endpoint],
+    );
+    if (result.rowCount !== 1) throw new Error('expected exactly one account');
+  });
+}
+
+// Fails the spaced review strategy for real: on Hari ini only that strategy reads last_reviewed_at.
+export async function setReviewHistoryReadable(readable: boolean): Promise<void> {
+  await withClient(async (client) => {
+    if (readable) {
+      await client.query('grant select on public.review_schedules to cortex_app');
+      return;
+    }
+    await client.query('revoke select on public.review_schedules from cortex_app');
+    await client.query(
+      `grant select (id, owner_id, entity_id, origin, mode, step, due_on, remind_at_time, acknowledged_on, notify, status,
+                     created_at, updated_at) on public.review_schedules to cortex_app`,
+    );
+  });
+}

@@ -1,3 +1,4 @@
+import { createECDH } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -47,6 +48,7 @@ describe('loadWebEnv', () => {
       logLevel: 'debug',
       embedding: 'off',
       modelsDir: null,
+      vapidPublicKey: null,
     });
   });
 
@@ -118,6 +120,20 @@ describe('loadWebEnv', () => {
 
   it('rejects an unknown embedding mode', () => {
     expect(() => loadWebEnv({ ...withoutEmbedding, ARCHLIN_EMBEDDING: 'fake' })).toThrow(expect.objectContaining({ code: 'invalid_env' }));
+  });
+
+  it('reads an optional VAPID public key and refuses a malformed one', () => {
+    const ecdh = createECDH('prime256v1');
+    const key = ecdh.generateKeys().toString('base64url');
+    expect(loadWebEnv(base).vapidPublicKey).toBeNull();
+    expect(loadWebEnv({ ...base, VAPID_PUBLIC_KEY: '' }).vapidPublicKey).toBeNull();
+    expect(loadWebEnv({ ...base, VAPID_PUBLIC_KEY: key }).vapidPublicKey).toBe(key);
+    // Too short, and the right length without the uncompressed-point prefix.
+    for (const bad of ['abc', Buffer.alloc(65, 2).toString('base64url')]) {
+      expect(() => loadWebEnv({ ...base, VAPID_PUBLIC_KEY: bad })).toThrow(
+        expect.objectContaining({ code: 'invalid_env', message: expect.stringContaining('VAPID_PUBLIC_KEY') }),
+      );
+    }
   });
 
   it('never echoes configuration values in the error message', () => {

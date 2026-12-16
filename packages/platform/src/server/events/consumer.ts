@@ -6,7 +6,7 @@ import { deliveryPointerSchema } from './job-queue';
 import type { DeliveryPointer } from './job-queue';
 import type { DeliveryStatus } from './outbox-schema';
 
-export type DeliveryResult = 'completed' | 'already_completed' | 'not_found' | 'blocked' | 'dismissed' | 'invalid_pointer';
+export type OutboxDeliveryResult = 'completed' | 'already_completed' | 'not_found' | 'blocked' | 'dismissed' | 'invalid_pointer';
 
 export interface DeliveryConsumerDeps {
   uow: OwnerUnitOfWork;
@@ -16,7 +16,7 @@ export interface DeliveryConsumerDeps {
 }
 
 export interface DeliveryConsumer {
-  handle(data: unknown): Promise<DeliveryResult>;
+  handle(data: unknown): Promise<OutboxDeliveryResult>;
 }
 
 interface DeliveryRow {
@@ -52,7 +52,7 @@ export function createDeliveryConsumer({ uow, registry, clock, logger }: Deliver
       const pointer = parsed.data;
 
       const scope = issueOwnerScope(pointer.ownerId);
-      return uow.write(scope, async (tx): Promise<DeliveryResult> => {
+      return uow.write(scope, async (tx): Promise<OutboxDeliveryResult> => {
         // Plain FOR UPDATE, not SKIP LOCKED: a duplicate waits for the first run and then sees 'completed'.
         const { rows } = await sql<DeliveryRow>`
           select d.status, e.type, e.schema_version, e.aggregate_id, e.aggregate_revision, e.occurred_at, e.payload

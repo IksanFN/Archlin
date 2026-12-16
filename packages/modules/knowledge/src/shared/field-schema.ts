@@ -69,7 +69,7 @@ export function isEmptyValue(value: unknown): boolean {
   return typeof value === 'string' && value.trim() === '';
 }
 
-function isCalendarDate(value: string): boolean {
+export function isCalendarDate(value: string): boolean {
   const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(value);
   if (match === null) return false;
   const yearText = match[1];

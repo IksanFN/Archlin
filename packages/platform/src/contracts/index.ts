@@ -87,6 +87,7 @@ export type {
   UpdateSourceInput,
 } from './capture';
 export { emojiIconSchema, isSingleEmoji } from './icons';
+export { describeUserAgent } from './user-agent';
 export { exceedsCodePoints, firstCodePoints, visibleText } from './text';
 export {
   HISTORY_KEPT,
@@ -169,3 +170,88 @@ export {
   WORKER_STALE_MS,
 } from './status';
 export type { DeliveryRefInput, EmbeddingRefInput, FailureItem, SystemStatus, WorkerEmbeddingStatus, WorkerState } from './status';
+export {
+  briefingActInputSchema,
+  BRIEFING_STRATEGY_TIMEOUT_MS,
+  entitySchedulesInputSchema,
+  isoDateSchema,
+  PLATFORM_SECTION_IDS,
+  REDISCOVER_IDLE_DAYS,
+  REDISCOVER_LIMIT,
+  REDISCOVER_MIN_BACKLINKS,
+  REDISCOVER_MUTE_DAYS,
+  REVIEW_LADDER_DAYS,
+  REVIEW_MAX_STEP,
+  REMINDER_MAX_DAYS_AHEAD,
+  setReminderInputSchema,
+  timeOfDaySchema,
+} from './resurfacing';
+export type {
+  Briefing,
+  BriefingActInput,
+  BriefingActResult,
+  BriefingBadge,
+  BriefingEntityView,
+  BriefingEntry,
+  BriefingSectionView,
+  DigestCounts,
+  FieldReminderPlan,
+  QuietHours,
+  ReminderChoice,
+  ReviewGrade,
+  ScheduleMode,
+  ScheduleView,
+  SetReminderInput,
+} from './resurfacing';
+export {
+  addDays,
+  daysBetween,
+  isQuiet,
+  isWeekend,
+  localDate,
+  localTime,
+  normalizeTime,
+  quietDeferral,
+  zonedInstant,
+} from './local-time';
+export {
+  addTriggerInputSchema,
+  CONTEXT_PANEL_LIMIT,
+  contextPanelInputSchema,
+  CONTEXT_SOURCE_TIMEOUT_MS,
+  CONTEXT_TRIGGERS_PER_ENTITY_MAX,
+  CONTEXT_WARNINGS_LIMIT,
+  EXPLICIT_TRIGGER_SOURCE_ID,
+  inboxContextInputSchema,
+  KEYWORD_MAX_CHARS,
+  KEYWORD_MIN_CHARS,
+  SIMILAR_LIMIT,
+  TRIGGER_MESSAGE_MAX_CHARS,
+  TRIGGER_TYPES,
+  triggerIdInputSchema,
+} from './context';
+export type { AddTriggerInput, ContextEntry, ContextPanel, ContextTriggerView, TriggerType } from './context';
+export {
+  DELIVERY_CHANNELS,
+  isAllowedPushEndpoint,
+  isPushAuthSecret,
+  isPushPublicKey,
+  notificationSettingsInputSchema,
+  PUSH_HOST_SUFFIXES,
+  PUSH_HOSTS,
+  pushDeviceIdInputSchema,
+  pushEndpointInputSchema,
+  pushSubscribeInputSchema,
+  testStatusInputSchema,
+} from './notifications';
+export type {
+  DeliveryChannelId,
+  DeliveryStatus,
+  DeliveryStatusView,
+  NotificationScreen,
+  NotificationSettings,
+  NotificationSettingsInput,
+  PushDeviceView,
+  PushSubscribeInput,
+  ServerChannels,
+} from './notifications';

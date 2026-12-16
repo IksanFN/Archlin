@@ -1,5 +1,6 @@
 # Local stack: pnpm stack:up (runs with --env-file .env from the cortex directory).
 # The database has no published port and the worker has no route out: both sit on the internal-only network.
+# Notifications leave through `egress` alone, which tunnels to the push services and the SMTP host.
 name: archlin
 
 services:
@@ -58,6 +59,8 @@ services:
       ARCHLIN_SETUP_TOKEN: ${ARCHLIN_SETUP_TOKEN}
       ARCHLIN_PUBLIC_ORIGIN: http://localhost:${ARCHLIN_STACK_PORT:-8080}
       ARCHLIN_FILES_DIR: /data/files
+      # Public half only: browsers subscribe with it, and only the worker can sign.
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     # 8080 on the host so it does not collide with `pnpm dev` on 3000; bound to loopback only.
     ports:
@@ -79,12 +82,40 @@ services:
       DATABASE_URL: postgres://cortex_app:${CORTEX_APP_PASSWORD}@postgres:5432/cortex
       ARCHLIN_FILES_DIR: /data/files
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      ARCHLIN_PUBLIC_ORIGIN: http://localhost:${ARCHLIN_STACK_PORT:-8080}
+      ARCHLIN_EGRESS_PROXY: http://egress:3128
     volumes:
       - files:/data/files
     depends_on:
       migrate:
         condition: service_completed_successfully
+      egress:
+        condition: service_started
     networks: [internal]
+    restart: unless-stopped
+
+  # The only service with a route out besides the web edge: it tunnels CONNECT to push services and the SMTP host,
+  # nothing else.
+  egress:
+    build:
+      context: ..
+      dockerfile: docker/app.Dockerfile
+      target: worker
+    command: ["node", "dist/egress-proxy.mjs"]
+    environment:
+      EGRESS_ALLOW_HOSTS: fcm.googleapis.com,updates.push.services.mozilla.com,web.push.apple.com,.notify.windows.com,${SMTP_HOST:-}
+      EGRESS_ALLOW_PORTS: "443,465,587"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    networks: [internal, edge]
     restart: unless-stopped
 
   # Encrypts with the public key only; the private key stays off the server (docker/restore.sh takes it as a file).

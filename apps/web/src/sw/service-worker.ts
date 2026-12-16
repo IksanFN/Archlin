@@ -19,6 +19,7 @@ import {
   readQueuedNotice,
   renderQueuedPage,
 } from './queued-page';
+import { NOTIFICATION_ICON, openTarget, parsePushPayload, safeTargetUrl } from './push';
 import { acceptsShareFrom, readShareForm } from './share-form';
 import { SHELL_CACHE, cacheShell, isShellAsset, isShellStylesheet } from './shell-cache';
 
@@ -162,4 +163,17 @@ sw.addEventListener('sync', (event) => {
   if (event.tag === CAPTURE_SYNC_TAG) {
     event.waitUntil(runFlush('sync').then(() => requireSentQueue(openCaptureStore())));
   }
+});
+
+sw.addEventListener('push', (event) => {
+  const { title, body, url, tag } = parsePushPayload(event.data?.text() ?? null);
+  event.waitUntil(sw.registration.showNotification(title, { body, tag, icon: NOTIFICATION_ICON, data: { url } }));
+});
+
+sw.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification.data as { url?: unknown } | null;
+  const url = typeof data?.url === 'string' ? data.url : '/';
+  const target = new URL(safeTargetUrl(url, sw.location.origin), sw.location.origin).href;
+  event.waitUntil(openTarget(sw.clients, target));
 });

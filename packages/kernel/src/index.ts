@@ -23,7 +23,19 @@ export { buildCaptureTargets, CAPTURE_TARGET_ID_PATTERN, defineCaptureTarget } f
 export type { CaptureFile, CaptureItem, CaptureResult, CaptureTarget, CaptureTargetRegistry } from './capture';
 export { defineEvent } from './events';
 export type { EventDefinition, EventEnvelope, EventPublisher, NewDomainEvent, PayloadSchema } from './events';
-export { buildRegistry, defineHandler, defineModule, RegistryError } from './module';
+export { defineContextSource } from './context';
+export type { ContextSource, ContextSubject, RelatedItem, RelatedSeverity } from './context';
+export { defineResurfacingStrategy, SURFACE_ACTION_ID_PATTERN, SURFACE_KEY_PATTERN } from './resurfacing';
+export type {
+  BriefingSectionDefinition,
+  ResurfaceContext,
+  ResurfacingStrategy,
+  SurfaceAction,
+  SurfaceEntity,
+  SurfaceItem,
+  SurfaceNotify,
+} from './resurfacing';
+export { buildRegistry, CONTRIBUTION_ID_PATTERN, defineHandler, defineModule, RegistryError } from './module';
 export type {
   BlobReference,
   BlobReferenceDraft,

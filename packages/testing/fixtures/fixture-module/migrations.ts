@@ -65,11 +65,38 @@ const itemTexts: Migration = {
   },
 };
 
+const itemDue: Migration = {
+  async up(db) {
+    await sql
+      .raw(
+        `CREATE TABLE public.fixture_item_due (
+          ${OWNER_COLUMN},
+          entity_id uuid NOT NULL,
+          due_on date NOT NULL,
+          done boolean NOT NULL DEFAULT false,
+          PRIMARY KEY (owner_id, entity_id),
+          FOREIGN KEY (owner_id, entity_id) REFERENCES public.entities (owner_id, id) ON DELETE CASCADE
+        )`,
+      )
+      .execute(db);
+    await sql.raw('ALTER TABLE public.fixture_item_due ENABLE ROW LEVEL SECURITY').execute(db);
+    await sql
+      .raw(
+        `CREATE POLICY fixture_item_due_owner ON public.fixture_item_due FOR ALL TO cortex_app
+           USING (owner_id = nullif(current_setting('app.owner_id', true), '')::uuid)
+           WITH CHECK (owner_id = nullif(current_setting('app.owner_id', true), '')::uuid)`,
+      )
+      .execute(db);
+    await sql.raw('GRANT SELECT, INSERT, UPDATE, DELETE ON public.fixture_item_due TO cortex_app').execute(db);
+  },
+};
+
 export const fixtureMigrations: NamespacedMigrations = {
   namespace: 'fixture',
   migrations: {
     '202611111300_tables': tables,
     '202611121010_kinds': kinds,
     '202611171400_item_texts': itemTexts,
+    '202612111100_item_due': itemDue,
   },
 };

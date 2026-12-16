@@ -1,7 +1,7 @@
 import { readSchemaStatus } from '@archlin/db/migrations';
 import type { Clock, Logger, ModuleRegistry, OwnerUnitOfWork } from '@archlin/kernel';
 import { issueOwnerScope } from '@archlin/kernel/trusted';
-import type { EmbeddingStatus } from '@archlin/platform/contracts';
+import type { DeliveryChannelId, EmbeddingStatus } from '@archlin/platform/contracts';
 import {
   BLOB_GC_GRACE_MS,
   createDeliveryConsumer,
@@ -25,7 +25,7 @@ export interface WorkerRuntimeDeps {
   files: FileStorage;
   listOwnerIds: () => Promise<string[]>;
   tasks: readonly PeriodicTask[];
-  heartbeat?: () => { embedding: EmbeddingStatus; modelKey: string | null };
+  heartbeat?: () => { embedding: EmbeddingStatus; modelKey: string | null; notifyChannels: readonly DeliveryChannelId[] };
   heartbeatIntervalMs?: number;
   pollIntervalMs?: number;
   sweepIntervalMs?: number;

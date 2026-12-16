@@ -1,3 +1,4 @@
+import { createECDH } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -17,6 +18,10 @@ describe('loadWorkerEnv', () => {
       filesDir: ARCHLIN_FILES_DIR,
       embedding: 'off',
       modelsDir: null,
+      webPush: null,
+      smtp: null,
+      publicOrigin: null,
+      egressProxy: null,
     });
   });
 
@@ -67,6 +72,81 @@ describe('loadWorkerEnv', () => {
       expect.unreachable();
     } catch (error) {
       expect(String(error)).not.toContain('hunter2');
+    }
+  });
+});
+
+const BASE = { ARCHLIN_EMBEDDING, ARCHLIN_FILES_DIR, DATABASE_URL };
+const ecdh = createECDH('prime256v1');
+ecdh.generateKeys();
+const VAPID = {
+  VAPID_PUBLIC_KEY: ecdh.getPublicKey().toString('base64url'),
+  VAPID_PRIVATE_KEY: ecdh.getPrivateKey().toString('base64url').padStart(43, 'A'),
+  VAPID_SUBJECT: 'mailto:pemilik@example.com',
+};
+const SMTP = { SMTP_HOST: 'smtp.example.com', SMTP_FROM: 'Archlin <archlin@example.com>', ARCHLIN_PUBLIC_ORIGIN: 'https://archlin.example' };
+const rejects = (source: Record<string, string>, name: string) =>
+  expect(() => loadWorkerEnv(source), name).toThrow(expect.objectContaining({ code: 'invalid_env', message: expect.stringContaining(name) }));
+
+describe('loadWorkerEnv notification settings', () => {
+  it('reads an unset or empty variable as absent, as compose passes them', () => {
+    const empty = Object.fromEntries(
+      [...Object.keys(VAPID), ...Object.keys(SMTP), 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS', 'ARCHLIN_EGRESS_PROXY'].map(
+        (name) => [name, ''],
+      ),
+    );
+    expect(loadWorkerEnv({ ...BASE, ...empty })).toMatchObject({ webPush: null, smtp: null, publicOrigin: null, egressProxy: null });
+  });
+
+  it('reads web push keys only as a complete, well-formed set', () => {
+    expect(loadWorkerEnv({ ...BASE, ...VAPID }).webPush).toEqual({
+      publicKey: VAPID.VAPID_PUBLIC_KEY,
+      privateKey: VAPID.VAPID_PRIVATE_KEY,
+      subject: VAPID.VAPID_SUBJECT,
+    });
+    expect(loadWorkerEnv({ ...BASE, ...VAPID, VAPID_SUBJECT: 'https://archlin.example' }).webPush).not.toBeNull();
+    for (const name of Object.keys(VAPID)) rejects({ ...BASE, ...VAPID, [name]: '' }, name);
+    rejects({ ...BASE, ...VAPID, VAPID_PUBLIC_KEY: 'pendek' }, 'VAPID_PUBLIC_KEY');
+    rejects({ ...BASE, ...VAPID, VAPID_PRIVATE_KEY: 'pendek' }, 'VAPID_PRIVATE_KEY');
+    rejects({ ...BASE, ...VAPID, VAPID_SUBJECT: 'http://archlin.example' }, 'VAPID_SUBJECT');
+    rejects({ ...BASE, ...VAPID, VAPID_SUBJECT: 'pemilik' }, 'VAPID_SUBJECT');
+  });
+
+  it('needs a sender address and the public origin with an SMTP host, and defaults the port by TLS mode', () => {
+    expect(loadWorkerEnv({ ...BASE, ...SMTP })).toMatchObject({
+      publicOrigin: 'https://archlin.example',
+      smtp: { host: 'smtp.example.com', port: 587, secure: false, user: null, pass: null, from: SMTP.SMTP_FROM },
+    });
+    expect(loadWorkerEnv({ ...BASE, ...SMTP, SMTP_SECURE: '1' }).smtp).toMatchObject({ port: 465, secure: true });
+    expect(loadWorkerEnv({ ...BASE, ...SMTP, SMTP_PORT: '2525', SMTP_USER: 'u', SMTP_PASS: 'p' }).smtp).toMatchObject({
+      port: 2525,
+      user: 'u',
+      pass: 'p',
+    });
+    rejects({ ...BASE, ...SMTP, SMTP_FROM: '' }, 'SMTP_FROM');
+    rejects({ ...BASE, ...SMTP, ARCHLIN_PUBLIC_ORIGIN: '' }, 'ARCHLIN_PUBLIC_ORIGIN');
+    rejects({ ...BASE, ...SMTP, ARCHLIN_PUBLIC_ORIGIN: 'https://archlin.example/' }, 'ARCHLIN_PUBLIC_ORIGIN');
+    rejects({ ...BASE, ...SMTP, SMTP_FROM: 'a@x.id\r\nBcc: b@x.id' }, 'SMTP_FROM');
+    rejects({ ...BASE, ...SMTP, SMTP_USER: 'u' }, 'SMTP_PASS');
+    rejects({ ...BASE, ...SMTP, SMTP_PASS: 'p' }, 'SMTP_USER');
+    rejects({ ...BASE, ...SMTP, SMTP_PORT: '0' }, 'SMTP_PORT');
+    rejects({ ...BASE, ...SMTP, SMTP_PORT: '70000' }, 'SMTP_PORT');
+    rejects({ ...BASE, ...SMTP, SMTP_SECURE: 'true' }, 'SMTP_SECURE');
+  });
+
+  it('takes a proxy as a bare http address', () => {
+    expect(loadWorkerEnv({ ...BASE, ARCHLIN_EGRESS_PROXY: 'http://egress:3128' }).egressProxy).toBe('http://egress:3128');
+    rejects({ ...BASE, ARCHLIN_EGRESS_PROXY: 'egress:3128' }, 'ARCHLIN_EGRESS_PROXY');
+    rejects({ ...BASE, ARCHLIN_EGRESS_PROXY: 'http://egress:3128/path' }, 'ARCHLIN_EGRESS_PROXY');
+  });
+
+  it('names the offending variables without their values', () => {
+    const attempt = () => loadWorkerEnv({ ...BASE, ...VAPID, VAPID_PRIVATE_KEY: 'rahasia-bocor', ...SMTP, SMTP_USER: 'rahasia-bocor' });
+    expect(attempt).toThrow(/VAPID_PRIVATE_KEY/);
+    try {
+      attempt();
+    } catch (error) {
+      expect(String(error)).not.toContain('rahasia-bocor');
     }
   });
 });

@@ -1,4 +1,4 @@
-import type { CaptureSuggestions, SearchHit } from '@archlin/platform/contracts';
+import type { CaptureSuggestions, ContextEntry, SearchHit } from '@archlin/platform/contracts';
 import { Button } from '@archlin/ui/components/button';
 import { InlineStatus } from '@archlin/ui/components/inline-status';
 import { Skeleton } from '@archlin/ui/components/skeleton';
@@ -17,16 +17,25 @@ const copy = messages.inbox.suggestions;
 export interface SuggestionsPanelProps {
   inboxItemId: string;
   busy: boolean;
-  onAppend(hit: SearchHit): void;
+  // Pages whose own rules match the captured text.
+  ruleMatches: readonly ContextEntry[];
+  onAppend(target: Pick<SearchHit, 'entityId'>): void;
 }
 
-export function SuggestionsPanel({ inboxItemId, busy, onAppend }: SuggestionsPanelProps) {
+export function SuggestionsPanel({ inboxItemId, busy, ruleMatches, onAppend }: SuggestionsPanelProps) {
   const load = useCallback(() => captureSuggestionsFn({ data: { inboxItemId } }), [inboxItemId]);
   const { state, reload } = useAsyncData<CaptureSuggestions>(load);
 
   return (
     // Named directly: Firefox crashes under axe on a section labelled by its own heading.
     <section aria-label={copy.title} className="flex min-w-0 flex-col gap-3 border-t border-line-subtle pt-5">
+      {ruleMatches.length === 0 ? null : (
+        <ul className="flex min-w-0 flex-col gap-1">
+          {ruleMatches.map((entry) => (
+            <RuleMatch key={entry.entity.id} entry={entry} busy={busy} onAppend={onAppend} />
+          ))}
+        </ul>
+      )}
       <h3 className="text-small font-medium text-fg">
         {copy.title}
       </h3>
@@ -46,6 +55,37 @@ export function SuggestionsPanel({ inboxItemId, busy, onAppend }: SuggestionsPan
         <SuggestionList suggestions={state.data} busy={busy} onAppend={onAppend} />
       )}
     </section>
+  );
+}
+
+function RuleMatch({ entry, busy, onAppend }: { entry: ContextEntry; busy: boolean; onAppend(target: Pick<SearchHit, 'entityId'>): void }) {
+  const titleId = useId();
+  const { entity } = entry;
+  return (
+    <li className="flex min-w-0 flex-col gap-3 border-b border-line-subtle px-3 py-3 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <KindIcon kind={entity.kind} className="mt-0.5 shrink-0 text-fg-secondary" />
+        <div className="min-w-0 flex-1">
+          <p id={titleId} className="truncate text-small font-medium text-fg">
+            {entity.title === '' ? messages.page.untitled : entity.title}
+          </p>
+          <p className="font-mono text-micro break-words text-fg-secondary">{entry.reasons.join(' · ')}</p>
+          {entry.message === null ? null : <p className="text-micro break-words text-fg-secondary">{entry.message}</p>}
+        </div>
+      </div>
+      {/* Captured text can only be appended to a note. */}
+      {entity.kind === 'kb.page' ? (
+        <Button
+          variant="outline"
+          disabled={busy}
+          aria-describedby={titleId}
+          className="self-start sm:self-center max-sm:w-full"
+          onClick={() => onAppend({ entityId: entity.id })}
+        >
+          {copy.append}
+        </Button>
+      ) : null}
+    </li>
   );
 }
 

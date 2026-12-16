@@ -1,5 +1,7 @@
+import type { ContextSource } from './context';
 import type { EventDefinition, EventEnvelope } from './events';
 import type { Ids } from './ids';
+import type { BriefingSectionDefinition, ResurfacingStrategy } from './resurfacing';
 import type { PlatformHandlerFactory, SearchProvider } from './search';
 import type { WriteTx } from './uow';
 
@@ -38,6 +40,9 @@ export interface ModuleDraft {
   readonly entityKinds?: Readonly<Record<string, EntityKindDraft>>;
   readonly events?: readonly EventDefinition<unknown>[];
   readonly eventHandlers?: readonly EventHandlerDraft<unknown>[];
+  readonly resurfacingStrategies?: readonly ResurfacingStrategy[];
+  readonly briefingSections?: readonly BriefingSectionDefinition[];
+  readonly contextSources?: readonly ContextSource[];
 }
 
 export interface EntityKindDefinition extends EntityKindDraft {
@@ -60,6 +65,10 @@ export interface ModuleRegistry {
   // Full kind names that carry a search provider, in registration order.
   readonly searchableKinds: readonly string[];
   readonly blobReferences: readonly BlobReference[];
+  // Module contributions in registration order; platform's own are not listed here.
+  readonly resurfacingStrategies: readonly ResurfacingStrategy[];
+  readonly briefingSections: readonly BriefingSectionDefinition[];
+  readonly contextSources: readonly ContextSource[];
   entityKind(kind: string): EntityKindDefinition | undefined;
   searchProviderFor(kind: string): SearchProvider | undefined;
   event(type: string): EventDefinition<unknown> | undefined;
@@ -79,7 +88,11 @@ export type RegistryErrorCode =
   | 'duplicate_handler_id'
   | 'invalid_blob_reference'
   | 'invalid_capture_target'
-  | 'duplicate_capture_target';
+  | 'duplicate_capture_target'
+  | 'invalid_contribution_id'
+  | 'duplicate_contribution_id'
+  | 'unknown_section'
+  | 'invalid_section_order';
 
 export class RegistryError extends Error {
   override readonly name = 'RegistryError';
@@ -104,8 +117,10 @@ const MODULE_ID_PART = '[a-z][a-z0-9]{1,15}';
 const LOCAL_NAME_PART = '[a-z][a-zA-Z0-9]{0,47}';
 const MODULE_ID = new RegExp(`^${MODULE_ID_PART}$`);
 const LOCAL_NAME = new RegExp(`^${LOCAL_NAME_PART}$`);
-// Built from the same parts, so the pattern clients validate a triage request with cannot drift from registration.
-export const CAPTURE_TARGET_ID_PATTERN = new RegExp(`^${MODULE_ID_PART}\\.${LOCAL_NAME_PART}$`);
+// Built from the same parts, so the patterns clients validate requests with cannot drift from registration.
+export const CONTRIBUTION_ID_PATTERN = new RegExp(`^${MODULE_ID_PART}\\.${LOCAL_NAME_PART}$`);
+export const CAPTURE_TARGET_ID_PATTERN = CONTRIBUTION_ID_PATTERN;
+const SECTION_ORDER_MAX = 1000;
 const RESERVED_MODULE_IDS: ReadonlySet<string> = new Set(['platform', 'core', 'kernel', 'system', 'pgboss']);
 const BLOB_COLUMN = /^[a-z][a-z0-9_]{0,48}$/;
 const PLATFORM_EVENT_PREFIXES = ['platform.', 'entity.'] as const;
@@ -130,6 +145,17 @@ function assertModuleId(id: string, seen: ReadonlySet<string>): void {
   }
 }
 
+// Ids are unique per contribution type, so a strategy may share its name with the section it fills.
+function claimContributionId(id: string, what: string, moduleId: string, taken: Set<string>): void {
+  if (!CONTRIBUTION_ID_PATTERN.test(id) || !id.startsWith(`${moduleId}.`)) {
+    throw new RegistryError('invalid_contribution_id', `Module "${moduleId}": ${what} id "${id}" must be "${moduleId}.<name>".`);
+  }
+  if (taken.has(id)) {
+    throw new RegistryError('duplicate_contribution_id', `Module "${moduleId}": ${what} "${id}" is registered twice.`);
+  }
+  taken.add(id);
+}
+
 // Validates every draft and builds an immutable lookup. Any failure throws, so the app does not start (spec 5.6).
 export function buildRegistry(
   modules: readonly ModuleDraft[],
@@ -141,6 +167,12 @@ export function buildRegistry(
   const treeableKinds: string[] = [];
   const searchableKinds: string[] = [];
   const blobReferences: BlobReference[] = [];
+  const resurfacingStrategies: ResurfacingStrategy[] = [];
+  const briefingSections: BriefingSectionDefinition[] = [];
+  const contextSources: ContextSource[] = [];
+  const strategyIds = new Set<string>();
+  const sectionIds = new Set<string>();
+  const sourceIds = new Set<string>();
   const events = new Map<string, EventDefinition<unknown>>();
   const handlers = new Map<string, EventHandlerDefinition>();
   const syncByEvent = new Map<string, EventHandlerDefinition[]>();
@@ -198,6 +230,34 @@ export function buildRegistry(
       }
       addEvent(event, `Module "${draft.id}"`);
     }
+
+    for (const section of draft.briefingSections ?? []) {
+      claimContributionId(section.id, 'briefing section', draft.id, sectionIds);
+      if (!Number.isInteger(section.order) || section.order < 0 || section.order > SECTION_ORDER_MAX) {
+        throw new RegistryError(
+          'invalid_section_order',
+          `Module "${draft.id}": section "${section.id}" needs a whole order from 0 to ${SECTION_ORDER_MAX}.`,
+        );
+      }
+      briefingSections.push(section);
+    }
+
+    const ownSections = new Set((draft.briefingSections ?? []).map((section) => section.id));
+    for (const strategy of draft.resurfacingStrategies ?? []) {
+      claimContributionId(strategy.id, 'resurfacing strategy', draft.id, strategyIds);
+      if (strategy.sections.length === 0 || !strategy.sections.every((id) => ownSections.has(id))) {
+        throw new RegistryError(
+          'unknown_section',
+          `Module "${draft.id}": strategy "${strategy.id}" must name at least one section and only sections of its module.`,
+        );
+      }
+      resurfacingStrategies.push(strategy);
+    }
+
+    for (const source of draft.contextSources ?? []) {
+      claimContributionId(source.id, 'context source', draft.id, sourceIds);
+      contextSources.push(source);
+    }
   }
 
   const registerHandler = (handlerDraft: EventHandlerDraft<unknown>, moduleId: string): void => {
@@ -252,6 +312,9 @@ export function buildRegistry(
     treeableKinds: frozenTreeableKinds,
     searchableKinds: frozenSearchableKinds,
     blobReferences: Object.freeze(blobReferences),
+    resurfacingStrategies: Object.freeze(resurfacingStrategies),
+    briefingSections: Object.freeze(briefingSections),
+    contextSources: Object.freeze(contextSources),
     entityKind,
     searchProviderFor,
     event: (type: string) => events.get(type),

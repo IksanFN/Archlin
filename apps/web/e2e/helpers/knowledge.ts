@@ -112,10 +112,11 @@ export async function createPage(
   await parent.getByRole('button', { name: 'Halaman baru' }).first().click();
   await page.getByRole('menuitem', { name: opts.type, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/s/${opts.space}/p/[0-9a-f-]{36}`));
-  const entityId = new URL(page.url()).pathname.split('/').at(-1);
-  if (entityId === undefined || entityId === '') throw new Error('expected a page id in the url');
   // The router keeps the previous page on screen until the new one has loaded; its heading is the sign the new page is ready.
   await expect(page.getByRole('heading', { level: 1, name: 'Tanpa judul' })).toBeAttached();
+  // Read only now: before the new page is up, the url can still name the page that was open.
+  const entityId = new URL(page.url()).pathname.split('/').at(-1);
+  if (entityId === undefined || entityId === '') throw new Error('expected a page id in the url');
   const title = page.getByRole('textbox', { name: 'Judul' });
   await title.fill(opts.title);
   await waitSaved(page);

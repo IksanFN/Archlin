@@ -3,8 +3,8 @@ import type { CaptureTarget, ModuleDraft, ModuleServerDeps } from '@archlin/kern
 import { knowledgeMigrations } from '@archlin/modules-knowledge/migrations';
 import { createKnowledgeCaptureTargets, createKnowledgeModule, createKnowledgeWorkerTasks } from '@archlin/modules-knowledge/server';
 import { platformMigrations } from '@archlin/platform/migrations';
-import { parseCaptureSettings, parseModelManifest, parseSearchSettings } from '@archlin/platform/server';
-import type { CaptureModuleDeps, CaptureSettings, ModelManifest, PeriodicTask, SearchSettings, WorkerModuleDeps } from '@archlin/platform/server';
+import { parseCaptureSettings, parseContextSettings, parseModelManifest, parseSearchSettings } from '@archlin/platform/server';
+import type { CaptureModuleDeps, CaptureSettings, ContextSettings, ModelManifest, PeriodicTask, SearchSettings, WorkerModuleDeps } from '@archlin/platform/server';
 import manifestJson from './models/multilingual-e5-small.json' with { type: 'json' };
 
 // The one model the platform embeds with; apps pick the provider, this pins which files it may load.
@@ -25,6 +25,10 @@ export const searchSettings: SearchSettings = parseSearchSettings(
 export const captureSettings: CaptureSettings = parseCaptureSettings({
   duplicateThresholds: { semantic: 0.92, trigram: 0.8 },
 });
+
+// Cosine a page must reach to be listed as similar in meaning (spec 9.4). Not the spec's 0.80: the model scores
+// unrelated notes around 0.83 to 0.87, so that value listed five "similar" notes for every one.
+export const contextSettings: ContextSettings = parseContextSettings({ similarThreshold: 0.89 });
 
 export interface ArchlinModuleEntry {
   createServer(deps: ModuleServerDeps): ModuleDraft;

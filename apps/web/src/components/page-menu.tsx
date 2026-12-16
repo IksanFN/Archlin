@@ -21,6 +21,7 @@ export function PageMenu({
   triggerRef,
   onOpenAttachments,
   onOpenHistory,
+  onOpenTriggers,
   onSaveVersion,
   onDuplicate,
   onMove,
@@ -35,6 +36,7 @@ export function PageMenu({
   triggerRef: Ref<HTMLButtonElement>;
   onOpenAttachments: () => void;
   onOpenHistory: () => void;
+  onOpenTriggers: () => void;
   onSaveVersion: () => void;
   onDuplicate: () => void;
   onMove: () => void;
@@ -53,6 +55,7 @@ export function PageMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setChangingType(true)}>{messages.page.changeType}</DropdownMenuItem>
+          <DropdownMenuItem disabled={trashed} onSelect={onOpenTriggers}>{messages.triggers.menuItem}</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={onOpenAttachments}>{messages.page.attachments}</DropdownMenuItem>
           <DropdownMenuItem onSelect={onOpenHistory}>{messages.page.history}</DropdownMenuItem>

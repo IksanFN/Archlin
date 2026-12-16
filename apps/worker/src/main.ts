@@ -5,6 +5,11 @@ import type { Logger } from '@archlin/kernel';
 import {
   createBlobMaintenanceTask,
   createBlobService,
+  createBriefingService,
+  createDigestTask,
+  createDispatchTask,
+  createNotificationMaintenanceTask,
+  createTimedReminderTask,
   createEventPublisher,
   createIdentityGateway,
   createInboxPurgeTask,
@@ -25,6 +30,7 @@ import { PgBoss } from 'pg-boss';
 import { embeddingManifest, migrationSets, moduleDrafts, workerTasks } from '../../../archlin.config';
 import { loadWorkerEnv, WorkerConfigError } from './env';
 import type { WorkerEnv } from './env';
+import { createDeliveryChannels } from './notifications';
 import { createPgBossQueue } from './pg-boss-queue';
 import { createWorkerRuntime } from './runtime';
 
@@ -70,6 +76,10 @@ async function main(): Promise<void> {
   // Loading takes seconds and the tasks wait for a ready status, so startup does not block on it.
   void embedding.warmUp().catch((err: unknown) => logger.error({ err }, 'embedding warm-up failed'));
 
+  const channels = createDeliveryChannels(env);
+  const briefing = createBriefingService({ uow, registry, clock: systemClock, ids: systemIds, logger });
+  const deciding = { uow, clock: systemClock, ids: systemIds, logger };
+
   const runtime = createWorkerRuntime({
     db,
     uow,
@@ -81,10 +91,14 @@ async function main(): Promise<void> {
     tree,
     files,
     listOwnerIds: () => gateway.listOwnerIds(),
-    heartbeat: () => ({ embedding: embedding.status(), modelKey: embedding.modelKey }),
+    heartbeat: () => ({ embedding: embedding.status(), modelKey: embedding.modelKey, notifyChannels: [...channels.keys()] }),
     tasks: [
       createBlobMaintenanceTask({ uow, blobs, logger }),
       createInboxPurgeTask({ uow, clock: systemClock, logger }),
+      createDigestTask({ ...deciding, briefing }),
+      createTimedReminderTask(deciding),
+      createDispatchTask({ uow, clock: systemClock, logger, channels }),
+      createNotificationMaintenanceTask({ uow, clock: systemClock, logger }),
       createSearchEmbeddingTask({ uow, registry, indexer, provider: embedding, clock: systemClock, logger }),
       createSearchReconcileTask({ uow, registry, indexer, provider: embedding, clock: systemClock, logger }),
       ...workerTasks({ uow, clock: systemClock, ids: systemIds, logger, publisher, tree, links, files, blobs, workerAssetUrl }),

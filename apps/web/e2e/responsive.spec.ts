@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { expectTouchHitArea, TOUCH_TARGET_PX } from './helpers/a11y';
-import { insertBlockedDelivery, resetAccount, setWorkerHeartbeat } from './helpers/db';
+import { insertBlockedDelivery, insertSchedule, insertTrigger, resetAccount, setWorkerHeartbeat } from './helpers/db';
 import { completeSetup, gotoSettled, reloadSettled } from './helpers/flows';
 import { editorOf, pasteHtml, waitSaved } from './helpers/knowledge';
+import { serverDay } from './helpers/resurfacing';
 import { serverNow } from './helpers/totp';
 
 test.beforeEach(async () => {
@@ -553,4 +554,51 @@ test('padded touch targets reach 44px without covering their neighbours', async 
   await expectTouchHitArea(reindex.getByRole('button', { name: 'Re-index', exact: true }), 'reindex Re-index');
   await reindex.getByRole('button', { name: 'Batal' }).click();
   await expect(reindex).toBeHidden();
+});
+
+test('M6 screens take taps at 44px and keep the parent crumb readable', async ({ page, request }) => {
+  test.skip(!(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)), 'Touch layout requires a coarse pointer');
+  const path = await startWithPage(page);
+  await page.getByRole('textbox', { name: 'Judul' }).fill('Halaman ponsel dengan judul panjang untuk bilah atas');
+  await waitSaved(page);
+  await gotoSettled(page, '/s/kerja');
+  await page.getByRole('main').getByRole('button', { name: 'Halaman baru' }).first().click();
+  await page.getByRole('menuitem', { name: 'Quick Note' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tanpa judul' })).toBeAttached();
+  await page.getByRole('textbox', { name: 'Judul' }).fill('Catatan pemicu');
+  await waitSaved(page);
+  const pageId = path.split('/').at(-1) ?? '';
+  const ruleId = new URL(page.url()).pathname.split('/').at(-1) ?? '';
+  await insertTrigger(ruleId, { type: 'entity', value: pageId });
+  // The pinned note leads Hari ini and the review waits under it, so both kinds of title are on screen.
+  await insertSchedule({ entityId: ruleId, mode: 'daily', dueOn: await serverDay(request) });
+  await insertSchedule({ entityId: pageId, mode: 'spaced', dueOn: await serverDay(request) });
+
+  await gotoSettled(page, path);
+  const crumb = page.getByRole('navigation', { name: 'Jalur halaman' }).getByRole('link', { name: 'Kerja' });
+  await expect(crumb).toBeVisible();
+  expect(await crumb.evaluate((node) => node.scrollWidth - node.clientWidth), 'parent crumb is cut off').toBe(0);
+
+  await gotoSettled(page, '/');
+  await expectTouchHitArea(page.getByRole('region', { name: 'Berikutnya' }).getByRole('link', { name: 'Catatan pemicu' }), 'focus card title');
+  await expectTouchHitArea(page.getByRole('region', { name: 'Setelah itu' }).getByRole('link', { name: /Halaman ponsel/ }), 'queue row title');
+
+  await gotoSettled(page, path);
+  await page.getByRole('button', { name: /^Terkait/ }).click();
+  const related = page.getByRole('dialog', { name: 'Terkait' });
+  await expectTouchHitArea(related.getByRole('link', { name: 'Catatan pemicu' }), 'related row title');
+  await page.keyboard.press('Escape');
+  await expect(related).toBeHidden();
+
+  await page.getByRole('button', { name: 'Ingatkan aku' }).click();
+  await expectTouchHitArea(page.getByRole('menuitemradio', { name: 'Setiap hari' }), 'reminder menu item');
+  await expect
+    .poll(async () => (await page.getByRole('menu').boundingBox())?.x ?? 0, { message: 'menu against the screen edge' })
+    .toBeGreaterThanOrEqual(8);
+  await page.keyboard.press('Escape');
+
+  await gotoSettled(page, '/settings/notifications');
+  // The row for this device appears after the browser answers and pushes the link down.
+  await expect(page.getByText(/^Izin notifikasi ditolak|^Belum aktif di browser ini|belum dikonfigurasi di server/)).toBeVisible();
+  await expectTouchHitArea(page.getByRole('link', { name: 'Profil & keamanan' }).last(), 'timezone profile link');
 });

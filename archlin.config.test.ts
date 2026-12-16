@@ -6,6 +6,7 @@ import {
   captureSettings,
   captureTargets,
   collectWorkerTasks,
+  contextSettings,
   embeddingManifest,
   migrationSets,
   moduleDrafts,
@@ -62,6 +63,11 @@ describe('archlin.config', () => {
 
   it('exports the duplicate thresholds of spec 8.3', () => {
     expect(captureSettings).toEqual({ duplicateThresholds: { semantic: 0.92, trigram: 0.8 } });
+  });
+
+  // Above the spec 9.4 value on purpose: at 0.80 unrelated notes scored as similar (M6 threshold report).
+  it('exports the similar threshold the owner chose', () => {
+    expect(contextSettings).toEqual({ similarThreshold: 0.89 });
   });
 
   it('pins the embedding model to a valid manifest with the dimensions the chunk table stores', () => {

@@ -23,24 +23,35 @@ import {
   useVersionHistory,
 } from '@archlin/modules-knowledge/web';
 import type { PageEditorAttachments, PageEditorLinks } from '@archlin/modules-knowledge/web';
-import type { Breadcrumb, SpaceSummary, TagRef } from '@archlin/platform/contracts';
+import { localDate } from '@archlin/platform/contracts';
+import type { Breadcrumb, ScheduleView, SpaceSummary, TagRef } from '@archlin/platform/contracts';
 import { Button } from '@archlin/ui/components/button';
 import { toast } from '@archlin/ui/components/sonner';
 import { createFileRoute, notFound, redirect, useBlocker, useRouter } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
+import { ContextWarnings, WarningsUnavailable } from '~/components/context/context-warnings';
+import { RelatedPanel, RelatedToggle } from '~/components/context/related-panel';
+import { TriggerDialog } from '~/components/context/trigger-dialog';
 import { MoveDialog } from '~/components/move-dialog';
 import { PageMenu } from '~/components/page-menu';
 import { PageTopBar } from '~/components/page-top-bar';
+import { RemindMenu } from '~/components/reminders/remind-menu';
 import { TrashBanner } from '~/components/trash-banner';
 import { messages } from '~/i18n/id';
 import { messageForError } from '~/lib/client-errors';
 import { formatRelative, formatVersionTime } from '~/lib/format-time';
+import { scheduleMeta } from '~/lib/schedule-summary';
 import { readExpanded, writeExpanded } from '~/lib/tree-expanded';
+import { rulesUnchecked } from '~/lib/related-panel-state';
+import { useColumnFree } from '~/lib/use-column-free';
+import { useContextPanel } from '~/lib/use-context-panel';
 import { usePanelLayout } from '~/lib/use-docked-layout';
+import { useRelatedPanel } from '~/lib/use-related-panel';
 import { notifyTreeMutation, subscribePageChanged } from '~/lib/tree-sync';
 import { AppError } from '~/server/errors';
 import { pageFn } from '~/server/functions/pages';
+import { pageSchedulesFn } from '~/server/functions/reminders';
 import { listSpacesFn } from '~/server/functions/spaces';
 import { restoreFn } from '~/server/functions/trash';
 import { setStarredFn, trashEntityFn } from '~/server/functions/tree';
@@ -61,7 +72,10 @@ export const Route = createFileRoute('/_app/s/$spaceSlug/p/$entityId')({
           replace: true,
         });
       }
-      const spaces = await listSpacesFn({ data: { includeArchived: true } });
+      const [spaces, schedules] = await Promise.all([
+        listSpacesFn({ data: { includeArchived: true } }),
+        pageSchedulesFn({ data: { entityId: params.entityId } }),
+      ]);
       const space = spaces.find((row) => row.id === page.spaceId);
       return {
         page,
@@ -70,6 +84,7 @@ export const Route = createFileRoute('/_app/s/$spaceSlug/p/$entityId')({
         backlinks,
         attachments,
         spaces,
+        schedules,
         spaceName: space?.name ?? page.spaceSlug,
         mobileTitle: page.title || messages.page.untitled,
         nowIso: new Date().toISOString(),
@@ -113,6 +128,7 @@ function PageBody({
   backlinks,
   attachments,
   spaces,
+  schedules,
   spaceName,
   nowIso,
   cardFocus,
@@ -123,6 +139,7 @@ function PageBody({
   backlinks: PageScreen['backlinks'];
   attachments: PageScreen['attachments'];
   spaces: readonly SpaceSummary[];
+  schedules: ScheduleView[];
   spaceName: string;
   nowIso: string;
   cardFocus: 'whenToUse' | null;
@@ -140,9 +157,11 @@ function PageBody({
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
   const [versionListOpen, setVersionListOpen] = useState(true);
   const [saveVersionOpen, setSaveVersionOpen] = useState(false);
+  const [triggersOpen, setTriggersOpen] = useState(false);
   const [historyReload, setHistoryReload] = useState(0);
   const panelLayout = usePanelLayout();
   const [tagState, setTagState] = useState<{ source: TagRef[]; tags: TagRef[] }>({ source: page.tags, tags: page.tags });
+  const [scheduleState, setScheduleState] = useState({ source: schedules, schedules });
   const [linkStore] = useState(() => createLinkTargetStore(linkTargets));
   const [attachmentStore] = useState(() => createAttachmentStore(attachments));
   const [liveSince] = useState(() => new Date().toISOString());
@@ -154,6 +173,8 @@ function PageBody({
   const flushRef = useRef(autosave.flush);
   const statusRef = useRef(autosave.state.status);
   const trashedRef = useRef(false);
+  const relatedButton = useRef<HTMLButtonElement>(null);
+  const relatedPanel = useRelatedPanel();
   const now = new Date(nowIso);
   const inConflict = autosave.state.status === 'conflict';
   const conflictVersion = autosave.state.conflictVersion;
@@ -165,6 +186,30 @@ function PageBody({
 
   // A reloaded page carries the server tags, which win over what this view last saved.
   if (tagState.source !== page.tags) setTagState({ source: page.tags, tags: page.tags });
+  if (scheduleState.source !== schedules) setScheduleState({ source: schedules, schedules });
+
+  const { timezone } = Route.useRouteContext().viewer;
+  const today = localDate(now, timezone);
+  const reminderMeta = scheduleMeta(scheduleState.schedules, today);
+  const fieldLabels = Object.fromEntries(page.noteType.fieldSchema.map((field) => [field.key, field.label]));
+
+  // Saved text and tags both change what relates to this page.
+  const context = useContextPanel(page.entityId, `${autosave.state.baseVersion}:${tagState.tags.map((tag) => tag.id).join()}`);
+  const warnings = context.state.status === 'ready' ? context.state.data.warnings : [];
+  const relatedCount = context.state.status === 'ready' ? context.state.data.related.length : 0;
+  // One side column: history and attachments take it over, and Terkait returns when they are gone.
+  const columnFree = useColumnFree(historyOpen || attachmentsOpen);
+  const relatedShown = relatedPanel.open && columnFree;
+
+  function toggleRelated(): void {
+    if (relatedShown) {
+      relatedPanel.setOpen(false);
+      return;
+    }
+    setHistoryOpen(false);
+    setAttachmentsOpen(false);
+    relatedPanel.setOpen(true);
+  }
 
   if (inConflict) {
     if (seenConflictVersion === null && conflictVersion !== null) setSeenConflictVersion(conflictVersion);
@@ -456,8 +501,20 @@ function PageBody({
             </Button>
           ) : null
         }
+        reminder={
+          <RemindMenu
+            entityId={page.entityId}
+            schedules={scheduleState.schedules}
+            fieldLabels={fieldLabels}
+            today={today}
+            timezone={timezone}
+            disabled={trashed}
+            onChange={(next) => setScheduleState((current) => ({ source: current.source, schedules: next }))}
+          />
+        }
         isStarred={page.isStarred}
         onToggleStar={toggleStar}
+        related={<RelatedToggle count={relatedCount} open={relatedShown} buttonRef={relatedButton} onToggle={toggleRelated} />}
         menu={
           <PageMenu
             entityId={page.entityId}
@@ -467,6 +524,7 @@ function PageBody({
             triggerRef={menuTrigger}
             onOpenAttachments={openAttachments}
             onOpenHistory={openHistory}
+            onOpenTriggers={() => setTriggersOpen(true)}
             onSaveVersion={() => setSaveVersionOpen(true)}
             onDuplicate={() => void duplicate()}
             onMove={() => setMoving(true)}
@@ -508,6 +566,12 @@ function PageBody({
                     }}
                   />
                 )}
+                {rulesUnchecked(context.state) || warnings.length > 0 ? (
+                  <div className="mb-8 flex flex-col gap-2">
+                    {rulesUnchecked(context.state) ? <WarningsUnavailable onRetry={context.reload} /> : null}
+                    <ContextWarnings warnings={warnings} />
+                  </div>
+                ) : null}
                 <h1 className="sr-only">{autosave.state.latest.title || messages.page.untitled}</h1>
                 <TitleInput
                   value={autosave.state.latest.title}
@@ -517,7 +581,9 @@ function PageBody({
                   readOnly={readOnly}
                 />
                 <p className="mt-1.5 text-small text-fg-muted">
-                  {page.noteType.name} · {messages.page.edited(formatRelative(new Date(page.updatedAt), now))}
+                  {[page.noteType.name, reminderMeta, messages.page.edited(formatRelative(new Date(page.updatedAt), now))]
+                    .filter((part) => part !== null)
+                    .join(' · ')}
                 </p>
                 <div className="mt-6">
                   <ContextCard
@@ -569,6 +635,17 @@ function PageBody({
           layout={panelLayout}
           returnFocus={menuTrigger}
         />
+        {/* Removed rather than closed when another panel takes the column, so no exit runs beside it. */}
+        {columnFree ? (
+          <RelatedPanel
+            mode={relatedPanel.mode}
+            open={relatedShown}
+            onOpenChange={relatedPanel.setOpen}
+            state={context.state}
+            onRetry={context.reload}
+            returnFocus={relatedButton}
+          />
+        ) : null}
         <HistoryPanel
           history={history}
           labels={messages.history}
@@ -587,6 +664,14 @@ function PageBody({
         />
       </div>
       <SaveVersionDialog open={saveVersionOpen} onOpenChange={setSaveVersionOpen} onSave={saveVersion} labels={messages.history} />
+      <TriggerDialog
+        entityId={page.entityId}
+        spaceId={page.spaceId}
+        spaces={spaces}
+        open={triggersOpen}
+        onOpenChange={setTriggersOpen}
+        returnFocus={menuTrigger}
+      />
       <MoveDialog
         entity={moving ? { id: page.entityId, title: autosave.state.latest.title, spaceId: page.spaceId, parentId } : null}
         spaces={moveSpaces}

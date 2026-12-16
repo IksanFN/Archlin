@@ -17,9 +17,10 @@ function SheetClose(props: ComponentProps<typeof SheetPrimitive.Close>) {
 const SIDES = {
   left: 'inset-y-0 left-0 w-[300px] max-w-[85vw] rounded-r-lg data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left',
   right: 'inset-y-0 right-0 w-[400px] max-w-full rounded-l-lg data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right',
+  bottom: 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-lg data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom',
 } as const;
 
-// The left side is the navigation drawer; the right side carries panels such as version history and attachments.
+// The left side is the navigation drawer; the right and bottom sides carry panels beside or below the page.
 function SheetContent({
   className,
   children,

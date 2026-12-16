@@ -137,7 +137,7 @@ describe('system status service', () => {
   it('reports a worker that was never seen, then running, then stale', async () => {
     expect((await status()).worker).toEqual({ state: 'never_seen', seenAt: null, startedAt: null, embedding: null });
 
-    await writeWorkerHeartbeat(appDb, { startedAt: clock.now(), now: clock.now(), embedding: 'ready', modelKey: MODEL_KEY });
+    await writeWorkerHeartbeat(appDb, { startedAt: clock.now(), now: clock.now(), embedding: 'ready', modelKey: MODEL_KEY, notifyChannels: [] });
     clock.advance(WORKER_STALE_MS);
     expect((await status()).worker).toEqual({
       state: 'running',
@@ -156,9 +156,9 @@ describe('system status service', () => {
   });
 
   it('keeps one worker row and replaces it with the newest heartbeat', async () => {
-    await writeWorkerHeartbeat(appDb, { startedAt: NOW, now: NOW, embedding: 'loading', modelKey: MODEL_KEY });
+    await writeWorkerHeartbeat(appDb, { startedAt: NOW, now: NOW, embedding: 'loading', modelKey: MODEL_KEY, notifyChannels: [] });
     const later = new Date(NOW.getTime() + 60_000);
-    await writeWorkerHeartbeat(appDb, { startedAt: later, now: later, embedding: 'off', modelKey: null });
+    await writeWorkerHeartbeat(appDb, { startedAt: later, now: later, embedding: 'off', modelKey: null, notifyChannels: [] });
 
     expect(await asMigrator('select id, model_key from public.worker_status')).toEqual([{ id: 'worker', model_key: null }]);
     expect((await status()).worker).toMatchObject({ startedAt: later.toISOString(), seenAt: later.toISOString(), embedding: 'off' });
@@ -351,7 +351,7 @@ describe('system status service', () => {
   });
 
   it('cortex_app cannot insert backup runs and cortex_backup cannot write worker status', async () => {
-    await writeWorkerHeartbeat(appDb, { startedAt: NOW, now: NOW, embedding: 'ready', modelKey: MODEL_KEY });
+    await writeWorkerHeartbeat(appDb, { startedAt: NOW, now: NOW, embedding: 'ready', modelKey: MODEL_KEY, notifyChannels: [] });
 
     await expect(
       write((tx) => sql`insert into public.backup_runs (finished_at, size_bytes) values (now(), 1)`.execute(sqlFor(tx))),

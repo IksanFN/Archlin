@@ -18,7 +18,7 @@ function Switch({ checked, onCheckedChange, disabled, className, 'aria-label': a
       disabled={disabled}
       {...(ariaLabel === undefined ? {} : { 'aria-label': ariaLabel })}
       className={cn(
-        'relative h-5 w-9 shrink-0 rounded-pill bg-surface-hover transition-colors duration-[120ms] ease-out data-[state=checked]:bg-inverse disabled:bg-disabled-bg',
+        'touch-hit relative h-5 w-9 shrink-0 rounded-pill bg-surface-hover transition-colors duration-[120ms] ease-out data-[state=checked]:bg-inverse disabled:bg-disabled-bg',
         className,
       )}
     >

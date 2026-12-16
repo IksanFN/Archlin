@@ -23,9 +23,11 @@ import { Route as CaptureShareRouteImport } from './routes/capture.share'
 import { Route as FilesAttachmentIdRouteImport } from './routes/files.$attachmentId'
 import { Route as LoginIndexRouteImport } from './routes/login.index'
 import { Route as LoginTotpRouteImport } from './routes/login.totp'
+import { Route as AppNEntityIdRouteImport } from './routes/_app/n.$entityId'
 import { Route as AppSSpaceSlugRouteImport } from './routes/_app/s/$spaceSlug'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 import { Route as AppSettingsApiTokensRouteImport } from './routes/_app/settings/api-tokens'
+import { Route as AppSettingsNotificationsRouteImport } from './routes/_app/settings/notifications'
 import { Route as AppSettingsSecurityRouteImport } from './routes/_app/settings/security'
 import { Route as AppSettingsSystemRouteImport } from './routes/_app/settings/system'
 import { Route as AppSettingsTrashRouteImport } from './routes/_app/settings/trash'
@@ -105,6 +107,11 @@ const LoginTotpRoute = LoginTotpRouteImport.update({
   path: '/totp',
   getParentRoute: () => LoginRoute,
 } as any)
+const AppNEntityIdRoute = AppNEntityIdRouteImport.update({
+  id: '/n/$entityId',
+  path: '/n/$entityId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSSpaceSlugRoute = AppSSpaceSlugRouteImport.update({
   id: '/s/$spaceSlug',
   path: '/s/$spaceSlug',
@@ -120,6 +127,12 @@ const AppSettingsApiTokensRoute = AppSettingsApiTokensRouteImport.update({
   path: '/api-tokens',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsNotificationsRoute =
+  AppSettingsNotificationsRouteImport.update({
+    id: '/notifications',
+    path: '/notifications',
+    getParentRoute: () => AppSettingsRoute,
+  } as any)
 const AppSettingsSecurityRoute = AppSettingsSecurityRouteImport.update({
   id: '/security',
   path: '/security',
@@ -182,8 +195,10 @@ export interface FileRoutesByFullPath {
   '/files/$attachmentId': typeof FilesAttachmentIdRoute
   '/login/totp': typeof LoginTotpRoute
   '/login/': typeof LoginIndexRoute
+  '/n/$entityId': typeof AppNEntityIdRoute
   '/s/$spaceSlug': typeof AppSSpaceSlugRouteWithChildren
   '/settings/api-tokens': typeof AppSettingsApiTokensRoute
+  '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/security': typeof AppSettingsSecurityRoute
   '/settings/system': typeof AppSettingsSystemRoute
   '/settings/trash': typeof AppSettingsTrashRoute
@@ -207,7 +222,9 @@ export interface FileRoutesByTo {
   '/login/totp': typeof LoginTotpRoute
   '/': typeof AppIndexRoute
   '/login': typeof LoginIndexRoute
+  '/n/$entityId': typeof AppNEntityIdRoute
   '/settings/api-tokens': typeof AppSettingsApiTokensRoute
+  '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/security': typeof AppSettingsSecurityRoute
   '/settings/system': typeof AppSettingsSystemRoute
   '/settings/trash': typeof AppSettingsTrashRoute
@@ -235,8 +252,10 @@ export interface FileRoutesById {
   '/login/totp': typeof LoginTotpRoute
   '/_app/': typeof AppIndexRoute
   '/login/': typeof LoginIndexRoute
+  '/_app/n/$entityId': typeof AppNEntityIdRoute
   '/_app/s/$spaceSlug': typeof AppSSpaceSlugRouteWithChildren
   '/_app/settings/api-tokens': typeof AppSettingsApiTokensRoute
+  '/_app/settings/notifications': typeof AppSettingsNotificationsRoute
   '/_app/settings/security': typeof AppSettingsSecurityRoute
   '/_app/settings/system': typeof AppSettingsSystemRoute
   '/_app/settings/trash': typeof AppSettingsTrashRoute
@@ -264,8 +283,10 @@ export interface FileRouteTypes {
     | '/files/$attachmentId'
     | '/login/totp'
     | '/login/'
+    | '/n/$entityId'
     | '/s/$spaceSlug'
     | '/settings/api-tokens'
+    | '/settings/notifications'
     | '/settings/security'
     | '/settings/system'
     | '/settings/trash'
@@ -289,7 +310,9 @@ export interface FileRouteTypes {
     | '/login/totp'
     | '/'
     | '/login'
+    | '/n/$entityId'
     | '/settings/api-tokens'
+    | '/settings/notifications'
     | '/settings/security'
     | '/settings/system'
     | '/settings/trash'
@@ -316,8 +339,10 @@ export interface FileRouteTypes {
     | '/login/totp'
     | '/_app/'
     | '/login/'
+    | '/_app/n/$entityId'
     | '/_app/s/$spaceSlug'
     | '/_app/settings/api-tokens'
+    | '/_app/settings/notifications'
     | '/_app/settings/security'
     | '/_app/settings/system'
     | '/_app/settings/trash'
@@ -441,6 +466,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginTotpRouteImport
       parentRoute: typeof LoginRoute
     }
+    '/_app/n/$entityId': {
+      id: '/_app/n/$entityId'
+      path: '/n/$entityId'
+      fullPath: '/n/$entityId'
+      preLoaderRoute: typeof AppNEntityIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/s/$spaceSlug': {
       id: '/_app/s/$spaceSlug'
       path: '/s/$spaceSlug'
@@ -460,6 +492,13 @@ declare module '@tanstack/react-router' {
       path: '/api-tokens'
       fullPath: '/settings/api-tokens'
       preLoaderRoute: typeof AppSettingsApiTokensRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/notifications': {
+      id: '/_app/settings/notifications'
+      path: '/notifications'
+      fullPath: '/settings/notifications'
+      preLoaderRoute: typeof AppSettingsNotificationsRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/security': {
@@ -530,6 +569,7 @@ declare module '@tanstack/react-router' {
 
 interface AppSettingsRouteChildren {
   AppSettingsApiTokensRoute: typeof AppSettingsApiTokensRoute
+  AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
   AppSettingsSecurityRoute: typeof AppSettingsSecurityRoute
   AppSettingsSystemRoute: typeof AppSettingsSystemRoute
   AppSettingsTrashRoute: typeof AppSettingsTrashRoute
@@ -540,6 +580,7 @@ interface AppSettingsRouteChildren {
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsApiTokensRoute: AppSettingsApiTokensRoute,
+  AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
   AppSettingsSecurityRoute: AppSettingsSecurityRoute,
   AppSettingsSystemRoute: AppSettingsSystemRoute,
   AppSettingsTrashRoute: AppSettingsTrashRoute,
@@ -571,6 +612,7 @@ interface AppRouteChildren {
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
+  AppNEntityIdRoute: typeof AppNEntityIdRoute
   AppSSpaceSlugRoute: typeof AppSSpaceSlugRouteWithChildren
 }
 
@@ -579,6 +621,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
+  AppNEntityIdRoute: AppNEntityIdRoute,
   AppSSpaceSlugRoute: AppSSpaceSlugRouteWithChildren,
 }
 

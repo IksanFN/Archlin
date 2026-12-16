@@ -1,7 +1,7 @@
 import { sqlFor } from '@archlin/db/scoped';
 import { NotFoundError } from '@archlin/kernel';
 import type { Clock, Ids, ReadTx, WriteTx } from '@archlin/kernel';
-import type { LinkService, TreeService } from '@archlin/platform/server';
+import type { LinkService, ReviewScheduleService, TreeService } from '@archlin/platform/server';
 import { sql } from 'kysely';
 import { VERSION_PAGE_SIZE } from '../shared/limits';
 import type { ListVersionsInput, RestoreVersionInput, SnapshotPageInput, VersionInput } from '../shared/inputs';
@@ -39,11 +39,12 @@ function versionNotFound(): never {
 export function createVersionService(deps: {
   tree: TreeService;
   links: LinkService;
+  schedules: ReviewScheduleService;
   clock: Clock;
   ids: Ids;
 }): VersionService {
-  const { tree, links, clock, ids } = deps;
-  const writer = createPageWriter({ tree, links, clock, ids });
+  const { tree, links, schedules, clock, ids } = deps;
+  const writer = createPageWriter({ tree, links, schedules, clock, ids });
 
   return {
     async snapshot(tx, input) {

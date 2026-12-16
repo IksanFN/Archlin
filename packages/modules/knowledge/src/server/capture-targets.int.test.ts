@@ -8,6 +8,7 @@ import {
   createCaptureService,
   createEventPublisher,
   createLinkService,
+  createReviewScheduleService,
   createSearchIndexer,
   createSpaceService,
   createTagService,
@@ -47,9 +48,10 @@ const spaces = createSpaceService({ registry, ids: systemIds, clock });
 const tree = createTreeService({ registry, publisher, clock, ids: systemIds });
 const tags = createTagService({ tree, ids: systemIds, clock });
 const links = createLinkService({ registry, ids: systemIds, clock });
+const schedules = createReviewScheduleService({ clock, ids: systemIds });
 const storage = createInMemoryStorage(clock);
 const blobs = createBlobService({ registry, files: storage, clock });
-const deps = { tree, tags, links, blobs, search, publisher, clock, ids: systemIds };
+const deps = { tree, tags, links, blobs, search, publisher, schedules, clock, ids: systemIds };
 const api = createKnowledgeApi(deps);
 const targets = createKnowledgeCaptureTargets(deps);
 

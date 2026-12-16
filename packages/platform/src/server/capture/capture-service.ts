@@ -155,7 +155,7 @@ function dbOf(tx: ReadTx) {
 }
 
 // A snoozed item joins Baru the moment it falls due, without anything writing to it.
-const dueAt = (now: Date): RawBuilder<boolean> =>
+export const dueAt = (now: Date): RawBuilder<boolean> =>
   sql<boolean>`(status = 'new' or (status = 'snoozed' and snoozed_until <= ${now}))`;
 const snoozedAt = (now: Date): RawBuilder<boolean> => sql<boolean>`(status = 'snoozed' and snoozed_until > ${now})`;
 

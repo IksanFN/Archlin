@@ -60,4 +60,5 @@ export { HistoryPanel } from './history/history-panel';
 export type { HistoryLabels } from './history/labels';
 export { SaveVersionDialog } from './history/save-version-dialog';
 export { useVersionHistory } from './history/use-version-history';
+export { DOCK_EXIT_MS, PanelFrame, PanelHeader } from './panel/panel-frame';
 export type { PanelLayout } from './panel/panel-frame';

@@ -190,7 +190,7 @@ function QuickNoteForm({ captureId, textRef, savingRef, onSaved, onSessionLost }
             aria-invalid={tooLong || undefined}
             aria-describedby={tooLong ? `${textId}-error` : undefined}
             onChange={(event) => setText(event.target.value)}
-            className="capture-text max-h-[40dvh] min-h-[150px] resize-none text-body placeholder:text-fg-muted"
+            className="capture-text max-h-[40dvh] min-h-[150px] resize-none text-body"
           />
           {tooLong ? <FieldError id={`${textId}-error`}>{copy.textTooLong}</FieldError> : null}
         </div>

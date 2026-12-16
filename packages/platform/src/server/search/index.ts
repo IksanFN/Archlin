@@ -44,6 +44,7 @@ export { candidateFilter, resolveFilters } from './filters';
 export type { ResolvedFilters } from './filters';
 export { DeadlineError, withDeadline } from './deadline';
 export {
+  applySemanticSession,
   createFullTextStrategy,
   createFuzzyStrategy,
   createSemanticStrategy,

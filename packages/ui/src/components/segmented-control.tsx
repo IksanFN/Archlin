@@ -13,6 +13,8 @@ interface SegmentedControlProps<T extends string> {
   onValueChange: (value: T) => void;
   options: readonly SegmentedOption<T>[];
   'aria-label': string;
+  // Sizes each segment to its label, for labels of very different lengths that equal shares would wrap.
+  fit?: boolean;
   className?: string;
 }
 
@@ -21,8 +23,11 @@ function SegmentedControl<T extends string>({
   onValueChange,
   options,
   'aria-label': ariaLabel,
+  fit = false,
   className,
 }: SegmentedControlProps<T>) {
+  // The buttons and the sliding highlight must share one width rule or the highlight drifts off its segment.
+  const share = fit ? 'flex-auto px-2 whitespace-nowrap' : 'flex-1 px-3';
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef(new Map<T, HTMLButtonElement>());
   const [clipPath, setClipPath] = useState('inset(0 100% 0 0 round 9999px)');
@@ -31,7 +36,7 @@ function SegmentedControl<T extends string>({
     const container = containerRef.current;
     const segment = buttonRefs.current.get(value);
     if (container === null || segment === undefined) return;
-    setClipPath(segmentClipPath(container.getBoundingClientRect(), segment.getBoundingClientRect()));
+    setClipPath(segmentClipPath(container.getBoundingClientRect(), segment.getBoundingClientRect(), container.offsetWidth));
   }, [value]);
 
   useLayoutEffect(() => {
@@ -79,7 +84,10 @@ function SegmentedControl<T extends string>({
                 if (node === null) buttonRefs.current.delete(option.value);
                 else buttonRefs.current.set(option.value, node);
               }}
-              className="touch-hit relative flex flex-1 items-center justify-center rounded-pill px-3 text-small text-fg-muted transition-transform duration-[120ms] ease-out enabled:active:scale-[0.98] motion-reduce:enabled:active:scale-100"
+              className={cn(
+                'touch-hit relative flex items-center justify-center rounded-pill text-small text-fg-muted transition-transform duration-[120ms] ease-out enabled:active:scale-[0.98] motion-reduce:enabled:active:scale-100',
+                share,
+              )}
               onClick={() => onValueChange(option.value)}
             >
               {option.label}
@@ -96,7 +104,7 @@ function SegmentedControl<T extends string>({
           {options.map((option) => (
             <span
               key={option.value}
-              className="flex flex-1 items-center justify-center rounded-pill bg-surface-hover px-3 text-small font-medium text-fg"
+              className={cn('flex items-center justify-center rounded-pill bg-surface-hover text-small font-medium text-fg', share)}
             >
               {option.label}
             </span>

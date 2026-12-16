@@ -39,6 +39,17 @@
   }
 }
 
+/* A link that heads a block of text takes taps across the block; its positioned ancestor bounds the area. */
+@utility touch-stretch {
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+  }
+}
+
 /* DESIGN.md: touch targets reach 44px by padding the hit area, not the visible control. Needs a positioned host. */
 @utility touch-hit {
   @media (pointer: coarse) {

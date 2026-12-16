@@ -138,7 +138,7 @@ export function InboxPage({ tab, itemId, timeZone }: InboxPageProps) {
     if (done) toast(copy.discarded, { action: { label: copy.restore, onClick: () => void undoDiscard(item.id) } });
   }
 
-  async function append(item: InboxItemView, hit: SearchHit): Promise<void> {
+  async function append(item: InboxItemView, hit: Pick<SearchHit, 'entityId'>): Promise<void> {
     await act(
       item.id,
       async () => {

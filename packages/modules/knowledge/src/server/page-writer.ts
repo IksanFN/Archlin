@@ -2,7 +2,7 @@ import { sqlFor } from '@archlin/db/scoped';
 import { ConflictError, NotFoundError } from '@archlin/kernel';
 import type { Clock, Ids, ReadTx, WriteTx } from '@archlin/kernel';
 import { lockOwnerTree } from '@archlin/platform/server';
-import type { EntitiesDatabase, LinkService, TreeService } from '@archlin/platform/server';
+import type { EntitiesDatabase, LinkService, ReviewScheduleService, TreeService } from '@archlin/platform/server';
 import type { JSONContent } from '@tiptap/core';
 import { sql } from 'kysely';
 import { canonicalJson } from '../shared/canonical-json';
@@ -12,6 +12,7 @@ import { documentAttachmentIds, syncAttachmentRefs } from './attachment-refs';
 import { documentText, parseDocument } from './document';
 import { pageStateHash, type PageState } from './hash';
 import { documentLinkRefs } from './links';
+import { syncPageSchedules } from './page-schedules';
 import type { KnowledgeDatabase } from './schema';
 import { shouldSnapshot } from './snapshot-policy';
 import { insertVersion, latestSnapshotHash } from './version-store';
@@ -130,8 +131,14 @@ export function changedPageFields(locked: LockedPage, next: PageState): string[]
   return fields;
 }
 
-export function createPageWriter(deps: { tree: TreeService; links: LinkService; clock: Clock; ids: Ids }) {
-  const { tree, links, clock, ids } = deps;
+export function createPageWriter(deps: {
+  tree: TreeService;
+  links: LinkService;
+  schedules: ReviewScheduleService;
+  clock: Clock;
+  ids: Ids;
+}) {
+  const { tree, links, schedules, clock, ids } = deps;
 
   return {
     async lockPage(tx: WriteTx, entityId: string): Promise<LockedPage> {
@@ -215,6 +222,17 @@ export function createPageWriter(deps: { tree: TreeService; links: LinkService; 
       }
       if (fields.includes('title')) {
         await links.resolvePending(tx, { entityId: locked.entityId, title: next.title });
+      }
+      const typeChanged = fields.includes('noteType');
+      if (typeChanged || fields.includes('properties')) {
+        await syncPageSchedules(tx, schedules, {
+          entityId: locked.entityId,
+          noteTypeId: next.noteTypeId,
+          before: locked.properties,
+          after: next.properties,
+          typeChanged,
+          applyDefault: typeChanged,
+        });
       }
       return { status: 'saved', version, savedAt: now.toISOString() };
     },
